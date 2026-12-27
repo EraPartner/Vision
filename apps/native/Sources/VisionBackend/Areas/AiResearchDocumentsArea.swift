@@ -48,16 +48,19 @@ enum AiResearchDocumentsArea {
             return HandlerResult(status: 201, data: document)
         }
         backend.serve(OpenAPIOperations.DeleteAiResearchDocument.self) { request in
-            // `z.uuid()`: versions 1–8 with the RFC variant, or the nil and max UUIDs.
-            guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isWireUUID(id) else {
-                throw BackendHTTPError.validation("Invalid research document id")
-            }
-            return try await database.run { session in
-                guard try AiResearchDocumentRepository.deleteDocument(session, id: id) else {
-                    throw BackendHTTPError.notFound("Research document not found")
-                }
-                return HandlerResult(status: 204, data: .null)
-            }
+            let id = request.pathParameters["id"] ?? ""
+            try await database.run { try delete($0, id: id) }
+            return HandlerResult(status: 204, data: .null)
+        }
+    }
+
+    static func delete(_ session: BackendSession, id: String) throws {
+        // `z.uuid()`: versions 1–8 with the RFC variant, or the nil and max UUIDs.
+        guard PortfolioTransactionsArea.isWireUUID(id) else {
+            throw BackendHTTPError.validation("Invalid research document id")
+        }
+        guard try AiResearchDocumentRepository.deleteDocument(session, id: id) else {
+            throw BackendHTTPError.notFound("Research document not found")
         }
     }
 

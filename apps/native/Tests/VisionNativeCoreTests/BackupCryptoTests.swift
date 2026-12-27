@@ -187,7 +187,7 @@ func readBytes(_ path: String) throws -> [UInt8] {
         defer { try? FileManager.default.removeItem(atPath: directory) }
         try writeBytes(directory + "/v2.enc", bytes(hex: Self.nodeV2))
 
-        #expect(throws: BackupFailure(BackupBundle.format.invalidError)) {
+        #expect(throws: BackupPassphrase.invalid) {
             try EncryptedFile.decrypt(
                 encryptedPath: directory + "/v2.enc", destinationPath: directory + "/v2.out", passphrase: "wrong",
                 format: BackupBundle.format)
@@ -200,7 +200,7 @@ func readBytes(_ path: String) throws -> [UInt8] {
         defer { try? FileManager.default.removeItem(atPath: directory) }
         try writeBytes(directory + "/v2.enc", bytes(hex: Self.nodeV2))
         try writeBytes(directory + "/other", Array("NOTVISION!plus some more bytes".utf8))
-        #expect(throws: BackupFailure(BackupPassphrase.required)) {
+        #expect(throws: BackupPassphrase.required) {
             try EncryptedFile.decrypt(
                 encryptedPath: directory + "/v2.enc", destinationPath: directory + "/out", passphrase: nil,
                 format: EncryptedBackupFile.format)
@@ -218,7 +218,7 @@ func readBytes(_ path: String) throws -> [UInt8] {
         var tampered = bytes(hex: Self.nodeV2)
         tampered[40] ^= 0x01
         try writeBytes(directory + "/v2.enc", tampered)
-        #expect(throws: BackupFailure(BackupBundle.format.invalidError)) {
+        #expect(throws: BackupPassphrase.invalid) {
             try EncryptedFile.decrypt(
                 encryptedPath: directory + "/v2.enc", destinationPath: directory + "/out", passphrase: "node-pass",
                 format: BackupBundle.format)

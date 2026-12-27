@@ -26,11 +26,12 @@ enum AiModelsArea {
             try await fit(stack, model: try modelQuery(request) ?? AiSettings.defaultModel)
         }
         backend.serve(OpenAPIOperations.WarmAiModel.self) { request in
-            try await Self.residency(request, stack: stack, warm: true)
+            // The body parse is the route's own 400; only the Ollama calls are best-effort.
+            await warm(stack, model: try modelBody(request)?.model ?? AiSettings.defaultModel)
             return HandlerResult.noContent
         }
         backend.serve(OpenAPIOperations.ReleaseAiModel.self) { request in
-            try await Self.residency(request, stack: stack, warm: false)
+            await release(stack, model: try modelBody(request)?.model ?? AiSettings.defaultModel)
             return HandlerResult.noContent
         }
     }
@@ -124,26 +125,31 @@ enum AiModelsArea {
         return withTag(listed) == withTag(requested)
     }
 
-    /// `residencyRoute`: the best-effort warm/release hints, 204 whatever happens. Registered
-    /// before the enabled check, so a disabled chat is a no-op rather than a 503.
-    static func residency(_ request: InProcessRequest, stack: AiChatStack, warm: Bool) async throws {
-        // The body parse is the route's own 400; only the Ollama calls below are best-effort.
-        let model = try modelBody(request)?.model ?? AiSettings.defaultModel
-        guard AiSettings.aiChatEnabled, model != AppleFoundationModel.name else { return }
+    /// `residencyRoute`'s warm: loads the model before its first question. A hint: a disabled chat
+    /// or an Ollama that does not answer makes it a no-op.
+    static func warm(_ stack: AiChatStack, model: String) async {
+        guard hasResidency(model) else { return }
+        let residency = await stack.tuner.residencyFor(model)
+        let window = await stack.tuner.warmWindow(model)
+        // lint:allow discarded-error the first question loads the model and reports its failure
+        try? await stack.client.setModelResidency(model: model, keepAlive: residency.active, numCtx: window)
+    }
+
+    /// `residencyRoute`'s release: lets a loaded model leave the memory. A hint, as `warm`.
+    static func release(_ stack: AiChatStack, model: String) async {
+        guard hasResidency(model) else { return }
         do {
             let residency = await stack.tuner.residencyFor(model)
-            if warm {
-                let window = await stack.tuner.warmWindow(model)
-                try await stack.client.setModelResidency(
-                    model: model, keepAlive: residency.active, numCtx: window)
-            } else {
-                let running = try await stack.client.listRunningModels()
-                guard running.contains(where: { sameModel($0.model, model) }) else { return }
-                try await stack.client.setModelResidency(model: model, keepAlive: residency.release)
-                if case .seconds(0) = residency.release { stack.tuner.forget(model) }
-            }
+            guard try await stack.client.listRunningModels().contains(where: { sameModel($0.model, model) })
+            else { return }
+            try await stack.client.setModelResidency(model: model, keepAlive: residency.release)
+            if case .seconds(0) = residency.release { stack.tuner.forget(model) }
         } catch {
             return
         }
+    }
+
+    private static func hasResidency(_ model: String) -> Bool {
+        AiSettings.aiChatEnabled && model != AppleFoundationModel.name
     }
 }

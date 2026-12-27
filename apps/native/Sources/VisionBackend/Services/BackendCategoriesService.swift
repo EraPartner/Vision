@@ -2,23 +2,20 @@ public import VisionNativeCore
 
 /// The native categories service of ADR-275: the screens' `CategoriesService` served from the
 /// in-process `CategoriesArea` — the tree, the node create/update/status/delete/merge — Swift
-/// values in and out, `DomainError` failures, no envelope, no path, no status. The mutations
-/// schedule the same materialized-view refill the routes do.
+/// values in and out, `DomainError` failures, no envelope, no path, no status.
 ///
 /// The screen bodies become the typed request inputs directly (ADR-276): the trim and length
 /// rules the wire schema enforced are checked here as typed values, not parsed back out of
 /// JSON through the zod codec (which stays on the parity envelope only).
 public struct BackendCategoriesService: CategoriesService, Sendable {
     let scope: ServiceScope
-    private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, views: dependencies.views)
+        self.init(database: dependencies.database)
     }
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase) {
         scope = ServiceScope(database)
-        self.views = views
     }
 
     public func categoryTree() async throws -> [OpenAPI.CategoryNode] {
@@ -33,7 +30,6 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
             try await run { session in
                 _ = try CategoriesArea.createNode(session, input)
             }
-            views.schedule()
         }
     }
 
@@ -43,7 +39,6 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
             try await run { session in
                 _ = try CategoriesArea.updateNode(session, id: id, segment: String(id.rawValue), input)
             }
-            views.schedule()
         }
     }
 
@@ -52,14 +47,12 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
         try await call { session in
             _ = try CategoriesArea.updateNode(session, id: id, segment: String(id.rawValue), input)
         }
-        views.schedule()
     }
 
     public func deleteCategoryNode(id: CategoryID) async throws {
         try await call { session in
             _ = try CategoriesArea.deleteNode(session, id: id, segment: String(id.rawValue))
         }
-        views.schedule()
     }
 
     public func mergeCategoryNode(sourceId: CategoryID, targetId: CategoryID) async throws {
@@ -67,7 +60,6 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
         try await call { session in
             _ = try CategoriesArea.mergeNodes(session, source: sourceId, target: targetId)
         }
-        views.schedule()
     }
 
     // MARK: - The seam's helpers

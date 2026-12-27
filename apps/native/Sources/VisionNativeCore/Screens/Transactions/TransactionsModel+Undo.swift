@@ -119,7 +119,7 @@ extension TransactionsModel {
             row = TransactionRow(
                 try await service.createTransaction(transaction.body(allowsDuplicate: allowsDuplicate)))
         } catch {
-            if !allowsDuplicate, case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
+            if !allowsDuplicate, case .conflict? = error as? DomainError {
                 return false
             }
             throw error
@@ -143,7 +143,7 @@ extension TransactionsModel {
                 _ = try await bulkService.bulkDelete(.ids(ids.sorted()))
             }
         } catch {
-            post(.error, "undo.failed", detail: errorText(error))
+            post(.error, "undo.failed", detail: error.localizedDescription)
             return false
         }
         if let selectedId, ids.contains(selectedId) {
@@ -181,7 +181,7 @@ extension TransactionsModel {
             await showChange([row.id])
             return true
         } catch {
-            post(.error, "undo.failed", detail: errorText(error))
+            post(.error, "undo.failed", detail: error.localizedDescription)
             return false
         }
     }
@@ -213,7 +213,7 @@ extension TransactionsModel {
                 post(.success, "transactions.updated")
             }
         } catch {
-            post(.error, "undo.failed", detail: errorText(error))
+            post(.error, "undo.failed", detail: error.localizedDescription)
             return false
         }
         await showChange(changes.map(\.id))

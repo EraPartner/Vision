@@ -782,16 +782,9 @@ import VisionNativeCore
         // GET /api/ai/model/fit reports the machine's total memory, and
         // GET /api/admin/database/stats reports the host's own database file bytes and
         // dbstat page accounting; neither can be pinned across hosts, so their Swift ports
-        // are covered by AiModelTests and AdminDatabaseTests instead. The two admin
-        // observability routes report the HTTP plane they run in — the route manifest is
-        // the Express app the TypeScript backend scans (the recorder mounts one area's
-        // router only), and the request metrics carry the middleware's wall-clock
-        // latencies — so their Swift ports are covered by AdminMonitoringTests instead.
+        // are covered by AiModelTests and AdminDatabaseTests instead.
         // Taking back a payment's link never existed in TypeScript: BugSweepOpenQuestionsTests.
-        let corpusExemptIds: Set<String> = [
-            "getAiModelFit", "adminDatabaseStats", "adminMetricsRequests", "adminListEndpoints",
-            "unlinkPlannedExecution",
-        ]
+        let corpusExemptIds: Set<String> = ["getAiModelFit", "adminDatabaseStats", "unlinkPlannedExecution"]
         #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }
 }

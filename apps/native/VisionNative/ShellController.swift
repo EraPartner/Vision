@@ -23,34 +23,24 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var palette: LaunchPalette
     private let launchModel: LaunchModel
     let menuController = MenuController()
-    private let settingsTransport: APISettingsTransport
-    private var settingsWriter: SettingsWriter
+    /// The settings the shell itself keeps: where backups go.
+    private var shellSettings = NativeSettingsPersistence(service: ShellController.settingsService())
     private let backupService: BackupService
-    /// The typed API client of native screens (`client.ts`).
-    private(set) lazy var apiClient = makeAPIClient()
-    private var dataSession = NativeDataSession()
-    private var localStateSession = NativeLocalStateSession()
-    /// The raw-state store behind the shell's per-device storage; `nil` until the backend is ready.
+    /// What the current screens may read and write of `nativeStorage`; new screens get a new one.
+    private var localState = ShellLocalState()
+    /// The settings this Mac keeps outside the database; `nil` until the backend is ready.
     private var nativeStorage: NativeShellStorage?
     /// The applied page zoom, kept across graph rebuilds.
     private var currentPageZoom: Double
-    private var restoreFenceEntered = false
-    private var restoreFenceOwner: UUID?
-    private var restoredNativeGeneration: UUID?
-    /// Accepted restore retains its source workflow until frontend state and the
-    /// onboarding receipt are applied, then performs the source delayed reload.
-    private var pendingRestoreReload: UUID?
-    /// Fresh restore-only storage authority; old graph admission is already retired.
-    private var restoredFrontendSession: NativeLocalStateSession?
-    private var restoredCompletionDataSession: NativeDataSession?
-    private var onboardingRestoreIntent: UUID?
-    private var nativeSettingsRebuildTask: Task<Void, any Error>?
-    private var manualReloadTask: Task<Bool, Never>?
+    private lazy var restores = RestoreCoordinator(
+        backups: backupService, settings: Self.settingsService(), screens: self,
+        strings: { [weak self] in self?.shellModel.strings ?? CatalogStrings(language: .en) })
+    /// Loads the settings and the onboarding of the current screens and opens their first page.
+    private var screensStart: Task<Void, Never>?
+    private var reloadTask: Task<Void, Never>?
     private var isPrintingCurrentPage = false
     /// The sidebar, route and settings state of the native navigation shell.
     private(set) lazy var shellModel = makeShellModel()
-    /// `ALLOWED_RESTORE_PATHS`: only paths the restore picker returned may be restored.
-    private(set) var restorePathAllowList = RestorePathAllowList()
     private(set) var window: NSWindow?
     var narrowSidebar = NarrowWindowSidebar()
     private let settingsWindow = SettingsWindowController()
@@ -80,16 +70,11 @@ final class ShellController: NSObject, NSWindowDelegate {
     private let nativeIntents = NativeShellIntentCoordinator()
     /// The first native startup seeds a new session; later documents are reloads.
     private var nativeStartupResolved = false
-    /// A new value per document start: a startup task acts only while its value is current.
-    private var documentGeneration = UUID()
-    /// Whether this graph's document may use the storage and run its startup.
-    private var isDocumentReady = false
     private var launchTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     /// Electron's `notify`, for the launch and quit notices.
     private(set) lazy var notifier = SystemNotifier(appName: Self.appName, logger: logger)
-    private(set) lazy var spotlight = SpotlightIndexer(
-        service: Self.pickerService(client: apiClient), logger: logger)
+    private(set) lazy var spotlight = SpotlightIndexer(service: Self.pickerService(), logger: logger)
     private(set) lazy var macSettings = MacSystemSettings(logger: logger)
     let menuBarItem = MenuBarItemController()
     let windowToolbar = WindowToolbarController()
@@ -100,31 +85,16 @@ final class ShellController: NSObject, NSWindowDelegate {
     var reminderUpdate: Task<Void, Never>?
     /// The settings the reminders and Spotlight were last updated with.
     var systemSettings: NativeAppSettings?
-    /// Set when a launch or Retry reaches the backend; the reveal that follows posts
-    /// `app.running`, as `pollAndLoad` does once the application has loaded.
     private var frameSaveTask: Task<Void, Never>?
     private var languageRequest = 0
     private var accentObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
     private var appearanceObserver: NSKeyValueObservation?
-    private var nativeSettingsGeneration = UUID()
     private var settingsAppearanceTask: Task<Void, Never>?
     private var lastSettingsClockRefresh = Date.distantPast
     private var lastSettingsDisplayPixels: Double?
     private var lastSettingsDisplayBuiltIn: Bool?
     private var lastSettingsSystemIsDark: Bool?
-
-    /// Every operation the app calls runs in-process (ADR-272, ADR-275); a request no
-    /// operation serves fails as backend-unavailable.
-    private static func routingTransport() -> RoutingAPITransport {
-        RoutingAPITransport(backend: AppRuntime.routes)
-    }
-
-    private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
-        let transport = Self.routingTransport()
-        let fenced = NativeSessionAPITransport(base: transport, session: session ?? dataSession)
-        return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced)
-    }
 
     /// The native shell service (ADR-275 phase 1): the shell's notifications and sidebar
     /// badges read through the in-process areas.
@@ -232,75 +202,45 @@ final class ShellController: NSObject, NSWindowDelegate {
             digest: StatisticsDigestModel(service: service))
     }
 
-    /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
-    /// service; the other lists still go through the generated client until their areas move.
-    static func pickerService(client: APIClient) -> any PickerDataService {
-        ShellPickerService(client: client, tags: NativeTagsService(database: AppRuntime.backendDatabase))
+    /// The lists every form and filter picks from, and the command palette's search.
+    static func pickerService() -> BackendPickerService {
+        BackendPickerService(dependencies: AppRuntime.appBackend)
     }
 
     private func makeShellModel(initialLink: DestinationURL.Link = NativeNavigationHistory.home) -> NativeShellModel {
         hasMadeShellModel = true
-        let client = apiClient
-        let settingsGeneration = UUID()
-        nativeSettingsGeneration = settingsGeneration
+        let local = ShellLocalState()
+        localState = local
         let nativeSettings = NativeSettingsModel(service: Self.settingsService())
         nativeSettings.appDefaults = NativeSettingsDefaults.app(
             for: .autoupdatingCurrent, preferredLanguages: Locale.preferredLanguages)
-        let settingsAI = NativeSettingsAIModel(service: client)
-        let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
+        let aiChatService = BackendAIChatService(dependencies: AppRuntime.appBackend)
+        let settingsAI = NativeSettingsAIModel(service: aiChatService)
+        let desktopSettings = makeDesktopService(local: local)
         let settingsBackup = NativeSettingsBackupModel(service: desktopSettings, historyService: backupService)
         let paletteRates = NativePaletteRates(load: { try await Self.exchangeRatesService().exchangeRates() })
         let commandPalette = NativeCommandPaletteModel(
-            service: client,
+            service: Self.pickerService(),
             answers: NativeCommandPaletteAnswerProvider { [weak self] query, format, currency, decimals in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 return try await self.nativePaletteAnswer(
                     query: query, format: format, currency: currency, decimals: decimals, rates: paletteRates,
-                    generation: settingsGeneration)
+                    local: local)
             },
-            readRecents: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
-                return try await self.nativeText(.paletteRecents, generation: settingsGeneration)
-            },
-            writeRecents: { [weak self] value in
-                guard let self else { throw APIError.backendUnavailable }
-                try await self.writeNativeText(value, field: .paletteRecents, generation: settingsGeneration)
-            })
+            readRecents: { try await local.text(.paletteRecents) },
+            writeRecents: { try await local.setText($0, for: .paletteRecents) })
         let notifications = NativeShellNotificationsModel(
             service: Self.shellService(),
             storage: NativeShellNotificationStorage(
-                read: { [weak self] key in
-                    guard let self else { throw APIError.backendUnavailable }
-                    return try await self.nativeText(key, generation: settingsGeneration)
-                },
-                write: { [weak self] key, value in
-                    guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeText(value, field: key, generation: settingsGeneration)
-                }))
+                read: { try await local.text($0) }, write: { try await local.setText($1, for: $0) }))
         let onboarding = NativeOnboardingModel(
             service: BackendOnboardingService(dependencies: AppRuntime.appBackend),
             persistence: nativeSettings.persistence,
             store: NativeOnboardingDraftCallbacks(
-                read: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
-                    return try await self.nativeText(.onboardingDraft, generation: settingsGeneration)
-                        .map { Data($0.utf8) }
-                },
-                write: { [weak self] data in
-                    guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeText(
-                        String(decoding: data, as: UTF8.self), field: .onboardingDraft,
-                        generation: settingsGeneration)
-                },
-                remove: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
-                }), desktop: makeNativeSettingsDesktopCallbacks(generation: settingsGeneration, onboardingRestore: true)
-        )
-        onboarding.completeAfterRestore = { [weak self] in
-            guard let self else { throw APIError.backendUnavailable }
-            try await self.completeNativeOnboardingAfterRestore(generation: settingsGeneration)
-        }
+                read: { try await local.text(.onboardingDraft).map { Data($0.utf8) } },
+                write: { try await local.setText(String(decoding: $0, as: UTF8.self), for: .onboardingDraft) },
+                remove: { try await local.setText(nil, for: .onboardingDraft) }),
+            desktop: makeDesktopService(local: local, fromOnboarding: true))
         let reportNoticeSource = UUID()
         let reports = NativeReportModel(
             service: Self.reportsService(language: { [weak self] in self?.strings.language ?? .en }),
@@ -319,53 +259,53 @@ final class ShellController: NSObject, NSWindowDelegate {
                         excludedRecipientIds: nativeSettings.excludedRecipientIds)
                 },
                 exclusions: { [weak self, weak nativeSettings] in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else {
+                    guard let self, self.localState === local else {
                         throw CancellationError()
                     }
                     // A debounced exclusion edit reaches the store before the report reads it.
                     await nativeSettings?.flush()
-                    return try await client.homeExclusions(scope: "statistics")
+                    return try await Self.homeService().homeExclusions(scope: "statistics")
                 },
                 theme: { [weak self] in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else {
+                    guard let self, self.localState === local else {
                         throw CancellationError()
                     }
                     return self.nativeReportTheme()
                 },
                 taxContext: { [weak self] year in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else {
+                    guard let self, self.localState === local else {
                         throw CancellationError()
                     }
-                    return try await self.nativeTaxReportContext(year: year, generation: settingsGeneration)
+                    return try await self.nativeTaxReportContext(year: year, local: local)
                 },
                 save: { [weak self] data, name in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else { return false }
+                    guard let self, self.localState === local else { return false }
                     return try await self.saveExport(data, suggestedName: name)
                 },
                 print: { [weak self] data, name in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else { return false }
+                    guard let self, self.localState === local else { return false }
                     return self.printNativeReport(data, name: name)
                 },
                 close: { [weak self] in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+                    guard let self, self.localState === local else { return }
                     self.shellModel.closeReport()
                 },
                 notice: { [weak self] notice in
-                    guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+                    guard let self, self.localState === local else { return }
                     self.shellModel.notices.publish(notice, source: reportNoticeSource)
                 }))
         let settingsAbout = NativeSettingsAboutModel(
-            service: makeNativeSettingsDesktopCallbacks(generation: settingsGeneration, restoreReload: false),
+            service: makeDesktopService(local: local),
             version: AppRuntime.visionVersion
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             appName: Self.appName)
-        nativeSettings.clearRecurringLocalState = { [weak self] in
+        nativeSettings.clearRecurringLocalState = {
             await DiagnosticLog.shared.attempt("clear the dismissed recurring payments") {
-                try await self?.writeNativeText(nil, field: .recurringDismissals, generation: settingsGeneration)
+                try await local.setText(nil, for: .recurringDismissals)
             }
         }
         nativeSettings.didChangeApp = { [weak self, weak settingsAI, weak commandPalette] raw in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration,
+            guard let self, self.localState === local,
                 let projected = try? JSONValue(encoding: raw)
             else { return }
             let settings = NativeAppSettings.migrate(projected)
@@ -380,23 +320,23 @@ final class ShellController: NSObject, NSWindowDelegate {
             }
         }
         nativeSettings.didChangeTheme = { [weak self] raw in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            guard let self, self.localState === local else { return }
             self.resolveNativeSettingsAppearance()
         }
         nativeSettings.didAcknowledge = { [weak self] key, value in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            guard let self, self.localState === local else { return }
             self.shellModel.nativeSettingsDidAcknowledge(key, value: value)
         }
         nativeSettings.didResetPreferences = { [weak self] in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            guard let self, self.localState === local else { return }
             await self.shellModel.nativePreferencesDidReset()
         }
         settingsAbout.onRestartOnboarding = { [weak self, weak nativeSettings] in
-            guard let self, let nativeSettings, self.nativeSettingsGeneration == settingsGeneration else {
-                throw APIError.backendUnavailable
+            guard let self, let nativeSettings, self.localState === local else {
+                throw DomainError.notReady
             }
             _ = try await nativeSettings.persistence.save(.onboardingComplete, value: .bool(false))
-            try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
+            try await local.setText(nil, for: .onboardingDraft)
             self.shellModel.closeSettings()
             self.showWindow()
         }
@@ -404,7 +344,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         // The rates page and the planned payments page share one rates cache, like the web's
         // shared query key.
         let rates = ExchangeRatesModel(service: Self.exchangeRatesService())
-        let pickers = Self.pickerService(client: client)
+        let pickers = Self.pickerService()
         let importsService = Self.importsService()
         let imports = ImportsModel(
             service: importsService, exports: importsService, review: importsService, pickers: pickers)
@@ -436,18 +376,13 @@ final class ShellController: NSObject, NSWindowDelegate {
             categories: Self.categoriesService())
         let analysis = AnalysisScreens(
             service: Self.analysisService(),
-            sqlRead: { [weak self] in
-                guard
-                    let value = await self?.componentDocument(.analysisHistory, generation: settingsGeneration),
-                    value != .null
-                else {
-                    return nil
-                }
+            sqlRead: {
+                guard let value = await local.document(.analysisHistory), value != .null else { return nil }
                 return try? value.serialized()
             },
-            sqlWrite: { [weak self] data in
+            sqlWrite: { data in
                 guard let value = try? JSONValue.parse(data) else { return }
-                _ = await self?.componentDocument(.analysisHistory, value: value, generation: settingsGeneration)
+                await local.setDocument(value, for: .analysisHistory)
             })
         let analysisMonitors = AnalysisMonitorsModel(service: Self.analysisService())
         let research = ResearchScreens(service: Self.researchService())
@@ -455,19 +390,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         let researchCharts = ResearchChartBuilderModel(
             service: Self.researchService(),
             store: ResearchChartLayoutClosureStore(
-                read: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
-                    return try await self.readChartLayouts(generation: settingsGeneration)
-                },
-                write: { [weak self] data in
-                    await self?.writeChartLayouts(data, generation: settingsGeneration) ?? false
-                }))
+                read: { try await local.chartLayouts() }, write: { await local.setChartLayouts($0) }))
         // A share link opens the app itself (`DestinationURL`): nothing serves a page (ADR-272).
         researchCharts.shareOrigin = { DestinationURL.linkOrigin(scheme: AppRuntime.variant.urlScheme) }
         researchCharts.copyText = { value in
             NSPasteboard.general.clearContents()
             guard NSPasteboard.general.setString(value, forType: .string) else {
-                throw APIError.invalidRequest("Clipboard write failed")
+                throw DomainError.defect("Clipboard write failed")
             }
         }
         researchCharts.didReplaceDestination = { [weak self] destination in
@@ -483,11 +412,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             analysisMonitors?.invalidate()
             if self?.shellModel.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
-        // The chat's turns and the research document uploads run natively (ADR-275 phase 3);
-        // the other AI reads still use the client.
         let aiChat = AIChatScreens(
-            client: client, turns: BackendAIChatTurns(dependencies: AppRuntime.appBackend),
-            documents: BackendAIResearchDocumentUploads(dependencies: AppRuntime.appBackend))
+            chat: AIChatModel(service: aiChatService),
+            investigation: AIInvestigationModel(
+                service: BackendAIInvestigationService(dependencies: AppRuntime.appBackend)))
         bindNativeSettingsAI(settingsAI, chat: aiChat)
         aiChat.chat.didReplaceDestination = { [weak self] destination in
             guard let self, self.shellModel.destination.isSameScreen(as: destination) else { return }
@@ -517,22 +445,18 @@ final class ShellController: NSObject, NSWindowDelegate {
                 accounts: portfolio.editing.brokers,
                 preferredBrokerId: portfolio.editing.preferredBrokerId(investmentId: investmentId))
         }
-        // The statement uploads go to the in-process backend directly (ADR-275 phase 3).
         let portfolioImports = PortfolioImportScreens(
-            service: PortfolioImportClientService(
-                client: client, uploads: BackendPortfolioImportUploads(dependencies: AppRuntime.appBackend)),
+            service: BackendPortfolioImportService(dependencies: AppRuntime.appBackend),
             store: PortfolioImportClosureSessionStore(
-                read: { [weak self] key in
-                    guard let value = await self?.portfolioSessionStorage(key: key, generation: settingsGeneration),
-                        value != .null
-                    else { return nil }
+                read: { key in
+                    guard let value = await local.sessionDocument(key: key), value != .null else { return nil }
                     return try? value.serialized()
                 },
-                write: { [weak self] key, data in
+                write: { key, data in
                     guard let value = data.flatMap({ try? JSONValue.parse($0) }) ?? (data == nil ? .null : nil) else {
                         return
                     }
-                    _ = await self?.portfolioSessionStorage(key: key, value: value, generation: settingsGeneration)
+                    await local.setSessionDocument(value, key: key)
                 }))
         portfolioImports.didMutate = { [weak self] in
             await self?.shellModel.portfolioImportDidMutate()
@@ -550,24 +474,23 @@ final class ShellController: NSObject, NSWindowDelegate {
             return try await self.saveExport(data, suggestedName: name)
         }
         tax.deductions.bindStorage(
-            read: { [weak self] key in
-                guard let value = await self?.componentDocument(key, generation: settingsGeneration) else {
-                    return nil
-                }
+            read: { key in
+                guard let value = await local.document(key) else { return nil }
                 return try? String(data: value.serialized(), encoding: .utf8)
             },
-            write: { [weak self] key, raw in
+            write: { key, raw in
                 guard let value = try? JSONValue.parse(Data(raw.utf8)) else { return }
-                _ = await self?.componentDocument(key, value: value, generation: settingsGeneration)
+                await local.setDocument(value, for: key)
             })
+        let adminService = BackendAdminService(dependencies: AppRuntime.appBackend)
+        let texts = CatalogStrings(language: strings.language)
+        DomainError.useTexts(of: texts)
         let model = NativeShellModel(
-            strings: CatalogStrings(language: strings.language),
+            strings: texts,
             theme: ThemeSelection.resolve(
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
-            admin: AdminScreens.make(
-                service: client, database: client,
-                summary: { [reads = Self.shellService()] in try await reads.databaseSummary() }),
+            admin: AdminScreens.make(service: adminService, database: adminService),
             planned: PlannedPaymentsModel(
                 service: Self.plannedService(), editing: Self.plannedService(), pickers: pickers,
                 rates: rates),
@@ -579,12 +502,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             recipients: RecipientsModel(service: Self.recipientsService()),
             home: HomeModel(
                 service: Self.homeService(),
-                readLocal: { [weak self] key in
-                    await self?.componentDocument(key, generation: settingsGeneration)
-                },
-                writeLocal: { [weak self] key, value in
-                    _ = await self?.componentDocument(key, value: value, generation: settingsGeneration)
-                }),
+                readLocal: { await local.document($0) },
+                writeLocal: { await local.setDocument($1, for: $0) }),
             statistics: Self.statisticsScreens(),
             tax: tax,
             portfolio: portfolio,
@@ -611,7 +530,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             loadSettings: {
                 await nativeSettings.load()
                 return try await MainActor.run {
-                    guard nativeSettings.isLoaded else { throw APIError.backendUnavailable }
+                    guard nativeSettings.isLoaded else { throw DomainError.notReady }
                     return NativeAppSettings.migrate(try JSONValue(encoding: nativeSettings.appRaw ?? .object([:])))
                 }
             },
@@ -626,6 +545,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             })
         // `vision.sidebar.collapsed`: the sidebar comes back as it was left.
         if UserDefaults.standard.bool(forKey: Self.sidebarCollapsedKey) { model.setSidebarVisible(false) }
+        model.follow(AppRuntime.appBackend.database.changes)
         narrowSidebar = NarrowWindowSidebar()
         fitSidebar(of: model)
         model.reloadPage = { [weak self] in self?.run(.reload) }
@@ -637,12 +557,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         if serviceCallFollower == nil {
             serviceCallFollower = Task { [serviceCalls] in await serviceCalls.follow(.shared) }
         }
-        // The document start publishes readiness only after verifying this graph's generation.
         model.setPageZoom(currentPageZoom)
         model.home?.useSharedUpcoming()
         notifications.upcoming.didLoadUpcoming = { [weak self, weak model] rows in
             model?.home?.applySharedUpcoming(rows)
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            guard let self, self.localState === local else { return }
             self.updatePaymentReminders()
         }
         notifications.upcoming.didChangeDismissals = { [weak model] keys in
@@ -651,7 +570,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         if let rows = notifications.upcoming.upcoming { model.home?.applySharedUpcoming(rows) }
         model.home?.applyUpcomingDismissals(notifications.upcoming.dismissalKeys)
         notifications.upcoming.didChangeDockBadge = { [weak self] count in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            guard let self, self.localState === local else { return }
             self.setDockBadge(count)
         }
         notifications.fx.didRefreshRates = { [weak model] in
@@ -659,16 +578,15 @@ final class ShellController: NSObject, NSWindowDelegate {
             if let model, model.path == "/admin/exchange-rates" { await model.exchangeRates.retry() }
         }
         model.exchangeRates.didRefreshRates = { [weak self, weak model, weak notifications] in
-            guard let self, (try? self.requireNativeGeneration(settingsGeneration)) != nil else { return }
+            guard let self, self.localState === local else { return }
             model?.exchangeRatesDidRefresh()
             notifications?.fx.invalidate()
             await notifications?.fx.refreshIfStale()
         }
-        onboarding.requestDashboardArrival = { [weak self] in
-            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
-            Task { [weak self] in
+        onboarding.requestDashboardArrival = {
+            Task {
                 await DiagnosticLog.shared.attempt("clear the dashboard arrival") {
-                    try await self?.clearDashboardArrival(generation: settingsGeneration)
+                    try await local.write { await $0.clearDashboardArrival() }
                 }
             }
         }
@@ -677,136 +595,25 @@ final class ShellController: NSObject, NSWindowDelegate {
         model.notices.undoRecorder = undoHistory
         model.notices.setHeld(.away, !NSApp.isActive)
         model.didFinishWork = { [weak self] in self?.workDidFinish($0) }
-        observeNativeSettingsSession(model: model, generation: settingsGeneration)
+        observeNativeSettingsSession(model: model, local: local)
         return model
     }
 
-    private func requireNativeGeneration(_ generation: UUID, allowRestored: Bool = false) throws {
-        guard generation == nativeSettingsGeneration,
-            allowRestored || restoredNativeGeneration != generation
-        else { throw CancellationError() }
-    }
-
-    private func nativeText(_ field: NativeShellState.TextField, generation: UUID) async throws -> String? {
-        try await readNativeSetting(generation: generation) { await $0.text(field) }
-    }
-
-    private func writeNativeText(
-        _ value: String?, field: NativeShellState.TextField, generation: UUID, allowRestored: Bool = false
-    ) async throws {
-        try await writeNativeSetting(generation: generation, allowRestored: allowRestored) {
-            try await $0.setText(value, for: field)
-        }
-    }
-
-    /// One settings read between the local-state session's read checks of this graph.
-    private func readNativeSetting<T: Sendable>(
-        generation: UUID, _ read: @Sendable (NativeShellStorage) async -> T
-    ) async throws -> T {
-        try requireNativeGeneration(generation)
-        let session = localStateSession
-        try await session.checkRead()
-        guard isDocumentReady, let storage = nativeStorage else { throw CancellationError() }
-        let value = await read(storage)
-        guard isDocumentReady else { throw CancellationError() }
-        try requireNativeGeneration(generation)
-        try await session.checkRead()
-        return value
-    }
-
-    private func writeNativeSetting(
-        generation: UUID, allowRestored: Bool = false, _ write: @Sendable (NativeShellStorage) async throws -> Void
-    ) async throws {
-        try requireNativeGeneration(generation, allowRestored: allowRestored)
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
-        let session: NativeLocalStateSession?
-        if allowRestored {
-            // A restored backup's draft clear runs on the restore-only session; the old graph's
-            // admission is already retired.
-            guard pendingRestoreReload == generation, let restored = restoredFrontendSession else {
-                throw CancellationError()
-            }
-            session = restored
-        } else {
-            session = nil
-        }
-        try await performStorageWrite(
-            in: session,
-            validate: {
-                try requireNativeGeneration(generation, allowRestored: allowRestored)
-                if allowRestored, pendingRestoreReload != generation { throw CancellationError() }
-            }
-        ) {
-            do { try await write(storage) } catch { throw APIError.backendUnavailable }
-        }
-        try requireNativeGeneration(generation, allowRestored: allowRestored)
-    }
-
-    /// One storage mutation under the local-state session's write admission: a restore or reload
-    /// waits for it, and a paused session refuses it. `validate` re-checks the graph once the
-    /// admission is granted; the admission is released however `body` ends. The raw-state store's
-    /// own completion is the physical completion the fences wait for.
-    private func performStorageWrite<T>(
-        in session: NativeLocalStateSession? = nil, validate: () throws -> Void = {},
-        _ body: () async throws -> T
-    ) async throws -> T {
-        let session = session ?? localStateSession
-        let token = try await session.beginWrite()
-        do {
-            try Task.checkCancellation()
-            try validate()
-            let result = try await body()
-            await session.finishWrite(token)
-            return result
-        } catch {
-            await session.finishWrite(token)
-            throw error
-        }
-    }
-
-    /// The backup's `{ keys }` over the backup registry, from the raw-state store.
-    private func captureBackupState() async throws -> String? {
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
-        do { return try await storage.backupStateJSON() } catch { throw APIError.backendUnavailable }
-    }
-
-    /// A restored backup's local values, written on the restore-only session.
-    private func applyRestoredBackupState(_ state: JSONValue, generation: UUID) async throws {
-        guard pendingRestoreReload == generation, generation == nativeSettingsGeneration, isDocumentReady,
-            let storage = nativeStorage, let session = restoredFrontendSession
-        else { throw CancellationError() }
-        let applied = try await performStorageWrite(
-            in: session,
-            validate: {
-                guard generation == nativeSettingsGeneration, pendingRestoreReload == generation else {
-                    throw CancellationError()
-                }
-            }
-        ) {
-            await storage.restore(state)
-        }
-        guard applied else { throw APIError.backendUnavailable }
-    }
-
-    /// Onboarding completion resets the dashboard's arrival flag.
-    private func clearDashboardArrival(generation: UUID) async throws {
-        try requireNativeGeneration(generation)
-        guard isDocumentReady, let storage = nativeStorage else { return }
-        try await performStorageWrite(validate: { try requireNativeGeneration(generation) }) {
-            await storage.clearDashboardArrival()
-        }
+    /// Whether the screens that hold `local` are still the ones on show.
+    private func requireCurrent(_ local: ShellLocalState) throws {
+        guard localState === local else { throw CancellationError() }
     }
 
     /// The palette's inline answers, computed natively (ADR-211); rates come from the
     /// graph's shared 10-minute cache.
     private func nativePaletteAnswer(
         query: String, format: NumberFormat, currency: CurrencyCode, decimals: Int, rates: NativePaletteRates,
-        generation: UUID
+        local: ShellLocalState
     ) async throws -> NativeCommandPaletteAnswer? {
-        try requireNativeGeneration(generation)
+        try requireCurrent(local)
         let answer = await NativePaletteCalculator.answer(
             query: query, format: format, currency: currency, decimals: decimals, readRates: { await rates.read() })
-        try requireNativeGeneration(generation)
+        try requireCurrent(local)
         return answer
     }
 
@@ -829,13 +636,14 @@ final class ShellController: NSObject, NSWindowDelegate {
         ])
     }
 
-    private func nativeTaxReportContext(year: Int, generation: UUID) async throws -> TaxValue {
-        try requireNativeGeneration(generation)
+    private func nativeTaxReportContext(year: Int, local: ShellLocalState) async throws -> TaxValue {
+        try requireCurrent(local)
         // ADR-211: the overview and the native projection; no helper document is involved.
         let context = NativeTaxReportContextService(
-            client: apiClient, localize: { [weak self] key in self?.shellModel.strings.t(key) ?? key })
+            overview: { [service = Self.homeService()] in try await service.reportOverview(year: $0) },
+            localize: { [weak self] key in self?.shellModel.strings.t(key) ?? key })
         let value = try await context.context(year: year)
-        try requireNativeGeneration(generation)
+        try requireCurrent(local)
         return value
     }
 
@@ -850,80 +658,44 @@ final class ShellController: NSObject, NSWindowDelegate {
         return operation.run()
     }
 
-    private func completeNativeOnboardingAfterRestore(generation: UUID) async throws {
-        guard onboardingRestoreIntent == generation, generation == nativeSettingsGeneration,
-            let completionSession = restoredCompletionDataSession
-        else { throw CancellationError() }
-        let currentGeneration = generation
-        let persistence = NativeSettingsPersistence(service: makeAPIClient(session: completionSession))
-        let record = try await persistence.read(.onboardingComplete)
-        guard onboardingRestoreIntent == generation, currentGeneration == nativeSettingsGeneration else {
-            throw CancellationError()
-        }
-        if record.value != .bool(true) { _ = try await persistence.save(.onboardingComplete, value: .bool(true)) }
-        guard onboardingRestoreIntent == generation, currentGeneration == nativeSettingsGeneration else {
-            throw CancellationError()
-        }
-        // The source's draft clear is best effort after the acknowledged completion.
-        await DiagnosticLog.shared.attempt("clear the onboarding draft") {
-            try await writeNativeText(nil, field: .onboardingDraft, generation: currentGeneration, allowRestored: true)
-        }
-        onboardingRestoreIntent = nil
-    }
-
-    private func makeNativeSettingsDesktopCallbacks(
-        generation: UUID, restoreReload: Bool = true, onboardingRestore: Bool = false
+    private func makeDesktopService(
+        local: ShellLocalState, fromOnboarding: Bool = false
     ) -> NativeSettingsDesktopCallbacks {
         NativeSettingsDesktopCallbacks(
             loadBackupSettings: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 return await self.loadBackupSettings()
             },
             saveBackupSettings: { [weak self] value in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 try await self.saveBackupSettings(value)
             },
             selectBackupDirectory: { [weak self] in await self?.selectBackupDirectory() },
             selectBackupFile: { [weak self] in await self?.selectRestoreFile() },
             backupEncryptionStatus: { [weak self] in await self?.backupEncryptionStatus() },
             setBackupPassphrase: { [weak self] value in await self?.setBackupPassphrase(value) },
-            captureFrontendState: { [weak self] in
-                guard let self else { return nil }
-                return try await self.captureBackupState()
+            runBackup: { [weak self] directory async throws(BackupFailure) in
+                guard let self else { throw BackupFailure(wrapping: DomainError.notReady) }
+                return try await self.backupService.runBackup(
+                    destination: directory, localState: await self.nativeStorage?.backupState())
             },
-            runBackup: { [weak self] directory, state in
-                await self?.runBackup(destination: directory, frontendStateJson: state)
-            },
-            isBackupEncrypted: { [weak self] path in await self?.isBackupEncrypted(path) ?? false },
-            restoreBackup: { [weak self] path, passphrase in
-                guard let self else { return nil }
-                try self.requireNativeGeneration(generation)
-                return await self.restoreNativeBackup(
-                    path, passphrase: passphrase, onboardingRestore: onboardingRestore)
-            },
-            applyRestoredFrontendState: { [weak self] state in
-                guard let self else { throw APIError.backendUnavailable }
-                try await self.applyRestoredBackupState(state, generation: generation)
-            },
-            reloadFrontend: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
-                guard generation == self.nativeSettingsGeneration else { throw CancellationError() }
-                if restoreReload {
-                    try await self.reloadNativeSettingsFrontend(expectedGeneration: generation, restoreReload: true)
-                } else {
-                    guard let reload = self.reloadCurrentGraph() else { throw CancellationError() }
-                    guard await reload.value else { throw APIError.backendUnavailable }
+            isBackupEncrypted: { [backupService] path in await backupService.isEncrypted(path) },
+            restoreBackup: { [weak self] path, passphrase async throws(BackupFailure) in
+                guard let self, self.localState === local, let storage = self.nativeStorage else {
+                    throw BackupFailure(wrapping: DomainError.notReady)
                 }
+                try await self.restores.restore(
+                    path: path, passphrase: passphrase, localState: storage, endsOnboarding: fromOnboarding)
             },
-            readBackupReminder: { [weak self] in
-                guard let self else { return false }
-                return try await self.readNativeSetting(generation: generation) { await $0.backupReminderDismissed() }
-            },
-            writeBackupReminder: { [weak self] dismissed in
-                guard let self else { throw APIError.backendUnavailable }
-                try await self.writeNativeSetting(generation: generation) {
-                    try await $0.setBackupReminderDismissed(dismissed)
+            reloadScreens: { [weak self] in
+                guard let self, self.localState === local, let reload = self.reloadScreens() else {
+                    throw CancellationError()
                 }
+                await reload.value
+            },
+            readBackupReminder: { try await local.read { await $0.backupReminderDismissed() } },
+            writeBackupReminder: { dismissed in
+                try await local.write { try await $0.setBackupReminderDismissed(dismissed) }
             })
     }
 
@@ -947,35 +719,30 @@ final class ShellController: NSObject, NSWindowDelegate {
         chat.chat.didInvalidateSharedReads = { [weak settings] keys in settings?.invalidateSharedAIReads(keys) }
     }
 
-    private func observeNativeSettingsSession(model: NativeShellModel, generation: UUID) {
+    private func observeNativeSettingsSession(model: NativeShellModel, local: ShellLocalState) {
         withObservationTracking {
             _ = model.nativeSettings?.sessionTierOverride
             _ = model.nativeSettings?.isLoaded
         } onChange: { [weak self, weak model] in
             Task { @MainActor in
-                guard let self, let model, generation == self.nativeSettingsGeneration else { return }
+                guard let self, let model, self.localState === local else { return }
                 self.resolveNativeSettingsAppearance()
-                self.observeNativeSettingsSession(model: model, generation: generation)
+                self.observeNativeSettingsSession(model: model, local: local)
             }
         }
     }
 
     /// The web app's theme keys, which only a restored backup can carry now; the settings model
     /// migrates them when the theme settings hold none.
-    private func loadNativeSettingsLegacyTheme(document: UUID, storage: NativeShellStorage) async {
-        guard let model = shellModel.nativeSettings else { return }
-        let generation = nativeSettingsGeneration
-        let stored = await storage.legacyTheme()
-        guard generation == nativeSettingsGeneration, document == documentGeneration, !restoreFenceEntered,
-            pendingRestoreReload == nil, restoredNativeGeneration == nil
-        else { return }
+    private func loadLegacyTheme(into settings: NativeSettingsModel, local: ShellLocalState) async {
+        guard let stored = try? await local.read({ await $0.legacyTheme() }) else { return }
         var legacy: [String: TaxValue] = [:]
         if let mode = stored.mode, ["light", "dark"].contains(mode) { legacy["mode"] = .string(mode) }
         if let variant = stored.variant, ThemeVariant(rawValue: variant) != nil {
             legacy["variant"] = .string(variant)
         }
-        model.legacyTheme = legacy.isEmpty ? nil : .object(legacy)
-        if model.isLoaded { await model.load(force: true) }
+        settings.legacyTheme = legacy.isEmpty ? nil : .object(legacy)
+        if settings.isLoaded { await settings.load(force: true) }
     }
 
     /// Electron's `app:display-is-internal` (`screen.getDisplayMatching(window).internal`): whether the
@@ -1059,69 +826,69 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func reloadNativeSettingsFrontend(
-        expectedGeneration: UUID, restoreReload: Bool = false, manualReloadOwned: Bool = false
-    ) async throws {
-        guard expectedGeneration == nativeSettingsGeneration else { return }
-        if manualReloadTask != nil, !manualReloadOwned { return }
-        if let pendingRestoreReload {
-            guard restoreReload, pendingRestoreReload == expectedGeneration else { return }
-        }
-        if let running = nativeSettingsRebuildTask {
-            try await running.value
-            return
-        }
-        guard nativeStorage != nil else { throw APIError.backendUnavailable }
-        if let session = restoredCompletionDataSession {
-            await session.suspendAndDrain()
-            await session.retireForReload()
-        }
-        if let session = restoredFrontendSession {
-            // Accepted restore writes drain before the session retires.
-            await session.suspendAndDrain()
-            await session.retireForReload()
-        }
-        documentChanged()
-        try await rebuildNativeSettingsGraph(expectedGeneration: expectedGeneration)
-        if pendingRestoreReload == expectedGeneration { pendingRestoreReload = nil }
-        // A reload is the graph rebuild: the new graph is ready at once, and its document
-        // establishes its own authority.
-        nativeDocumentReady()
+    // MARK: - Reload and restore
+
+    /// No start, reload or restore holds the screens.
+    private var screensTakeInput: Bool {
+        shellModel.nativeDocumentState == .ready && !shellModel.isReloadingGraph
     }
 
-    private func rebuildNativeSettingsGraph(expectedGeneration: UUID) async throws {
-        if let running = nativeSettingsRebuildTask {
-            try await running.value
-            return
+    /// New screens over the same data, once the ones there have saved what they accepted; `nil`
+    /// when the user stays with unsaved changes, or something else holds the screens.
+    @discardableResult
+    private func reloadScreens() -> Task<Void, Never>? {
+        // The question runs the event loop, in which a restore can start.
+        guard screensTakeInput, confirmQuitWithUnsavedChanges(), screensTakeInput else { return nil }
+        let model = shellModel
+        holdInput(of: model)
+        let reload = Task { [weak self] in
+            await model.onboarding?.flushAcceptedActions()
+            await model.analysis?.workspace.flushAcceptedRuns()
+            await model.portfolioImports?.session.flushAcceptedCommits()
+            await model.nativeSettings?.flush()
+            await self?.pauseScreens()
+            await self?.replaceScreens()
         }
-        guard expectedGeneration == nativeSettingsGeneration else { return }
-        let task = Task { [weak self] in
-            guard let self else { throw APIError.backendUnavailable }
-            try await self.performNativeSettingsGraphRebuild(expectedGeneration: expectedGeneration)
-        }
-        nativeSettingsRebuildTask = task
-        defer { nativeSettingsRebuildTask = nil }
-        try await task.value
+        reloadTask = reload
+        return reload
     }
 
-    private func performNativeSettingsGraphRebuild(expectedGeneration: UUID) async throws {
-        guard expectedGeneration == nativeSettingsGeneration else { return }
-        guard nativeStorage != nil else { throw APIError.backendUnavailable }
+    /// Fences the screens' input while they are torn down for a reload or a restore: SwiftUI
+    /// controls are disabled by the model, and any focused AppKit control gives up its focus.
+    private func holdInput(of model: NativeShellModel) {
+        model.isReloadingGraph = true
+        window?.makeFirstResponder(nil)
+    }
+
+    /// The screens take no more input, what runs in them stops, and every write they accepted is
+    /// done when it returns. A write that comes later waits in `localState`.
+    private func pauseScreens() async {
+        let model = shellModel
+        holdInput(of: model)
+        model.closePalette()
+        model.closeShortcuts()
+        await model.nativeSettings?.suspendForRestore()
+        await shellSettings.suspendForRestore()
+        if let streams = model.aiChat?.chat.streams {
+            for id in streams.activeIDs { streams.stop(id: id) }
+        }
+        model.imports.cancelImport()
+        model.portfolioImports?.advanced.cancel()
+        await drainNativeLocalWrites(model)
+        await localState.pause()
+    }
+
+    /// Ends the screens there are and shows new ones on the same page.
+    private func replaceScreens() async {
         let old = shellModel
-        holdNativeGraphInput(old)
-        await localStateSession.suspendAndDrain()
-        await localStateSession.retireForReload()
-        await drainNativeLocalWrites(old)
+        screensStart?.cancel()
+        await localState.end()
+        await shellSettings.retireForReload()
         old.commandPalette?.retireForReload()
         old.shellNotifications?.didDisappear()
         old.onboarding?.didDisappear()
         old.reports?.retireForReload()
         old.nativeSettings?.retireForReload()
-        await settingsWriter.retireForReload()
-        if let streams = old.aiChat?.chat.streams {
-            for id in streams.activeIDs { streams.stop(id: id) }
-        }
-        await dataSession.retireForReload()
         old.analysis?.didDisappear()
         old.research?.didDisappear(screen: old.destination.screen)
         old.researchForecast?.didDisappear()
@@ -1130,24 +897,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         old.aiChat?.didDisappear()
         old.settingsAI?.didDisappear()
         old.settingsBackup?.didDisappear()
-        await apiClient.invalidateSharedAIReads(keys: [
-            "ollama-status", "ollama-models", "provider-keys",
-        ])
-        onboardingRestoreIntent = nil
-        restoredFrontendSession = nil
-        restoredCompletionDataSession = nil
-        dataSession = NativeDataSession()
-        localStateSession = NativeLocalStateSession()
-        apiClient = makeAPIClient()
-        settingsWriter = SettingsWriter(transport: settingsTransport)
-        // Capture after all teardown awaits. The initializer seeds location without
-        // replaying navigation or starting route loads before document readiness.
+        shellSettings = NativeSettingsPersistence(service: Self.settingsService())
+        // After the last await: the new screens open where the old ones are now.
         let model = makeShellModel(initialLink: old.link)
-        holdNativeGraphInput(model)
         model.setFocusHidesBalances(old.isFocusHidingBalances)
         shellModel = model
         installShellHost(for: model, hidden: shellHost != nil && !isShellRevealed)
-        if restoredNativeGeneration == expectedGeneration { restoredNativeGeneration = nil }
+        startScreens()
     }
 
     /// The sections the user hid (`SIDEBAR_HIDDEN_SECTIONS` of the web sidebar), per Mac.
@@ -1170,71 +926,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             Dictionary(uniqueKeysWithValues: hidden.map { ($0.key.rawValue, $0.value) }), forKey: hiddenSectionsKey)
     }
 
-    /// Home, Tax and Analysis documents (`NativeShellStorage.componentDocuments`).
-    private func componentDocument(
-        _ field: NativeShellState.TextField, value: JSONValue? = nil, generation: UUID? = nil
-    ) async -> JSONValue? {
-        if let generation, (try? requireNativeGeneration(generation)) == nil { return nil }
-        guard isDocumentReady, let storage = nativeStorage else { return nil }
-        let result: JSONValue?
-        if value == nil {
-            result = await storage.document(field, writing: nil)
-        } else {
-            result = try? await performStorageWrite(validate: {
-                if let generation { try requireNativeGeneration(generation) }
-            }) {
-                await storage.document(field, writing: value)
-            }
-        }
-        if let generation, (try? requireNativeGeneration(generation)) == nil { return nil }
-        return result
-    }
-
-    private func readChartLayouts(generation: UUID) async throws -> Data? {
-        try await chartLayoutStorage(writing: nil, generation: generation).map { Data($0.utf8) }
-    }
-
-    private func writeChartLayouts(_ data: Data, generation: UUID) async -> Bool {
-        do {
-            let value = try NativeShellStorage.chartLayoutValue(data)
-            return try await chartLayoutStorage(writing: value, generation: generation) == value
-        } catch { return false }
-    }
-
-    private func chartLayoutStorage(writing value: String?, generation: UUID) async throws -> String? {
-        try requireNativeGeneration(generation)
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
-        if let value {
-            let stored = try await performStorageWrite(validate: { try requireNativeGeneration(generation) }) {
-                try await storage.chartLayouts(writing: value)
-            }
-            try requireNativeGeneration(generation)
-            return stored
-        }
-        let readSession = localStateSession
-        try await readSession.checkRead()
-        let stored = try await storage.chartLayouts(writing: nil)
-        try requireNativeGeneration(generation)
-        try await readSession.checkRead()
-        return stored
-    }
-
-    /// Import checkpoints are session values and contain metadata only.
-    private func portfolioSessionStorage(key: String, value: JSONValue? = nil, generation: UUID) async -> JSONValue? {
-        guard (try? requireNativeGeneration(generation)) != nil else { return nil }
-        guard isDocumentReady, let storage = nativeStorage else { return nil }
-        let result: JSONValue?
-        if value == nil {
-            result = await storage.sessionDocument(key: key, writing: nil)
-        } else {
-            result = try? await performStorageWrite(validate: { try requireNativeGeneration(generation) }) {
-                await storage.sessionDocument(key: key, writing: value)
-            }
-        }
-        guard (try? requireNativeGeneration(generation)) != nil else { return nil }
-        return result
-    }
-
     override init() {
         let settings = ShellController.readSettingsFile(AppRuntime.supervisor.settingsPath)
         let language = ShellStrings.resolveLanguage(
@@ -1242,15 +933,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         let catalog = CatalogStrings(language: language)
         let strings = catalog.shell
         let palette = LaunchAppearance.palette(theme: LaunchAppearance.theme(fromSettings: settings))
-        let transport = APISettingsTransport(transport: ShellController.routingTransport())
         initialSettings = settings
         currentPageZoom = PageZoom.persisted(settings[PageZoom.settingsKey])
         self.strings = strings
         undoHistory = WindowUndoHistory(strings: catalog)
         self.palette = palette
         launchModel = LaunchModel(appName: ShellController.appName, strings: strings, palette: palette)
-        settingsTransport = transport
-        settingsWriter = SettingsWriter(transport: transport)
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         backupService = BackupService(
             context: BackupContext(
@@ -1418,13 +1106,13 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// resolved with the iCloud Drive default. Skipped when the runtime never became ready.
     private func runQuitBackup() async -> QuitBackupOutcome? {
         guard await supervisor.backupRuntime() != nil else { return nil }
-        return await backupService.runQuitBackup(rawSettings: rawBackupSettings())
+        return await backupService.runQuitBackup(stored: storedBackupSettings())
     }
 
-    private func rawBackupSettings() async -> JSONValue {
+    private func storedBackupSettings() async -> BackupSettingsValue? {
         let supervisor = self.supervisor
-        return await BackupSettings.rawForQuit(
-            baseURL: appURL, transport: settingsTransport, fallback: { await supervisor.currentSettings() })
+        return await BackupSettings.storedForQuit(
+            service: appURL == nil ? nil : Self.settingsService(), mirror: { await supervisor.currentSettings() })
     }
 
     /// The backup of an app that stays open. It waits while the shell is busy or a page holds
@@ -1434,7 +1122,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         guard acceptsCommands, !shellModel.hasGuardedUnsavedChanges, await supervisor.backupRuntime() != nil else {
             return
         }
-        guard let outcome = await backupService.runDailyBackup(rawSettings: rawBackupSettings()) else { return }
+        guard let outcome = await backupService.runDailyBackup(stored: storedBackupSettings()) else { return }
         await shellModel.settingsBackup?.refreshHistory()
         switch outcome {
         case .saved: dailyBackupFailure = nil
@@ -1534,7 +1222,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             if self.shellHost == nil { self.installShellHost(for: self.shellModel, hidden: true) }
             self.isShellRevealed = false
             self.updateShellVisibility()
-            self.nativeDocumentReady()
+            self.startScreens()
             self.logger.log("[shell] document ready")
         }
     }
@@ -1562,85 +1250,55 @@ final class ShellController: NSObject, NSWindowDelegate {
         window?.recalculateKeyViewLoop()
     }
 
-    /// The previous document, if any, no longer holds authority: its startup task and its
-    /// storage access stop at their next check.
-    private func documentChanged() {
-        documentGeneration = UUID()
-        isDocumentReady = false
-    }
-
-    /// A fresh document token for this graph, the display state, then the shared startup
-    /// (settings, onboarding, StartupRedirect).
-    private func nativeDocumentReady() {
-        documentChanged()
-        shellModel.setNativeDocumentState(.ready)
-        startNativeDocument()
-    }
-
-    private func startNativeDocument() {
-        isDocumentReady = true
-        let document = documentGeneration
-        let documentSettingsGeneration = nativeSettingsGeneration
-        Task { [weak self] in
-            guard let self, document == self.documentGeneration,
-                documentSettingsGeneration == self.nativeSettingsGeneration, let storage = self.nativeStorage
-            else { return }
-            // A restore applies its backup state and acknowledges onboarding before its own
-            // reload, and a reload owns its full drain; neither starts the document here.
-            guard !self.restoreFenceEntered, self.pendingRestoreReload != documentSettingsGeneration,
-                self.manualReloadTask == nil, self.nativeSettingsRebuildTask == nil
-            else { return }
-            // A restored graph that was retired without its reload is rebuilt first.
-            if self.restoredNativeGeneration == documentSettingsGeneration {
-                do { try await self.rebuildNativeSettingsGraph(expectedGeneration: documentSettingsGeneration) } catch {
-                    return
-                }
-                self.shellModel.setNativeDocumentState(.ready)
-            }
-            let generation = self.nativeSettingsGeneration
-            let model = self.shellModel
-            let isCurrentStartup = {
-                document == self.documentGeneration
-                    && generation == self.nativeSettingsGeneration && model === self.shellModel
-                    && !self.restoreFenceEntered && self.pendingRestoreReload == nil
-                    && self.restoredNativeGeneration == nil && self.manualReloadTask == nil
-                    && self.nativeSettingsRebuildTask == nil
-            }
-            guard isCurrentStartup() else { return }
-            model.isReloadingGraph = false
-            await self.loadNativeSettingsLegacyTheme(document: document, storage: storage)
-            guard isCurrentStartup() else { return }
-            await model.nativeSettings?.load()
-            guard isCurrentStartup() else { return }
-            await model.onboarding?.load()
-            guard isCurrentStartup() else { return }
-            self.resolveNativeSettingsAppearance()
-            self.startNativeSettingsAppearanceWatch()
-            // The shell owns StartupRedirect: capture its two raw values before tracking
-            // overwrites them, then resolve once from the mirror or the loaded settings.
-            let mirror = try? await self.nativeText(.startupSection, generation: generation)
-            let lastRoute = try? await self.nativeText(.lastDestination, generation: generation)
-            guard isCurrentStartup() else { return }
-            var startup = NativeNavigationStartup(
-                context: self.nativeStartupResolved ? .documentReload : .newSession,
-                mirroredStartupSection: mirror ?? nil, lastRoute: lastRoute ?? nil)
-            self.nativeStartupResolved = true
-            self.applyNativeStartup(&startup, model: model)
-            model.reloadSettings()
-            // Queued cold and menu intents wait for document, settings and onboarding.
-            model.nativeIntentReadinessDidChange()
-            await model.settingsSettled()
-            guard isCurrentStartup() else { return }
-            self.applyNativeStartup(&startup, model: model)
-            model.nativeIntentReadinessDidChange()
-            self.persistNativeNavigation(model: model, generation: generation)
-            self.adminModeDidChange(model.settings.adminMode)
-            self.trackNativeNavigation(model: model, generation: generation)
-            self.trackUnsavedChanges(model: model, generation: generation)
-            self.updateShownPage()
-            self.updateSystemIntegration()
-        }
+    /// Opens this Mac's settings to the current screens, then loads the settings and the onboarding
+    /// and opens the first page (StartupRedirect).
+    private func startScreens() {
+        guard let nativeStorage else { return }
+        let local = localState
+        let model = shellModel
+        local.open(nativeStorage)
+        model.setNativeDocumentState(.ready)
+        model.isReloadingGraph = false
+        screensStart?.cancel()
+        screensStart = Task { [weak self] in await self?.runScreensStart(model: model, local: local) }
         revealShell()
+    }
+
+    /// Stops at the first step after the screens were replaced.
+    private func runScreensStart(model: NativeShellModel, local: ShellLocalState) async {
+        if let settings = model.nativeSettings {
+            await loadLegacyTheme(into: settings, local: local)
+            guard !Task.isCancelled else { return }
+            await settings.load()
+        }
+        guard !Task.isCancelled else { return }
+        await model.onboarding?.load()
+        guard !Task.isCancelled else { return }
+        resolveNativeSettingsAppearance()
+        startNativeSettingsAppearanceWatch()
+        // The shell owns StartupRedirect: capture its two raw values before tracking
+        // overwrites them, then resolve once from the mirror or the loaded settings.
+        let mirror = try? await local.text(.startupSection)
+        let lastRoute = try? await local.text(.lastDestination)
+        guard !Task.isCancelled else { return }
+        var startup = NativeNavigationStartup(
+            context: nativeStartupResolved ? .documentReload : .newSession,
+            mirroredStartupSection: mirror, lastRoute: lastRoute)
+        nativeStartupResolved = true
+        applyNativeStartup(&startup, model: model)
+        model.reloadSettings()
+        // Queued cold and menu intents wait for document, settings and onboarding.
+        model.nativeIntentReadinessDidChange()
+        await model.settingsSettled()
+        guard !Task.isCancelled else { return }
+        applyNativeStartup(&startup, model: model)
+        model.nativeIntentReadinessDidChange()
+        persistNativeNavigation(model: model, local: local)
+        adminModeDidChange(model.settings.adminMode)
+        trackNativeNavigation(model: model, local: local)
+        trackUnsavedChanges(model: model, local: local)
+        updateShownPage()
+        updateSystemIntegration()
     }
 
     // MARK: - Perf run hooks (PerfRun.swift)
@@ -1739,42 +1397,40 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     /// StartupRedirect's mirror of the hydrated startup section and the current page.
-    private func persistNativeNavigation(model: NativeShellModel, generation: UUID) {
+    private func persistNativeNavigation(model: NativeShellModel, local: ShellLocalState) {
         let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
-        Task { [weak self] in
+        Task {
             await DiagnosticLog.shared.attempt("save the last page") {
-                try await self?.writeNativeText(route, field: .lastDestination, generation: generation)
-                if let section {
-                    try await self?.writeNativeText(section, field: .startupSection, generation: generation)
-                }
+                try await local.setText(route, for: .lastDestination)
+                if let section { try await local.setText(section, for: .startupSection) }
             }
         }
     }
 
-    private func trackNativeNavigation(model: NativeShellModel, generation: UUID) {
+    private func trackNativeNavigation(model: NativeShellModel, local: ShellLocalState) {
         withObservationTracking {
             _ = model.link
             _ = model.settings.startupSection
         } onChange: { [weak self, weak model] in
             Task { @MainActor in
-                guard let self, let model, generation == self.nativeSettingsGeneration else { return }
-                self.persistNativeNavigation(model: model, generation: generation)
+                guard let self, let model, self.localState === local else { return }
+                self.persistNativeNavigation(model: model, local: local)
                 self.updateShownPage()
                 self.adminModeDidChange(model.settings.adminMode)
-                self.trackNativeNavigation(model: model, generation: generation)
+                self.trackNativeNavigation(model: model, local: local)
             }
         }
     }
 
     /// The dot in the close button, as in a document window with unsaved work.
-    private func trackUnsavedChanges(model: NativeShellModel, generation: UUID) {
+    private func trackUnsavedChanges(model: NativeShellModel, local: ShellLocalState) {
         let isEdited = withObservationTracking {
             model.hasGuardedUnsavedChanges
         } onChange: { [weak self, weak model] in
             Task { @MainActor in
-                guard let self, let model, generation == self.nativeSettingsGeneration else { return }
-                self.trackUnsavedChanges(model: model, generation: generation)
+                guard let self, let model, self.localState === local else { return }
+                self.trackUnsavedChanges(model: model, local: local)
             }
         }
         window?.isDocumentEdited = isEdited
@@ -1826,7 +1482,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .backup:
             guard FileManager.default.isReadableFile(atPath: url.path) else { return false }
             showWindow()
-            return shellModel.openBackup(path: restorePathAllowList.add(url.path))
+            return shellModel.openBackup(path: url.path)
         case .receipt:
             let files = await AttachmentIntake.readAll([url])
             guard !files.isEmpty else { return false }
@@ -1898,8 +1554,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// No launch, reload or restore holds the shell.
     private var acceptsCommands: Bool {
-        isDocumentReady && !restoreFenceEntered && pendingRestoreReload == nil && restoredNativeGeneration == nil
-            && !shellModel.isReloadingGraph && shellModel.nativeSettings?.isSuspendedForRestore != true
+        screensTakeInput && shellModel.nativeSettings?.isSuspendedForRestore != true
     }
 
     /// The window's responders, its text fields included, undo through the app's history.
@@ -1930,10 +1585,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     var canPrintCurrentPage: Bool {
-        guard !isPrintingCurrentPage, !restoreFenceEntered, pendingRestoreReload == nil,
-            restoredNativeGeneration == nil, shellModel.nativeSettings?.isSuspendedForRestore != true,
-            !shellModel.isReloadingGraph, !shellModel.isPresentingNativeOverlay, isDocumentReady
-        else { return false }
+        guard !isPrintingCurrentPage, screensTakeInput, !shellModel.isPresentingNativeOverlay else { return false }
         switch shellModel.printDisposition {
         case .nativePage: return capturePagePrintSnapshot() != nil
         case .unavailable: return false
@@ -1943,7 +1595,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func printCurrentPage() {
         guard canPrintCurrentPage else { return }
         guard let snapshot = capturePagePrintSnapshot() else { return }
-        let generation = nativeSettingsGeneration
+        let local = localState
         let route = DestinationURL.encode(shellModel.link)
         isPrintingCurrentPage = true
         Task { [weak self] in
@@ -1972,11 +1624,9 @@ final class ShellController: NSObject, NSWindowDelegate {
                         NativeNetWorthPrintDocument.printBlocks(presentation: presentation, width: width)
                     }
                 }
-                try self.requireNativeGeneration(generation)
-                guard DestinationURL.encode(self.shellModel.link) == route, !self.restoreFenceEntered,
-                    self.shellModel.printDisposition == .nativePage,
-                    self.pendingRestoreReload == nil, !self.shellModel.isPresentingNativeOverlay,
-                    !self.shellModel.isReloadingGraph, self.shellModel.nativeSettings?.isSuspendedForRestore != true
+                guard self.localState === local, self.screensTakeInput,
+                    DestinationURL.encode(self.shellModel.link) == route,
+                    self.shellModel.printDisposition == .nativePage, !self.shellModel.isPresentingNativeOverlay
                 else { return }
                 let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
                 let pages = NativePagePrintPagesView(printInfo: info, buildBlocks: buildBlocks)
@@ -1988,69 +1638,11 @@ final class ShellController: NSObject, NSWindowDelegate {
             } catch is CancellationError {
                 return
             } catch {
-                guard (try? self.requireNativeGeneration(generation)) != nil else { return }
+                guard self.localState === local else { return }
                 self.shellModel.notices.publish(
                     .init(id: 0, kind: .error, key: "common.error", detail: error.localizedDescription), source: UUID())
             }
         }
-    }
-
-    /// Fences the graph's input while it is torn down for a reload or a restore: SwiftUI controls
-    /// are disabled by the model, and any focused AppKit control gives up its keyboard focus.
-    private func holdNativeGraphInput(_ model: NativeShellModel) {
-        model.isReloadingGraph = true
-        window?.makeFirstResponder(nil)
-    }
-
-    @discardableResult
-    private func reloadCurrentGraph() -> Task<Bool, Never>? {
-        guard appURL != nil, nativeStorage != nil, manualReloadTask == nil,
-            nativeSettingsRebuildTask == nil, !restoreFenceEntered, pendingRestoreReload == nil,
-            restoredNativeGeneration == nil, shellModel.nativeSettings?.isSuspendedForRestore != true,
-            confirmQuitWithUnsavedChanges()
-        else { return nil }
-        // The modal leave confirmation can service asynchronous restore requests.
-        guard manualReloadTask == nil, nativeSettingsRebuildTask == nil, !restoreFenceEntered,
-            pendingRestoreReload == nil, restoredNativeGeneration == nil,
-            shellModel.nativeSettings?.isSuspendedForRestore != true
-        else { return nil }
-        let generation = nativeSettingsGeneration
-        let model = shellModel
-        holdNativeGraphInput(model)
-        manualReloadTask = Task { [weak self] in
-            guard let self else { return false }
-            defer { self.manualReloadTask = nil }
-            await model.onboarding?.flushAcceptedActions()
-            await model.analysis?.workspace.flushAcceptedRuns()
-            await model.portfolioImports?.session.flushAcceptedCommits()
-            await model.nativeSettings?.flush()
-            await model.nativeSettings?.suspendForRestore()
-            await self.settingsWriter.suspendAndDrain()
-            model.closePalette()
-            model.closeShortcuts()
-            await self.drainNativeLocalWrites(model)
-            if let streams = model.aiChat?.chat.streams {
-                for id in streams.activeIDs { streams.stop(id: id) }
-            }
-            model.imports.cancelImport()
-            model.portfolioImports?.advanced.cancel()
-            await self.dataSession.suspendAndDrain()
-            await self.drainNativeLocalWrites(model)
-            do {
-                try await self.reloadNativeSettingsFrontend(expectedGeneration: generation, manualReloadOwned: true)
-                return true
-            } catch {
-                guard generation == self.nativeSettingsGeneration else { return false }
-                await self.localStateSession.resumeAfterFailedRestore()
-                model.nativeSettings?.resumeAfterFailedRestore()
-                await self.settingsWriter.resumeAfterFailedRestore()
-                await self.dataSession.resumeAfterFailedRestore()
-                model.isReloadingGraph = false
-                self.logger.error("native reload failed: \(error.localizedDescription, privacy: .public)")
-                return false
-            }
-        }
-        return manualReloadTask
     }
 
     func run(_ command: MenuCommand) {
@@ -2096,7 +1688,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .about:
             showAboutPanel()
         case .reload:
-            if appURL != nil { reloadCurrentGraph() } else { launch() }
+            if appURL != nil { reloadScreens() } else { launch() }
         case .resetZoom:
             applyPageZoom(1)
         case .zoomIn:
@@ -2190,6 +1782,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         strings = catalog.shell
         launchModel.strings = strings
         shellModel.strings = catalog
+        DomainError.useTexts(of: catalog)
         shellModel.onboarding?.strings = shellModel.strings
         undoHistory.strings = catalog
         do {
@@ -2223,7 +1816,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
         let supervisor = self.supervisor
         try await BackupSettings.save(
-            settings, baseURL: appURL, writer: settingsWriter,
+            settings, to: appURL == nil ? nil : shellSettings,
             mirror: { value in
                 try await supervisor.updateSettings {
                     $0["backupDir"] = .string(value.backupDir)
@@ -2236,7 +1829,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     func loadBackupSettings() async -> BackupSettingsValue {
         let supervisor = self.supervisor
         return await BackupSettings.load(
-            baseURL: appURL, transport: settingsTransport, writer: settingsWriter,
+            from: appURL == nil ? nil : shellSettings,
             mirror: { value in
                 await DiagnosticLog.shared.attempt("mirror the backup settings") {
                     try await supervisor.updateSettings {
@@ -2251,10 +1844,6 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     // MARK: - Backup and restore
-
-    func runBackup(destination: String, frontendStateJson: String?) async -> JSONValue {
-        await backupService.runBackup(destination: destination, frontendStateJson: frontendStateJson)
-    }
 
     /// `backup:select-dir`: a folder picker starting in iCloud Drive (else Documents).
     func selectBackupDirectory() async -> String? {
@@ -2273,7 +1862,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         return url.path
     }
 
-    /// `backup:select-file`: the chosen file joins the restore allow-list.
     func selectRestoreFile() async -> String? {
         let panel = NSOpenPanel()
         // The Restore button of the question that follows restores; this one only picks the file.
@@ -2283,13 +1871,14 @@ final class ShellController: NSObject, NSWindowDelegate {
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         // Vision backups (visionbak, visionbak.enc, sqlite3, enc) or all files, as a pop-up in the
-        // accessory view; NSOpenPanel has no filter menu of its own. A UTType takes the last extension only, so `enc` covers `visionbak.enc`.
-        panel.allowedContentTypes = RestorePathAllowList.allowedExtensions
+        // accessory view; NSOpenPanel has no filter menu of its own. A UTType takes the last
+        // extension only, so `enc` covers `visionbak.enc`.
+        panel.allowedContentTypes = RestorableFile.extensions
             .filter { !$0.contains(".") }.compactMap { UTType(filenameExtension: $0) }
         panel.accessoryView = allFilesAccessory(for: panel)
         panel.isAccessoryViewDisclosed = true
         guard await runPanel(panel) == .OK, let url = panel.url else { return nil }
-        return restorePathAllowList.add(url.path)
+        return url.path
     }
 
     /// A "Show: Vision backups / All files" pop-up.
@@ -2319,89 +1908,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
     }
 
-    func isBackupEncrypted(_ path: String) async -> Bool {
-        // `backup:is-encrypted`: only a path the restore picker returned.
-        guard let picked = restorePathAllowList.pickedPath(path) else { return false }
-        return await backupService.isEncrypted(picked)
-    }
-
-    /// The restore: the localized confirmation, then the restore, which stops and restarts the
-    /// backend itself. Native Settings owns the reload that follows.
-    private func restoreNativeBackup(
-        _ path: String, passphrase: String?, onboardingRestore: Bool
-    ) async -> JSONValue {
-        guard !restoreFenceEntered, pendingRestoreReload == nil, !shellModel.isReloadingGraph else {
-            return .object(["success": .bool(false), "error": .string("A restore is already in progress")])
-        }
-        // `ALLOWED_RESTORE_PATHS` and `hasAllowedRestoreExt`: only a file the restore picker returned,
-        // with a backup extension, is restored.
-        guard let picked = restorePathAllowList.pickedPath(path) else {
-            return .object([
-                "success": .bool(false), "error": .string("Restore path was not selected via the file picker"),
-            ])
-        }
-        guard RestorePathAllowList.hasAllowedExtension(picked) else {
-            return .object(["success": .bool(false), "error": .string("Unsupported backup file extension")])
-        }
-        let operation = UUID()
-        let fileName = (picked as NSString).lastPathComponent
-        let result = await backupService.restore(
-            path: picked, passphrase: passphrase,
-            confirm: { [weak self] in
-                await self?.confirmAndSuspendForRestore(fileName: fileName, operation: operation) ?? false
-            })
-        if restoreFenceEntered, restoreFenceOwner == operation {
-            if result["success"] == .bool(true) {
-                restoredNativeGeneration = nativeSettingsGeneration
-                pendingRestoreReload = nativeSettingsGeneration
-                restoredFrontendSession = NativeLocalStateSession()
-                restoredCompletionDataSession = NativeDataSession()
-                await localStateSession.retireForReload()
-                if onboardingRestore, shellModel.onboarding?.isPresented == true {
-                    onboardingRestoreIntent = nativeSettingsGeneration
-                }
-                shellModel.commandPalette?.retireForReload()
-                shellModel.shellNotifications?.didDisappear()
-                shellModel.reports?.retireForReload()
-                shellModel.nativeSettings?.retireForReload()
-                await settingsWriter.retireForReload()
-                await dataSession.retireForReload()
-            } else {
-                await localStateSession.resumeAfterFailedRestore()
-                shellModel.nativeSettings?.resumeAfterFailedRestore()
-                await settingsWriter.resumeAfterFailedRestore()
-                await dataSession.resumeAfterFailedRestore()
-            }
-            restoreFenceEntered = false
-            restoreFenceOwner = nil
-        }
-        return result
-    }
-
-    private func confirmAndSuspendForRestore(fileName: String, operation: UUID) async -> Bool {
-        guard !restoreFenceEntered, pendingRestoreReload == nil, !shellModel.isReloadingGraph,
-            await confirmRestore(fileName: fileName), !restoreFenceEntered, pendingRestoreReload == nil,
-            !shellModel.isReloadingGraph
-        else { return false }
-        restoreFenceEntered = true
-        restoreFenceOwner = operation
-        await shellModel.nativeSettings?.suspendForRestore()
-        await settingsWriter.suspendAndDrain()
-        shellModel.closePalette()
-        shellModel.closeShortcuts()
-        await drainNativeLocalWrites(shellModel)
-        await localStateSession.suspendAndDrain()
-        if let streams = shellModel.aiChat?.chat.streams {
-            for id in streams.activeIDs { streams.stop(id: id) }
-        }
-        shellModel.imports.cancelImport()
-        shellModel.portfolioImports?.advanced.cancel()
-        await dataSession.suspendAndDrain()
-        // Late mutation receipts wait at the paused local session. A failed
-        // restore resumes them; success retires them before frontend state changes.
-        return true
-    }
-
     private func drainNativeLocalWrites(_ model: NativeShellModel) async {
         // A transaction delete still held for its Undo window reaches the server.
         await model.transactions.flushDeferredDeletes()
@@ -2413,42 +1919,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         await model.researchChartBuilder?.flushStorage()
         await model.analysis?.workspace.flushHistory()
         await model.portfolioImports?.session.flushCheckpoint()
-    }
-
-    private func confirmRestore(fileName: String) async -> Bool {
-        await confirm(
-            RestoreConfirmation(
-                title: strings.t("settings.restore.title", fallback: "Restore Backup"),
-                message: strings.t(
-                    "settings.restore.warning",
-                    fallback: "This will permanently replace all current data and cannot be undone."),
-                detail: fileName,
-                confirmLabel: strings.t("settings.restore.runNow", fallback: "Restore"),
-                cancelLabel: strings.t("settings.restore.cancelButton", fallback: "Cancel")))
-    }
-
-    /// A warning alert, as a sheet when the window is visible; Cancel is the default
-    /// button (`defaultId: 1, cancelId: 1`).
-    private func confirm(_ confirmation: RestoreConfirmation) async -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = confirmation.title
-        alert.informativeText = [confirmation.message, confirmation.detail].compactMap { $0 }.joined(separator: "\n\n")
-        let accept = alert.addButton(withTitle: confirmation.confirmLabel)
-        let cancel = alert.addButton(withTitle: confirmation.cancelLabel)
-        accept.keyEquivalent = ""
-        cancel.keyEquivalent = "\r"
-        showWindow()
-        let response: NSApplication.ModalResponse
-        if let window, window.isVisible {
-            response = await withCheckedContinuation {
-                (continuation: CheckedContinuation<NSApplication.ModalResponse, Never>) in
-                alert.beginSheetModal(for: window) { continuation.resume(returning: $0) }
-            }
-        } else {
-            response = alert.runModal()
-        }
-        return response == .alertFirstButtonReturn
     }
 
     /// The export card's file: a Save panel with the suggested name, then the bytes are
@@ -2485,11 +1955,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
         let maximumBytes = 5 * 1024 * 1024
         guard (values.fileSize ?? 0) <= maximumBytes else {
-            throw APIError.invalidRequest("Document exceeds the 5 MiB upload limit")
+            throw DomainError.validation("Document exceeds the 5 MiB upload limit")
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count <= maximumBytes else {
-            throw APIError.invalidRequest("Document exceeds the 5 MiB upload limit")
+            throw DomainError.validation("Document exceeds the 5 MiB upload limit")
         }
         return AIResearchDocumentFile(
             name: url.lastPathComponent, contentType: values.contentType?.preferredMIMEType ?? "text/plain", data: data)
@@ -2551,13 +2021,25 @@ extension NSColor {
     }
 }
 
-/// A warning dialog with Cancel as the default button (`defaultId: 1, cancelId: 1`).
-private struct RestoreConfirmation {
-    var title: String
-    var message: String
-    var detail: String?
-    var confirmLabel: String
-    var cancelLabel: String
+extension ShellController: RestorableScreens {
+    func pauseForRestore() async {
+        // A reload that started while the backup was opened ends first.
+        await reloadTask?.value
+        await pauseScreens()
+    }
+
+    func resumeAfterFailedRestore() async {
+        localState.resume()
+        shellModel.nativeSettings?.resumeAfterFailedRestore()
+        await shellSettings.resumeAfterFailedRestore()
+        shellModel.isReloadingGraph = false
+    }
+
+    func replaceAfterRestore() async { await replaceScreens() }
+
+    func show(_ notice: ScreenNotice, lifetime: TimeInterval) {
+        shellModel.notices.publish(notice, source: UUID(), lifetime: lifetime)
+    }
 }
 
 extension ShellController {
@@ -2584,9 +2066,8 @@ extension ShellController {
             AppRuntime.variant.userDataDirectory(homeDirectory: home), "pre-update-backups")
         do {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            let result = await backupService.runBackup(destination: directory, frontendStateJson: nil)
-            return NativePreUpdateBackupResult(
-                success: result["success"] == .bool(true), error: result["error"]?.stringValue)
+            try await backupService.runPreUpdateBackup(destination: directory)
+            return NativePreUpdateBackupResult(success: true)
         } catch {
             return NativePreUpdateBackupResult(success: false, error: error.localizedDescription)
         }

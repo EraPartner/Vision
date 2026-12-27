@@ -58,6 +58,7 @@ enum AiInvestigationRepository {
             updatedAt = try row.instant("updatedAt").text
         }
 
+
         /// The row as `res.ok(job)` writes it: the columns in `COLUMNS` order, the stored
         /// jsonb text's own key order, the timestamps as the recorder's ISO form.
         var json: JSONValue {

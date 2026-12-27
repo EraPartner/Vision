@@ -11,10 +11,10 @@ struct PortfolioImportTests {
             batchId: 7, total: nil, skipped: 0, imported: 0, duplicates: 0, errors: 0, status: "review_required",
             requiresReview: true)
         let panel = ImportProgress(phase: .reviewRequired, percent: 70)
-        await #expect(throws: PortfolioImportFailure.self) {
+        await #expect(throws: DomainError.self) {
             try await PortfolioImportStreamEvents.outcome(of: [.progress(progress)], onProgress: { _ in })
         }
-        await #expect(throws: PortfolioImportFailure.self) {
+        await #expect(throws: DomainError.self) {
             try await PortfolioImportStreamEvents.outcome(
                 of: [.finished(staged, panel), .finished(staged, panel)], onProgress: { _ in })
         }
@@ -53,7 +53,7 @@ struct PortfolioImportTests {
         let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
         #expect(body["row_ids"] == .array([.string("9007199254740993")]))
         await transport.setResolvedCount(0)
-        await #expect(throws: PortfolioImportFailure.self) {
+        await #expect(throws: DomainError.self) {
             try await client.importOverride(batchId: 7, rowIds: ["9007199254740993"], investmentId: 8, createNew: false)
         }
     }
@@ -336,39 +336,31 @@ struct PortfolioImportTests {
         await model.commit()
         #expect(model.statements.map(\.status) == [.completed])
         #expect(model.result?.imported == 1 && model.result?.adopted == 0 && model.result?.duplicates == 0)
-        #expect(model.plan == nil && !model.outcomeUncertain && model.error == nil)
+        #expect(model.plan == nil && model.error == nil)
         #expect(await service.commitScopes.count == 1)
     }
 
-    @Test func aDefiniteServerRejectionLeavesTheSessionReadyToReviewAgain() async {
+    @Test(arguments: [
+        DomainError.conflict("Existing history changed"), .unavailable("The disk is full"), .internal("a defect"),
+    ])
+    func aFailedCommitLeavesTheSessionReadyToReviewAgain(_ failure: DomainError) async {
         let service = ImportFixtureService()
         let model = PortfolioImportSessionModel(service: service, store: PortfolioImportMemorySessionStore())
+        var changes = 0
+        model.didMutate = { changes += 1 }
         await model.load()
         await model.addFiles([importFile("one.csv")])
         await model.stage()
         await model.preview()
-        await service.rejectCommit(
-            .client(APIClientError(status: 409, code: .conflict, message: "Existing history changed")))
+        await service.rejectCommit(failure)
+        let before = changes
         await model.commit()
-        #expect(model.error == "Existing history changed")
-        #expect(!model.outcomeUncertain && model.plan == nil && !model.canCommit)
+        #expect(model.error == failure.localizedDescription)
+        #expect(model.plan == nil && !model.canCommit)
         #expect(model.statements.map(\.status) == [.staged])
-        #expect(await service.historyCalls == 0)
+        #expect(changes == before + 1)
         await model.preview()
         #expect(model.canCommit)
-    }
-
-    @Test func anUnverifiedCommitReceiptIsReportedAndTreatedAsPossiblyApplied() async {
-        let service = ImportFixtureService()
-        let model = PortfolioImportSessionModel(service: service, store: PortfolioImportMemorySessionStore())
-        await model.load()
-        await model.addFiles([importFile("one.csv")])
-        await model.stage()
-        await model.preview()
-        await service.rejectCommit(.contract(.init(endpoint: "/api/portfolio/import/reconciliation", issues: [])))
-        await model.commit()
-        #expect(model.error == "portfolioImport.session.responseUnverified")
-        #expect(model.outcomeUncertain && !model.canCommit)
     }
 
     @Test func reconciliationRequestsCarryNoRemovedFieldsAndEchoTheOwnersAnswers() async throws {
@@ -389,25 +381,6 @@ struct PortfolioImportTests {
         let commit = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
         #expect(commit == preview)
         #expect(await transport.requests.last?.url.path == "/api/portfolio/import/reconciliation/commit")
-    }
-
-    @Test func lostReviewedCommitAcknowledgementInvalidatesPlanAndReadsRetainedBatches() async {
-        let service = ImportFixtureService()
-        let model = PortfolioImportSessionModel(service: service, store: PortfolioImportMemorySessionStore())
-        var changes = 0
-        model.didMutate = { changes += 1 }
-        await model.load()
-        await model.addFiles([importFile("one.csv")])
-        await model.stage()
-        await model.preview()
-        await service.loseCommitAcknowledgement()
-        let before = changes
-        await model.commit()
-        #expect(model.outcomeUncertain)
-        #expect(model.plan == nil)
-        #expect(!model.canCommit)
-        #expect(await service.historyCalls >= 1)
-        #expect(changes == before + 1)
     }
 
     @Test func automaticPresetAndCaseSensitiveTypeMappingDoNotLoopProbeRequests() async {
@@ -458,54 +431,51 @@ struct PortfolioImportTests {
         #expect(model.sampleRows.first?.last == "new.csv")
     }
 
-    @Test func lostAdvancedUploadReceiptBlocksRetryAndStillInvalidatesDerivedData() async {
+    @Test func aFailedUploadKeepsTheFileAndCanBeTriedAgain() async {
         let service = ImportFixtureService()
         let model = PortfolioImportParserModel(service: service)
         var changes = 0
         model.didMutate = { changes += 1 }
         await model.load()
         await model.selectFile(importFile("one.csv"))
-        await service.failUploads()
+        await service.failUploads(true)
         await model.importFile()
-        #expect(model.outcomeUncertain)
-        #expect(!model.canImport)
-        #expect(model.outcome == nil)
-        #expect(changes == 1)
-        #expect(await service.historyCalls == 1)
+        #expect(model.error == "Synthetic upload failure" && model.outcome == nil && model.progress == nil)
+        #expect(model.canImport && changes == 1)
+        await service.failUploads(false)
+        await model.importFile()
+        #expect(model.outcome != nil && model.error == nil && changes == 2)
     }
 
-    @Test func failedAuthoritativeHistoryRecoveryKeepsUploadRetryDisabled() async {
+    @Test func aStatementThatFailedToStageCanBeStagedAgain() async {
         let service = ImportFixtureService()
-        let model = PortfolioImportParserModel(service: service)
+        let model = PortfolioImportSessionModel(service: service, store: PortfolioImportMemorySessionStore())
         await model.load()
-        await model.selectFile(importFile("synthetic.csv"))
-        await service.failUploads()
-        await service.failHistoryReads(true)
-        await model.importFile()
-        model.acknowledgeUncertainOutcome()
-        #expect(model.outcomeUncertain)
-        #expect(await model.recoverUncertainOutcome() == false)
-        #expect(!model.canImport)
-        await service.failHistoryReads(false)
-        #expect(await model.recoverUncertainOutcome())
-        #expect(!model.outcomeUncertain)
-        #expect(model.canImport)
+        await model.addFiles([importFile("one.csv")])
+        await service.failUploads(true)
+        await model.stage()
+        #expect(model.statements.map(\.status) == [.error])
+        #expect(model.statements.first?.error == "Synthetic upload failure")
+        await service.failUploads(false)
+        #expect(model.canStage)
+        await model.stage()
+        #expect(model.statements.map(\.status) == [.staged])
     }
 
-    @Test func historyUsesTenRowsAndLostRollbackAcknowledgementRereadsAbortedBatch() async {
+    @Test func historyUsesTenRowsAndAFailedRollbackKeepsTheBatch() async {
         let service = ImportFixtureService()
         let model = PortfolioImportHistoryModel(service: service)
-        var confirmed = false
+        var reported: Bool?
         var changes = 0
-        model.didRollback = { id, failed in confirmed = id == 7 && !failed }
+        model.didRollback = { id, failed in if id == 7 { reported = failed } }
         model.didMutate = { changes += 1 }
         await model.load()
         #expect(model.page?.limit == 10)
-        await service.loseRollbackAcknowledgement()
+        await service.failRollback()
         await model.rollback(batchId: 7)
-        #expect(model.page?.items.first?.status == .aborted)
-        #expect(model.error != nil)
-        #expect(confirmed)
+        #expect(model.page?.items.first?.status == .complete)
+        #expect(model.error == "Synthetic rollback failure")
+        #expect(reported == true)
         #expect(changes == 1)
     }
 
@@ -525,7 +495,7 @@ struct PortfolioImportTests {
     @Test func missingAccountRoutingAndMalformedDecimalEvidenceCannotBecomeAReviewSource() throws {
         var source = importPreviewWire(batchId: 7)
         source["account_id"] = nil
-        #expect(throws: PortfolioImportFailure.self) { try source.decode(PortfolioImportPreview.self) }
+        #expect(throws: DomainError.self) { try source.decode(PortfolioImportPreview.self) }
         source = importPreviewWire(batchId: 7)
         var groups = source["groups"]!.arrayValue!
         var rows = groups[0]["rows"]!.arrayValue!
@@ -533,7 +503,7 @@ struct PortfolioImportTests {
         groups[0]["rows"] = .array(rows)
         source["groups"] = .array(groups)
         let preview = try source.decode(PortfolioImportPreview.self)
-        #expect(throws: PortfolioImportFailure.self) { try preview.validate(batchId: 7) }
+        #expect(throws: DomainError.self) { try preview.validate(batchId: 7) }
     }
 
     @Test func completedCheckpointCannotRestoreAConsumedBatchAsStaged() async throws {
@@ -708,20 +678,17 @@ private actor ImportFixtureService: PortfolioImportService {
     private var paused = false
     private var gate: CheckedContinuation<Void, Never>?
     private var waiter: CheckedContinuation<Void, Never>?
-    private var lostCommit = false
-    private var lostRollback = false
+    private var rollbackFails = false
     private var uploadsFail = false
     private var batchStatus = "complete"
-    private var historyFails = false
     private var blockedRows: [PortfolioImportRowID] = []
     private var planActions: [String] = []
-    private var commitFailure: APIError?
+    private var commitFailure: DomainError?
     private(set) var previewScopes: [PortfolioImportReconciliationScope] = []
     private(set) var commitScopes: [PortfolioImportReconciliationScope] = []
-    func failHistoryReads(_ fail: Bool) { historyFails = fail }
     func blockRows(_ rows: [PortfolioImportRowID]) { blockedRows = rows }
     func useActions(_ actions: [String]) { planActions = actions }
-    func rejectCommit(_ failure: APIError) { commitFailure = failure }
+    func rejectCommit(_ failure: DomainError) { commitFailure = failure }
     func pause(_ operation: String) {
         pausedOperation = operation
         paused = false
@@ -740,9 +707,8 @@ private actor ImportFixtureService: PortfolioImportService {
             await withCheckedContinuation { gate = $0 }
         }
     }
-    func loseCommitAcknowledgement() { lostCommit = true }
-    func loseRollbackAcknowledgement() { lostRollback = true }
-    func failUploads() { uploadsFail = true }
+    func failRollback() { rollbackFails = true }
+    func failUploads(_ fail: Bool) { uploadsFail = fail }
     func importProbe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe {
         probeCalls += 1
         await wait("probe")
@@ -777,13 +743,12 @@ private actor ImportFixtureService: PortfolioImportService {
     ) async throws -> PortfolioImportOutcome {
         streamCalls += 1
         await wait("stream")
-        if uploadsFail { throw PortfolioImportFailure.ambiguous("Synthetic lost upload receipt") }
+        if uploadsFail { throw DomainError.unavailable("Synthetic upload failure") }
         return try TaxValue.object(["batch_id": .number(7), "requires_review": .bool(true), "skipped": .number(0)])
             .decode(PortfolioImportOutcome.self)
     }
     func importBatches(limit: Int, offset: Int) async throws -> PortfolioImportBatchPage {
         historyCalls += 1
-        if historyFails { throw APIError.network("Synthetic retained history failure") }
         return try TaxValue.object([
             "items": .array([
                 .object([
@@ -808,8 +773,8 @@ private actor ImportFixtureService: PortfolioImportService {
         ]).decode(PortfolioImportCommitResult.self)
     }
     func importRollback(batchId: PortfolioImportBatchNumericID) async throws -> Int {
+        if rollbackFails { throw DomainError.unavailable("Synthetic rollback failure") }
         batchStatus = "aborted"
-        if lostRollback { throw APIError.network("Synthetic lost rollback acknowledgement") }
         return 2
     }
     func importReconciliationPreview(scope: PortfolioImportReconciliationScope) async throws
@@ -863,7 +828,6 @@ private actor ImportFixtureService: PortfolioImportService {
         -> PortfolioImportReconciliationResult
     {
         commitScopes.append(scope)
-        if lostCommit { throw APIError.network("Synthetic lost reviewed commit acknowledgement") }
         if let commitFailure { throw commitFailure }
         return try TaxValue.object([
             "imported": .number(Decimal(scope.batchIds.count)), "duplicates": .number(0), "adopted": .number(0),

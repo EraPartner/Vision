@@ -22,7 +22,7 @@ public struct NativeOnboardingImportReceipt: Decodable, Sendable, Equatable {
         for value in counts.values {
             if value == .null { continue }
             guard let count = NativeOnboardingDraft.safeCount(value), rows <= 9_007_199_254_740_991 - count else {
-                throw APIError.invalidRequest("Invalid onboarding import count")
+                throw DomainError.defect("Invalid onboarding import count")
             }
             rows += count
         }

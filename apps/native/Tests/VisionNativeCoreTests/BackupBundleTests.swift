@@ -79,7 +79,7 @@ enum BackupFixture {
     @Test func aWrongOrMissingPassphraseHasElectronsMessages() throws {
         let directory = try makeBackupScratchDirectory()
         defer { try? FileManager.default.removeItem(atPath: directory) }
-        #expect(throws: BackupFailure("Invalid passphrase: unable to authenticate encrypted bundle.")) {
+        #expect(throws: BackupPassphrase.invalid) {
             _ = try BackupBundle.open(try BackupFixture.path(), passphrase: "not it", temporaryParent: directory)
         }
         #expect(throws: BackupFailure("This bundle is encrypted. Set a backup passphrase to restore it.")) {

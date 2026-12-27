@@ -108,7 +108,7 @@ public struct PortfolioTaxSettingsDraft: Equatable, Sendable {
         func record(_ key: String) throws -> PortfolioTaxSetting {
             let matches = records.filter { $0.key == key }
             guard matches.count == 1, let result = matches.first else {
-                throw APIError.invalidRequest("Missing portfolio tax setting baseline")
+                throw DomainError.defect("Missing portfolio tax setting baseline")
             }
             try result.validate(key: key)
             return result
@@ -122,7 +122,7 @@ public struct PortfolioTaxSettingsDraft: Equatable, Sendable {
     public mutating func apply(rows: [PortfolioTaxAdjustmentDraft], year: Int, format: NumberFormat) throws {
         for row in rows {
             guard row.id.rawValue > 0, !row.hasInvalidInterestPortion, !row.hasInvalidAmount(format: format) else {
-                throw APIError.invalidRequest("Invalid investment tax treatment")
+                throw DomainError.defect("Invalid investment tax treatment")
             }
             let key = "\(year):\(row.id.rawValue)"
             var amount = adjustments[key]?.objectValue.map(TaxValue.object) ?? .object([:])

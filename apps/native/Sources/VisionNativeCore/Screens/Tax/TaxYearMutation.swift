@@ -26,7 +26,7 @@ public struct TaxSettingsPatch: Encodable, Equatable, Sendable {
             TaxYearMutation.householdKey, TaxYearMutation.snapshotsKey, TaxYearMutation.metadataKey,
         ]
         guard Set(settings.keys).isSubset(of: allowed), !settings.isEmpty else {
-            throw APIError.invalidRequest("Unknown or empty tax setting write")
+            throw DomainError.defect("Unknown or empty tax setting write")
         }
         var baselines: [String: JSONValue] = [:]
         for key in settings.keys {
@@ -35,9 +35,7 @@ public struct TaxSettingsPatch: Encodable, Equatable, Sendable {
                 let fields = baseline.objectValue, let exists = fields["exists"]?.boolValue,
                 Set(fields.keys) == (exists ? ["exists", "value"] : ["exists"])
             else {
-                throw APIError.contract(
-                    APIContractError(
-                        endpoint: "/api/belgian-tax/overview", issues: ["\(key): missing or invalid baseline"]))
+                throw DomainError.defect("\(key): missing or invalid baseline")
             }
             baselines[key] = baseline
         }
@@ -67,7 +65,7 @@ public enum TaxYearMutation {
         // An action is not a repair of unreadable stored values. The profile editor handles
         // an explicit replacement; never discard unrelated snapshots or filings here.
         guard !overview.storedValueInvalid else {
-            throw APIError.invalidRequest("Unreadable stored household settings")
+            throw DomainError.defect("Unreadable stored household settings")
         }
         var live =
             try storedObject(key: householdKey, records: records)
@@ -78,7 +76,7 @@ public enum TaxYearMutation {
             ?? TaxValue(encoding: overview.householdSnapshots)
         var metas = try storedObject(key: metadataKey, records: records) ?? .object([:])
         var meta = metas[year] ?? .object([:])
-        guard meta.objectValue != nil else { throw APIError.invalidRequest("Invalid tax year metadata") }
+        guard meta.objectValue != nil else { throw DomainError.defect("Invalid tax year metadata") }
         let filed = meta["filing"] != nil && meta["filing"] != .null
         let frozen = meta["frozenCalculation"] != nil && meta["frozenCalculation"] != .null
         var events: [(String, [String: TaxValue])] = []
@@ -127,7 +125,7 @@ public enum TaxYearMutation {
         }
         var history: [TaxValue] = []
         if let stored = meta["history"] {
-            guard let entries = stored.arrayValue else { throw APIError.invalidRequest("Invalid tax snapshot history") }
+            guard let entries = stored.arrayValue else { throw DomainError.defect("Invalid tax snapshot history") }
             history = entries
         }
         for (kind, extras) in events {
@@ -168,11 +166,11 @@ public enum TaxYearMutation {
             archived["taxYear"] = .number(Decimal(overview.liveYear))
             snapshots[liveYear] = archived
             var meta = metas[liveYear] ?? .object([:])
-            guard meta.objectValue != nil else { throw APIError.invalidRequest("Invalid tax year metadata") }
+            guard meta.objectValue != nil else { throw DomainError.defect("Invalid tax year metadata") }
             var history: [TaxValue] = []
             if let stored = meta["history"] {
                 guard let entries = stored.arrayValue else {
-                    throw APIError.invalidRequest("Invalid tax snapshot history")
+                    throw DomainError.defect("Invalid tax snapshot history")
                 }
                 history = entries
             }
@@ -191,14 +189,14 @@ public enum TaxYearMutation {
         guard let record = records.first(where: { $0.key == key }) else { return nil }
         if record.value == .null { return nil }
         let value = try TaxValue(encoding: record.value)
-        guard value.objectValue != nil else { throw APIError.invalidRequest("\(key): expected object") }
+        guard value.objectValue != nil else { throw DomainError.defect("\(key): expected object") }
         return value
     }
     private static func requireComputation(_ value: OpenAPI.BelgianTaxComputation?, year: Int) throws
         -> OpenAPI.BelgianTaxComputation
     {
         guard let value, value.result.incomeYear == year else {
-            throw APIError.invalidRequest("Missing computation for the selected tax year")
+            throw DomainError.defect("Missing computation for the selected tax year")
         }
         return value
     }

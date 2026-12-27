@@ -101,7 +101,7 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
                 || (!model.isFlowLoading
                     && (model.flow.map { $0.year == model.flowYear } ?? (model.flowError != nil))),
             model.tab != .custom || screens.saved.matchesPrintSnapshot(filtered, currency: settings.defaultCurrency)
-        else { throw APIError.invalidRequest("Statistics print requires the currently loaded page") }
+        else { throw DomainError.defect("Statistics print requires the currently loaded page") }
         self.filtered = filtered
         unfiltered = model.unfiltered
         exclusions = model.exclusions
@@ -137,7 +137,7 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
     }
     @MainActor public static func capture(shell: NativeShellModel) throws -> NativeStatisticsPrintSnapshot {
         guard let screens = shell.statistics else {
-            throw APIError.invalidRequest("Statistics print requires the currently loaded page")
+            throw DomainError.defect("Statistics print requires the currently loaded page")
         }
         return try NativeStatisticsPrintSnapshot(
             screens: screens, settings: shell.settings, strings: shell.strings, theme: shell.theme, destination: shell.destination)

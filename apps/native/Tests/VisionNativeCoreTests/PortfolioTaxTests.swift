@@ -70,7 +70,7 @@ struct PortfolioTaxDataTests {
         }
         row.fees = "125.50"
         #expect(row.hasInvalidAmount(format: .eu))
-        #expect(throws: APIError.self) { try values.apply(rows: [row], year: 2026, format: .eu) }
+        #expect(throws: DomainError.self) { try values.apply(rows: [row], year: 2026, format: .eu) }
         row.fees = "125,50"
         #expect(!row.hasInvalidAmount(format: .eu))
     }
@@ -112,12 +112,12 @@ struct PortfolioTaxDataTests {
     }
     @Test func incompleteOrDuplicateBaselinesCannotReachPersistence() throws {
         let source = try portfolioTaxFixture()
-        #expect(throws: APIError.self) { try PortfolioTaxSettingsDraft(records: [source.records[0]]) }
-        #expect(throws: APIError.self) { try PortfolioTaxSettingsDraft(records: source.records + [source.records[0]]) }
+        #expect(throws: DomainError.self) { try PortfolioTaxSettingsDraft(records: [source.records[0]]) }
+        #expect(throws: DomainError.self) { try PortfolioTaxSettingsDraft(records: source.records + [source.records[0]]) }
         let invalid = PortfolioTaxSetting(
             key: source.records[0].key, value: source.records[0].value,
             expected: .object(["exists": .bool(true)]))
-        #expect(throws: APIError.self) { try PortfolioTaxSettingsDraft(records: [invalid, source.records[1]]) }
+        #expect(throws: DomainError.self) { try PortfolioTaxSettingsDraft(records: [invalid, source.records[1]]) }
     }
     @Test func absentSettingsSeedEmptyEditsWithoutChangingTheAbsenceBaseline() throws {
         let records = [PortfolioTaxSettingsDraft.adjustmentsKey, PortfolioTaxSettingsDraft.classificationsKey].map {
@@ -158,8 +158,8 @@ struct PortfolioTaxDataTests {
     @Test func transportRejectsCurrencyMismatchAndPartialSaveAcknowledgement() async {
         let transport = PortfolioTaxTestTransport(wrongCurrency: true, savedCount: 1)
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        await #expect(throws: APIError.self) { try await client.portfolioTaxDashboard(year: 2025, currency: "EUR") }
-        await #expect(throws: APIError.self) {
+        await #expect(throws: DomainError.self) { try await client.portfolioTaxDashboard(year: 2025, currency: "EUR") }
+        await #expect(throws: DomainError.self) {
             let draft = try PortfolioTaxSettingsDraft(records: portfolioTaxFixture().records)
             try await client.savePortfolioTaxSettings(draft.patch)
         }
@@ -396,7 +396,7 @@ private actor PortfolioTaxTestService: PortfolioTaxService {
     func savePortfolioTaxSettings(_ patch: PortfolioTaxSettingsPatch) async throws {
         writes.append(patch)
         await wait("save")
-        if failure { throw APIError.invalidRequest("Synthetic CAS conflict") }
+        if failure { throw DomainError.internal("Synthetic CAS conflict") }
         records = try records.map { record in
             let value = patch.settings[record.key]!
             let raw = try JSONDecoder().decode(JSONValue.self, from: APIBody.encode(value))
@@ -404,7 +404,7 @@ private actor PortfolioTaxTestService: PortfolioTaxService {
         }
         if lostAcknowledgement {
             lostAcknowledgement = false
-            throw APIError.invalidRequest("Synthetic lost write acknowledgement")
+            throw DomainError.internal("Synthetic lost write acknowledgement")
         }
     }
     func portfolioTaxWidgetSetting() async throws -> OpenAPI.Setting {
@@ -414,7 +414,7 @@ private actor PortfolioTaxTestService: PortfolioTaxService {
     }
     func savePortfolioTaxWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         widgetWrites.append((value, expected))
-        if failure { throw APIError.invalidRequest("Synthetic widget CAS conflict") }
+        if failure { throw DomainError.internal("Synthetic widget CAS conflict") }
         widgetRecord = .init(
             key: "widget_visibility", value: value, expected: .wire(.object(["exists": .bool(true), "value": value])))
         return widgetRecord

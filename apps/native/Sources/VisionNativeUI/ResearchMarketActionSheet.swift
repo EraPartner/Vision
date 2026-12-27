@@ -32,14 +32,6 @@ struct ResearchMarketActionSheet: View {
                     if let key = model.errorKey {
                         Text(strings.t(key)).font(.visionCallout).foregroundStyle(theme.destructive)
                     }
-                    if model.hasUncertainWrite {
-                        HStack(spacing: 8) {
-                            Button(strings.t(.navPortfolio)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }
-                                .buttonStyle(.visionOutline)
-                            Button(strings.t(.commonRetry)) { Task { await model.acknowledgeUncertainWrite() } }
-                                .buttonStyle(.visionOutline)
-                        }
-                    }
                     if let error = model.error {
                         Text(error).font(.visionCallout).foregroundStyle(theme.destructive).textSelection(.enabled)
                     }
@@ -59,7 +51,7 @@ struct ResearchMarketActionSheet: View {
                             }
                         }
                     }.buttonStyle(.visionPrimary).disabled(
-                        model.isSubmitting || model.hasUncertainWrite
+                        model.isSubmitting
                             || (model.step == .new
                                 && model.investment.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     )

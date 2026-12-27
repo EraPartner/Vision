@@ -73,6 +73,10 @@ enum ResearchProviderKeysArea {
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
+        return try apiKey(text: text)
+    }
+
+    static func apiKey(text: String) throws -> String {
         let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")

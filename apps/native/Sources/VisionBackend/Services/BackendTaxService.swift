@@ -16,6 +16,12 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
         }
     }
 
+    /// The overview as the report prints it: every amount as stored, with the fields the typed
+    /// overview does not name.
+    public func reportOverview(year: Int) async throws -> TaxValue {
+        try await read { try BelgianTaxArea.taxOverview($0, year: year).decode(TaxValue.self) }
+    }
+
     public func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws
         -> OpenAPI.BelgianTaxComputation
     {

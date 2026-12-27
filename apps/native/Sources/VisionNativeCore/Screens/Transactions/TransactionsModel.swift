@@ -135,7 +135,7 @@ public final class TransactionsModel {
     /// Counts the changes of `rows`, for `visibleCache`.
     @ObservationIgnored private var rowsRevision = 0
     public private(set) var total = 0
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
     public private(set) var isFetchingMore = false
 
     /// The search field's text; it drives the list and `?search=` once it settles.
@@ -610,7 +610,7 @@ public final class TransactionsModel {
             return
         } catch {
             guard version == listVersion else { return }
-            self.error = APIError.wrapping(error)
+            self.error = DomainError.wrapping(error)
             fetchedAt = nil
         }
     }
@@ -639,7 +639,7 @@ public final class TransactionsModel {
     private func releaseRows() {
         releaseTask = nil
         guard state == nil, rows != nil else { return }
-        guard inFlight == nil, !isFetchingMore, updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty else {
+        guard inFlight == nil, !isFetchingMore, isSettled else {
             // A fetch, an edit or a delete is still running: try again once it had time to end.
             didLeavePage()
             return
@@ -659,6 +659,34 @@ public final class TransactionsModel {
     public func reload() async {
         await load(currentQuery(), force: true)
     }
+
+    /// A change elsewhere (a finished import, a pair of transfers found, a transaction added by a
+    /// Shortcut): every loaded row is read again in one page, so the list keeps its length and
+    /// scroll place.
+    /// While the user is changing a row the answer would be older than the screen, so the list
+    /// only goes stale.
+    func refreshLoadedRows() async {
+        // A page on its way may be older than the change.
+        if let inFlight { await inFlight.task.value }
+        fetchedAt = nil
+        guard var query, rows != nil else { return await reload() }
+        guard !isFetchingMore, isSettled, loadedOffset <= Self.balanceRefreshLimit else { return }
+        let version = listVersion
+        let edited = editedSincePage
+        query.pageSize = max(query.pageSize, loadedOffset)
+        guard let page = try? await service.transactionPage(query, offset: 0), version == listVersion, isSettled,
+            edited == editedSincePage
+        else { return }
+        rows = page.items.map(TransactionRow.init)
+        total = page.total
+        loadedOffset = page.items.count
+        editedSincePage = []
+        fetchedAt = now()
+        reconcileSelection()
+    }
+
+    /// No edit or delete is on its way.
+    private var isSettled: Bool { updatesInFlight == 0 && !deletePending && deferredDeletes.isEmpty }
 
     /// `loadMore`: the next page after the loaded rows; a page answering an older query is
     /// dropped. A failure notices `txPage.loadMoreFailed` with Retry.
@@ -886,7 +914,7 @@ public final class TransactionsModel {
                 self.visibilityBaseline = setting.expected.json
                 self.columnVisibility = TransactionColumnVisibility.read(setting.value)
             } catch {
-                if case .client(let failure) = APIError.wrapping(error), failure.status == 404 {
+                if case .notFound = error as? DomainError {
                     self?.visibilityBaseline = .object(["exists": .bool(false)])
                 }
             }
@@ -1243,7 +1271,7 @@ public final class TransactionsModel {
             return false
         } catch {
             if let before { restore(before) }
-            post(.error, "transactions.updateFailedTitle", detail: errorText(error))
+            post(.error, "transactions.updateFailedTitle", detail: error.localizedDescription)
             return false
         }
     }
@@ -1307,8 +1335,8 @@ public final class TransactionsModel {
             await reload()
             await refreshNeedsCategoryCount()
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict { return }
-            post(.error, "transactions.createFailedTitle", detail: errorText(error))
+            if case .conflict = error as? DomainError { return }
+            post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -1389,7 +1417,7 @@ public final class TransactionsModel {
         } catch {
             sentDeletes[id] = nil
             putBack(held)
-            post(.error, "transactions.deleteFailedTitle", detail: errorText(error))
+            post(.error, "transactions.deleteFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -1435,7 +1463,7 @@ public final class TransactionsModel {
             await reload()
             await refreshNeedsCategoryCount()
         } catch {
-            post(.error, "transactions.restoreFailedTitle", detail: errorText(error))
+            post(.error, "transactions.restoreFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -1497,7 +1525,7 @@ public final class TransactionsModel {
             await reload()
             await refreshAfterCategoryChange()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -1543,7 +1571,7 @@ public final class TransactionsModel {
             // The category pickers name the payee's default.
             if let recipient = inspector.recipient { pickers.remember(recipient) }
         } catch {
-            post(.error, "recipients.updateFailedTitle", detail: errorText(error))
+            post(.error, "recipients.updateFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -1556,14 +1584,14 @@ public final class TransactionsModel {
     public func reportAttachmentDeleteFailure() {
         guard let inspector, let error = inspector.attachments.deleteError else { return }
         inspector.attachments.clearDeleteError()
-        post(.error, "txPage.deleteAttachmentError", detail: APIErrorMessage.text(error, strings: strings))
+        post(.error, "txPage.deleteAttachmentError", detail: error.localizedDescription)
     }
 
     /// The attachment download failed: the screen's `txPage.downloadAttachmentError` notice.
     public func reportAttachmentDownloadFailure() {
         guard let inspector, let error = inspector.attachments.downloadError else { return }
         inspector.attachments.clearDownloadError()
-        post(.error, "txPage.downloadAttachmentError", detail: APIErrorMessage.text(error, strings: strings))
+        post(.error, "txPage.downloadAttachmentError", detail: error.localizedDescription)
     }
 
     // MARK: Export
@@ -1583,7 +1611,7 @@ public final class TransactionsModel {
         } catch is CancellationError {
             return
         } catch {
-            post(.error, "txPage.toast.exportFailed", detail: errorText(error))
+            post(.error, "txPage.toast.exportFailed", detail: error.localizedDescription)
         }
     }
 
@@ -1661,9 +1689,6 @@ public final class TransactionsModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 
     /// The screen went away: its dialogs, editors and table state go with it, like an
     /// unmounted page. The loaded list stays cached; a notice and its Undo stay.

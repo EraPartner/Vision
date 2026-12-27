@@ -219,7 +219,7 @@ import VisionNativeCore
         try await faults.check("statement balance") {
             try await accounts.setStatementBalance(id: AccountID(rawValue: 1), currency: eur, balance: 321, date: "2026-06-14")
         }
-        try await faults.check("reconcile") { try await accounts.reconcile(id: AccountID(rawValue: 1), mode: .adjustment, currency: eur) }
+        try await faults.check("reconcile") { try await accounts.reconcile(id: AccountID(rawValue: 1), mode: .adjustment, currency: eur, reading: nil) }
         try await faults.check("merge accounts") {
             _ = try await accounts.merge(targetId: AccountID(rawValue: 1), sourceIds: [AccountID(rawValue: 2)])
         }
@@ -272,7 +272,8 @@ import VisionNativeCore
 
         try await faults.check("create investment") {
             _ = try await service.portfolioCreateInvestment(
-                Self.broker(["name": .string("New"), "asset_class": .string("stock"), "currency": .string("EUR")]))
+                Self.broker(["name": .string("New"), "asset_class": .string("stock"), "currency": .string("EUR")]),
+                firstPurchase: nil)
         }
         try await faults.check("edit investment") {
             _ = try await service.portfolioUpdateInvestment(id: first, payload: Self.broker(["current_price": .number(12)]))

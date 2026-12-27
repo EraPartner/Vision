@@ -173,8 +173,7 @@ public final class PlannedPaymentsModel {
     public struct ListState: Equatable, Sendable {
         /// `nil` until the first answer.
         public var payments: [PlannedPayment]?
-        public var error: APIError?
-        var fetchedAt: Date?
+        public var error: DomainError?
     }
 
     /// The empty state the table shows when it has no rows.
@@ -225,24 +224,19 @@ public final class PlannedPaymentsModel {
     @ObservationIgnored private let editing: any PlannedEditingService
     @ObservationIgnored private let pickerService: any PickerDataService
     @ObservationIgnored private var totalsKey: String?
-    @ObservationIgnored private var totalsFetchedAt: Date?
-    /// Counts the writes: an answer asked for before the latest one is not fresh.
-    @ObservationIgnored private var totalsRevision = 0
-    @ObservationIgnored private var totalsInFlight: Task<Void, Never>?
+    @ObservationIgnored private let totalsRead: ScreenRead<String>
     /// The totals refetch a planned mutation starts (tests await it).
     @ObservationIgnored private(set) var totalsRefresh: Task<Void, Never>?
-    @ObservationIgnored private var suggestionsFetchedAt: Date?
-    /// Counts the writes, as `totalsRevision` does for the totals.
-    @ObservationIgnored private var suggestionsRevision = 0
-    @ObservationIgnored private var suggestionsInFlight: Task<Void, Never>?
-    @ObservationIgnored private var suggestionsInFlightRevision = 0
+    @ObservationIgnored private let suggestionsRead: ScreenRead<OnlyAnswer>
     /// The suggestions refetch Mark as paid starts after it closes (tests await it).
     @ObservationIgnored private(set) var suggestionsRefresh: Task<Void, Never>?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let retryDelay: Duration
     @ObservationIgnored public let calendar: Calendar
     @ObservationIgnored private var defaultCurrency = LedgerCurrency.display(.defaults)
-    @ObservationIgnored private var inFlight: [Bool: Task<Void, Never>] = [:]
+    /// The list with the paused payments and the one without, both kept.
+    @ObservationIgnored private let everyRead: ScreenRead<OnlyAnswer>
+    @ObservationIgnored private let activeRead: ScreenRead<OnlyAnswer>
     @ObservationIgnored private var notices = NoticeCounter()
     @ObservationIgnored private var editorCount = 0
 
@@ -258,6 +252,10 @@ public final class PlannedPaymentsModel {
         pickerService = pickers
         self.calendar = calendar
         self.now = now
+        everyRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        activeRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        totalsRead = ScreenRead(lifetime: Self.totalsStaleAfter, now: now)
+        suggestionsRead = ScreenRead(lifetime: PlannedRecurringModel.staleAfter, now: now)
         history = PlannedHistoryModel(service: service)
         recurring = PlannedRecurringModel(service: editing, store: dismissals, now: now)
         self.pickers = PickerDataModel(service: pickers)
@@ -272,7 +270,7 @@ public final class PlannedPaymentsModel {
     public var payments: [PlannedPayment] { current.payments ?? [] }
 
     /// The query failed (`error`): the screen shows its error state, even over older data.
-    public var error: APIError? { current.error }
+    public var error: DomainError? { current.error }
 
     /// `loading`: no answer yet for this view.
     public var isLoading: Bool { current.payments == nil && current.error == nil }
@@ -284,53 +282,32 @@ public final class PlannedPaymentsModel {
         self.showAll = showAll
         self.focus = focus
         let totalsTask = Task { [weak self] in await self?.loadTotals() }
-        let state = current
-        if let fetchedAt = state.fetchedAt, state.error == nil, now().timeIntervalSince(fetchedAt) < Self.staleAfter {
-            await totalsTask.value
-            return
-        }
-        await fetch(showAll)
+        await readList(showAll)
         await totalsTask.value
     }
 
     /// `usePlannedTotals`: keyed by the default currency and today, 5 minute stale time. A
     /// failed fetch keeps the last answer.
     func loadTotals() async {
-        let key = "\(defaultCurrency.rawValue)|\(Self.dayKey(now(), calendar: calendar))"
-        if key == totalsKey, let fetched = totalsFetchedAt,
-            now().timeIntervalSince(fetched) < Self.totalsStaleAfter
-        {
-            return
-        }
-        while let totalsInFlight {
-            await totalsInFlight.value
-            if key == totalsKey, totalsFetchedAt != nil { return }
-        }
         let currency = defaultCurrency
-        let service = service
-        let revision = totalsRevision
-        let task = Task { [weak self] in
-            // Cleared here, before any waiting caller goes on, so each of them sees the end.
-            defer { self?.totalsInFlight = nil }
-            let answer = try? await service.plannedCalculation(currency: currency)
-            guard let self, !Task.isCancelled else { return }
-            if key != self.totalsKey { self.calculation = nil }
-            if let answer {
-                self.calculation = answer
-                self.totalsKey = key
-                self.totalsFetchedAt = revision == self.totalsRevision ? self.now() : nil
-            }
-        }
-        totalsInFlight = task
-        await task.value
+        let key = "\(currency.rawValue)|\(Self.dayKey(now(), calendar: calendar))"
+        await totalsRead.load(key) { [weak self] in await self?.readTotals(currency, key: key) ?? false }
+    }
+
+    private func readTotals(_ currency: CurrencyCode, key: String) async -> Bool {
+        let answer = try? await service.plannedCalculation(currency: currency)
+        guard currency == defaultCurrency else { return false }
+        if key != totalsKey { calculation = nil }
+        guard let answer else { return false }
+        calculation = answer
+        totalsKey = key
+        return true
     }
 
     /// Planned mutations invalidate the totals through the upcoming prefix.
     private func invalidateTotals() {
-        totalsFetchedAt = nil
-        totalsRevision += 1
-        suggestionsFetchedAt = nil
-        suggestionsRevision += 1
+        totalsRead.expire()
+        suggestionsRead.expire()
         totalsRefresh = Task { [weak self] in await self?.loadTotals() }
     }
 
@@ -341,9 +318,11 @@ public final class PlannedPaymentsModel {
         return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
     }
 
-    /// The error state's Retry: `refetch()`.
+    /// The error state's Retry: `refetch()`, which joins a read already on its way.
     public func retry() async {
-        await fetch(showAll)
+        let read = listRead(showAll)
+        if read.isFresh { read.expire() }
+        await readList(showAll)
     }
 
     /// `queryKey` holds the default currency: a change maps the cached rows again.
@@ -360,16 +339,10 @@ public final class PlannedPaymentsModel {
         try await service.associatedPayments(association).map { PlannedPayment($0, defaultCurrency: currency) }
     }
 
-    /// One request per view at a time: a second caller awaits the one in flight.
-    private func fetch(_ key: Bool) async {
-        if let running = inFlight[key] {
-            await running.value
-            return
-        }
-        let request = Task { await run(key) }
-        inFlight[key] = request
-        await request.value
-        inFlight[key] = nil
+    private func listRead(_ showAll: Bool) -> ScreenRead<OnlyAnswer> { showAll ? everyRead : activeRead }
+
+    private func readList(_ showAll: Bool) async {
+        await listRead(showAll).load { [weak self] in await self?.run(showAll) ?? false }
     }
 
     /// The query's `retry: 1`: a failed load is tried once more after React Query's first
@@ -385,22 +358,22 @@ public final class PlannedPaymentsModel {
         }
     }
 
-    private func run(_ key: Bool) async {
+    private func run(_ key: Bool) async -> Bool {
         do {
             let rows = try await load(key)
             let currency = defaultCurrency
             var state = lists[key] ?? ListState()
             state.payments = rows.map { PlannedPayment($0, defaultCurrency: currency) }
             state.error = nil
-            state.fetchedAt = now()
             lists[key] = state
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
             var state = lists[key] ?? ListState()
-            state.error = APIError.wrapping(error)
-            state.fetchedAt = nil
+            state.error = DomainError.wrapping(error)
             lists[key] = state
+            return false
         }
     }
 
@@ -429,27 +402,24 @@ public final class PlannedPaymentsModel {
     /// Another native screen moved or removed planned rows (an account merge or close), or
     /// imported transactions: both lists, the pickers and the patterns refetch on the next load.
     public func invalidate() {
-        for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
-        totalsFetchedAt = nil
-        totalsRevision += 1
-        suggestionsFetchedAt = nil
-        suggestionsRevision += 1
+        expireLists()
+        totalsRead.expire()
+        suggestionsRead.expire()
         pickers.reset()
         recurring.invalidate()
     }
 
-    /// Days until a payment and the totals count from today.
-    func dayDidChange() {
-        for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
-        totalsFetchedAt = nil
-        recurring.invalidate()
+    /// Every planned list goes stale and the shown one refetches: Track did it, or something behind
+    /// the screen changed what it shows.
+    func refreshShownList() async {
+        expireLists()
+        invalidateTotals()
+        await readList(showAll)
     }
 
-    /// Track invalidated every planned list: both views go stale and the shown one refetches.
-    private func invalidateLists() async {
-        for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
-        invalidateTotals()
-        await fetch(showAll)
+    private func expireLists() {
+        everyRead.expire()
+        activeRead.expire()
     }
 
     // MARK: Figures
@@ -562,7 +532,7 @@ public final class PlannedPaymentsModel {
     /// The sheet's Add payment or Save changes (and Enter): validates, then creates or
     /// updates. Success writes the server's row into the list, notices and closes the sheet;
     /// a failure notices `plannedPage.saveFailed` and keeps it open.
-    public func saveEditor(strings: any Localizing) async {
+    public func saveEditor() async {
         guard let form = editor, !actionLoading, let submission = form.submit() else { return }
         form.resetErrors()
         let key = showAll
@@ -585,7 +555,7 @@ public final class PlannedPaymentsModel {
         } catch {
             post(
                 .error, "plannedPage.saveFailed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 
@@ -676,7 +646,7 @@ public final class PlannedPaymentsModel {
     /// success the row updates in place, a notice confirms, the dialog closes and the
     /// suggestions refetch in the background; a failure notices `plannedPage.link.executeFailed`
     /// and keeps it open.
-    public func executeLink(strings: any Localizing) async {
+    public func executeLink() async {
         guard let dialog = link, let transactionId = dialog.selectedTransaction?.id, !dialog.isExecuting else { return }
         let key = showAll
         dialog.isExecuting = true
@@ -699,7 +669,7 @@ public final class PlannedPaymentsModel {
         } catch {
             post(
                 .error, "plannedPage.link.executeFailed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 
@@ -727,28 +697,13 @@ public final class PlannedPaymentsModel {
     /// The suggestions query (5 minute stale time); `force` refetches after a confirm. A
     /// failed fetch keeps the last answer.
     public func loadSuggestions(force: Bool = false) async {
-        if let suggestionsInFlight {
-            let asked = suggestionsInFlightRevision
-            await suggestionsInFlight.value
-            if !force, asked == suggestionsRevision { return }
-        }
-        if !force, let fetched = suggestionsFetchedAt,
-            now().timeIntervalSince(fetched) < PlannedRecurringModel.staleAfter
-        {
-            return
-        }
-        let editing = editing
-        let revision = suggestionsRevision
-        suggestionsInFlightRevision = revision
-        let task = Task { [weak self] in
-            guard let answer = try? await editing.matchSuggestions() else { return }
-            guard let self else { return }
-            self.suggestions = answer
-            self.suggestionsFetchedAt = revision == self.suggestionsRevision ? self.now() : nil
-        }
-        suggestionsInFlight = task
-        await task.value
-        suggestionsInFlight = nil
+        await suggestionsRead.load(force: force) { [weak self] in await self?.readSuggestions() ?? false }
+    }
+
+    private func readSuggestions() async -> Bool {
+        guard let answer = try? await editing.matchSuggestions() else { return false }
+        suggestions = answer
+        return true
     }
 
     /// The banner's Review: the Mark as paid dialog for the first suggestion's payment, only
@@ -770,11 +725,11 @@ public final class PlannedPaymentsModel {
             _ = try await editing.trackPlannedPayment(pattern.trackBody(memo: memo))
             post(.success, "recurring.toast.created", ["name": pattern.recipientName])
             await recurring.reloadPatterns()
-            await invalidateLists()
+            await refreshShownList()
         } catch {
             post(
                 .error, "recurring.toast.failed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 

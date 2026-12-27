@@ -36,7 +36,7 @@ public struct AccountDetailView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(strings.t(.commonLoading))
             case .failed(let error):
-                AccountsErrorCard(message: APIErrorMessage.text(error, strings: strings), strings: strings) {
+                AccountsErrorCard(message: error.localizedDescription, strings: strings) {
                     Task { await model.retry() }
                 }
             case .notFound:
@@ -289,7 +289,7 @@ struct AccountDetailContent: View {
                 }
                 if let error = model.portfolioError {
                     HStack(spacing: 10) {
-                        Text(APIErrorMessage.text(error, strings: strings))
+                        Text(error.localizedDescription)
                             .foregroundStyle(theme.destructive)
                         Spacer()
                         Button(strings.t(.commonRetry)) { Task { await model.retryPortfolio() } }
@@ -350,7 +350,7 @@ struct AccountDetailContent: View {
                 }
                 if let error = model.plannedError {
                     HStack(spacing: 10) {
-                        Text(APIErrorMessage.text(error, strings: strings))
+                        Text(error.localizedDescription)
                             .foregroundStyle(theme.destructive)
                         Spacer()
                         Button(strings.t(.commonRetry)) { Task { await model.retryPlanned() } }
@@ -500,7 +500,7 @@ struct AccountLedgerCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.ledgerError {
-            Text(APIErrorMessage.text(error, strings: strings))
+            Text(error.localizedDescription)
                 .foregroundStyle(theme.destructive)
         } else if model.visibleLedger.isEmpty {
             VisionEmptyState(

@@ -146,7 +146,7 @@ struct NativeSettingsModelTests {
     @Test func aRefusedValueDoesNotBlockTheNextSave() async throws {
         for refusal: any Error in [
             DomainError.validation("must be HH:MM"),
-            APIError.client(APIClientError(status: 400, code: .validationError, message: "must be HH:MM")),
+            DomainError.unavailable("The disk is full"),
         ] {
             let service = RefusingSettingsService(refusal: refusal)
             let writer = NativeSettingsPersistence(service: service)
@@ -156,7 +156,7 @@ struct NativeSettingsModelTests {
             #expect(await service.saved == [.string("good")])
         }
     }
-    @Test func failedWriteNeverRetriesOrGetsRebasedByBackgroundReads() async throws {
+    @Test func aFailedWriteIsNotRebasedByABackgroundRead() async throws {
         let transport = NativeSettingsFixture(values: ["app_settings": .object(["language": .string("en")])])
         let model = settingsModel(transport)
         await model.load()
@@ -169,9 +169,11 @@ struct NativeSettingsModelTests {
         await model.load(force: true)
         model.updateApp(["defaultCurrency": .string("GBP")])
         await model.flush()
-        #expect(await transport.writes.count == 1)
+        // The database holds something this model did not write: the next save is refused too.
+        #expect(await transport.writes.count == 2)
+        #expect(await transport.writes.last?.expected["value"]?["language"] == .string("en"))
         #expect(model.saveErrorNonce == 2)
-        #expect(await model.persistence.baseline(.appSettings)?["value"]?["language"] == .string("en"))
+        #expect(await transport.value("app_settings") == .object(["language": .string("nl")]))
     }
     @Test func rejectedLaneDoesNotBlockIndependentDashboardAndTheme() async throws {
         let transport = NativeSettingsFixture()
@@ -187,14 +189,28 @@ struct NativeSettingsModelTests {
         #expect(await transport.value("dashboard_settings")?["excludeHiddenCategories"] == .bool(false))
         #expect(await transport.value("theme_settings")?["variant"] == .string("nord"))
     }
-    @Test func missingAuthorityRefusesWriteAndReadFailureDoesNotInventAnAbsentBaseline() async throws {
+    @Test func aFailedSaveDoesNotStopTheNextOneOfTheSameSetting() async throws {
+        let transport = NativeSettingsFixture(values: ["rebalance_plans": .null])
+        let writer = NativeSettingsPersistence(service: settingsClient(transport))
+        _ = try await writer.read(.rebalancePlans)
+        await transport.gateNextWrite()
+        await transport.failNextWrite(status: 500)
+        let failing = Task { try await writer.save(.rebalancePlans, value: .string("first")) }
+        while !(await transport.writeIsGated) { await Task.yield() }
+        let next = Task { try await writer.save(.rebalancePlans, value: .string("second")) }
+        await transport.releaseWrite()
+        await #expect(throws: APIError.self) { _ = try await failing.value }
+        _ = try await next.value
+        #expect(await transport.value("rebalance_plans") == .string("second"))
+    }
+    @Test func aSettingThatWasNeverReadIsNotWritten() async throws {
         let transport = NativeSettingsFixture()
         let writer = NativeSettingsPersistence(service: settingsClient(transport))
-        await #expect(throws: SettingsWriteError.self) { try await writer.save(.appSettings, value: .object([:])) }
+        await #expect(throws: DomainError.self) { try await writer.save(.appSettings, value: .object([:])) }
         #expect(await transport.writes.isEmpty)
         _ = try await writer.readAll()
-        await #expect(throws: SettingsWriteError.self) { try await writer.save(.appSettings, value: .object([:])) }
-        #expect(await transport.writes.isEmpty)
+        _ = try await writer.save(.appSettings, value: .object([:]))
+        #expect(await transport.writes.first?.expected == .object(["exists": .bool(false)]))
         #expect(await writer.baseline(.rebalancePlans) == .object(["exists": .bool(false)]))
     }
     @Test func firstIndividualAuthoritySurvivesCompleteReadAndLaterReads() async throws {
@@ -535,7 +551,7 @@ struct NativeSettingsModelTests {
         #expect(writes.count == 2 && writes[1].expected["value"] == writes[0].value)
         #expect(writes[1].value["defaultCurrency"] == .string("USD"))
     }
-    @Test func failedRestoreNeverRebasesOrUnpoisonsARejectedSettingsQueue() async throws {
+    @Test func aFailedRestoreDoesNotRebaseARejectedSave() async throws {
         let original: TaxValue = .object(["language": .string("en")])
         let transport = NativeSettingsFixture(values: ["app_settings": original])
         let model = settingsModel(transport)
@@ -549,7 +565,8 @@ struct NativeSettingsModelTests {
         await model.load(force: true)
         model.resumeAfterFailedRestore()
         await model.flush()
-        #expect(await transport.writes.count == 1 && model.saveErrorNonce == 2)
+        #expect(await transport.value("app_settings") == .object(["language": .string("remote")]))
+        #expect(model.saveErrorNonce == 2)
         #expect(await model.persistence.baseline(.appSettings)?["value"] == original)
         #expect(model.appValue("language") == .string("nl") && model.appValue("defaultCurrency") == .string("USD"))
     }
@@ -806,7 +823,7 @@ private actor RefusingSettingsService: NativeSettingsService {
         try JSONDecoder().decode(NativeSettingsSnapshot.self, from: Data(#"{"settings":{},"expected":{}}"#.utf8))
     }
     func readNativeSetting(_ key: SettingKey) async throws -> NativeSettingsRecord {
-        throw APIError.invalidRequest("Not read in this fixture")
+        throw DomainError.validation("Not read in this fixture")
     }
     func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws -> NativeSettingsRecord {
         if let refusal {

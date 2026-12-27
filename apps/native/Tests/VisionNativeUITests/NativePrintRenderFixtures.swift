@@ -128,6 +128,6 @@ actor PrintNetWorthService: NetWorthService {
     }
     func refreshNetWorthPrices() async throws -> PortfolioPriceRefresh {
         calls += 1
-        throw APIError.invalidRequest("Printing cannot refresh prices")
+        throw DomainError.internal("Printing cannot refresh prices")
     }
 }

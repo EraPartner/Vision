@@ -1,7 +1,20 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import VisionNativeCore
+
+/// Answers every year's overview with one value and keeps the years that were read.
+private final class OverviewReads: Sendable {
+    private let value: TaxValue
+    private let asked = Mutex<[Int]>([])
+    var years: [Int] { asked.withLock { $0 } }
+    init(_ value: TaxValue) { self.value = value }
+    @Sendable func read(_ year: Int) async throws -> TaxValue {
+        asked.withLock { $0.append(year) }
+        return value
+    }
+}
 
 @Suite("Original tax report context") @MainActor struct NativeTaxReportContextTests {
     private static let precise = Decimal(string: "1234567890.1234567890123456789")!
@@ -128,22 +141,20 @@ import Testing
     @Test func missingOrDifferentYearAuthorityDoesNotFallBackToLiveData() {
         var source = overview()
         source["year"] = .number(2026)
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
         source = overview()
         source["household"]?["taxYear"] = .number(2026)
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
         source = overview()
         source["calculation"]?["breakdown"] = nil
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
     }
     @Test func serviceReadsOneRawYearAndPassesSameHouseholdToSharedProjection() async throws {
         let source = overview(frozen: true, frozenHousehold: true)
-        let bytes = try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": source]))
-        let transport = ReportTestTransport(APIResponse(status: 200, body: bytes))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
+        let reads = OverviewReads(source)
         var projected: [(TaxValue, Int)] = []
         let service = NativeTaxReportContextService(
-            client: client, localize: { $0 },
+            overview: reads.read, localize: { $0 },
             projectProfile: { household, year in
                 projected.append((household, year))
                 return profile
@@ -151,58 +162,39 @@ import Testing
         let context = try await service.context(year: 2020)
         #expect(projected.count == 1 && projected.first?.0 == source["household"] && projected.first?.1 == 2020)
         #expect(context["household"] == source["household"])
-        #expect(await transport.requests.count == 1)
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .get && request.url.path == "/api/belgian-tax/overview")
-        #expect(
-            URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems == [
-                URLQueryItem(name: "year", value: "2020")
-            ])
+        #expect(reads.years == [2020])
     }
     @Test func unconfiguredServiceDoesNotInvokeProjection() async throws {
         let source = overview(configured: false)
-        let transport = ReportTestTransport(
-            APIResponse(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": source]))))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
+        let reads = OverviewReads(source)
         let service = NativeTaxReportContextService(
-            client: client, localize: { $0 },
+            overview: reads.read, localize: { $0 },
             projectProfile: { _, _ in
                 Issue.record("Unconfigured profile must not project a tax context")
                 return .object([:])
             })
         #expect(try await service.context(year: 2020) == .object([:]))
     }
-    @Test(arguments: [(0, "0000"), (850, "0850"), (2201, "2201"), (9999, "9999")])
-    func everyFourDigitYearReadsThePaddedOverview(_ year: Int, _ query: String) async throws {
+    @Test(arguments: [0, 850, 2201, 9999])
+    func everyFourDigitYearReadsItsOverview(_ year: Int) async throws {
         let source: TaxValue = .object(["year": .number(Decimal(year)), "hasProfile": .bool(false)])
-        let transport = ReportTestTransport(
-            APIResponse(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": source]))))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        let service = NativeTaxReportContextService(client: client, localize: { $0 })
+        let reads = OverviewReads(source)
+        let service = NativeTaxReportContextService(overview: reads.read, localize: { $0 })
         #expect(try await service.context(year: year) == .object([:]))
-        let request = try #require(await transport.requests.first)
-        #expect(request.url.path == "/api/belgian-tax/overview")
-        #expect(
-            URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems == [
-                URLQueryItem(name: "year", value: query)
-            ])
-        #expect(await transport.requests.count == 1)
+        #expect(reads.years == [year])
     }
     @Test(arguments: [-1, 10_000])
     func yearsWithoutFourDigitsAreRejectedBeforeAnyRead(_ year: Int) async {
-        let transport = ReportTestTransport(APIResponse(status: 200, body: Data()))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        let service = NativeTaxReportContextService(client: client, localize: { $0 })
-        await #expect(throws: APIError.self) { try await service.context(year: year) }
-        #expect(await transport.requests.isEmpty)
+        let reads = OverviewReads(.null)
+        let service = NativeTaxReportContextService(overview: reads.read, localize: { $0 })
+        await #expect(throws: DomainError.self) { try await service.context(year: year) }
+        #expect(reads.years.isEmpty)
     }
     @Test func theDefaultProjectionFeedsTheReportProfile() async throws {
         var source = overview()
         source["household"]?["region"] = .string("wallonia")
-        let transport = ReportTestTransport(
-            APIResponse(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": source]))))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        let service = NativeTaxReportContextService(client: client, localize: { $0 })
+        let reads = OverviewReads(source)
+        let service = NativeTaxReportContextService(overview: reads.read, localize: { $0 })
         let context = try await service.context(year: 2020)
         #expect(context["taxProfile"]?["region"] == .string("wallonia"))
         #expect(context["taxProfile"]?["taxYear"] == .number(2020))
@@ -252,7 +244,7 @@ import Testing
         #expect(try NativeTaxReportProfile.project(noActivities)["employmentType"] == .string("employee"))
         let noPartnerA = household([partner("B", [("act_B_1", "civil_servant")])])
         #expect(try NativeTaxReportProfile.project(noPartnerA)["employmentType"] == .string("civil_servant"))
-        #expect(throws: APIError.self) { try NativeTaxReportProfile.project(.object([:])) }
+        #expect(throws: DomainError.self) { try NativeTaxReportProfile.project(.object([:])) }
     }
     @Test(arguments: [
         ("employee", "employee"), ("civil_servant", "civil_servant"), ("director", "director"),

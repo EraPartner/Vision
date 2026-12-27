@@ -21,7 +21,7 @@ actor FakeImportExportService: ImportExportService {
 
     func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
         exports.append((format, filters))
-        if exportFails { throw APIError.client(APIClientError(status: 429, code: .rateLimited, message: "Slow down")) }
+        if exportFails { throw DomainError.unavailable("Slow down") }
         return Data("Date,Amount\n".utf8)
     }
 
@@ -32,13 +32,13 @@ actor FakeImportExportService: ImportExportService {
 
     func importRecipientsCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult {
         recipientImports.append("\(file.name)|\(separator)|\(encoding)")
-        if importFails { throw APIError.client(APIClientError(status: 400, code: .validationError, message: "Bad CSV")) }
+        if importFails { throw DomainError.validation("Bad CSV") }
         return SimpleImportResult(totalProcessed: 6, imported: 4, skipped: 1, errors: 1)
     }
 
     func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult {
         categoryImports.append("\(file.name)|\(separator)|\(encoding)")
-        if importFails { throw APIError.network("offline") }
+        if importFails { throw DomainError.unavailable("offline") }
         return SimpleImportResult(totalProcessed: 9, imported: 7, skipped: 2, errors: 0)
     }
 }
@@ -83,7 +83,7 @@ actor FakeImportReviewService: ImportReviewService {
 
     func importPreview(batchId: ImportBatchID) async throws -> ImportPreview {
         previewLoads.append(batchId)
-        if previewFails { throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Batch not found")) }
+        if previewFails { throw DomainError.notFound("Batch not found") }
         let answer = savedPreview
         if let gate = previewGate {
             previewGate = nil
@@ -110,29 +110,29 @@ actor FakeImportReviewService: ImportReviewService {
 
     func overrideImportRow(batchId: ImportBatchID, rowId: ImportStagingRowID, recipientId: RecipientID?) async throws {
         recipientOverrides.append("\(rowId):\(recipientId.map { String($0.rawValue) } ?? "null")")
-        if overrideFailsFor == rowId.rawValue { throw APIError.network("offline") }
+        if overrideFailsFor == rowId.rawValue { throw DomainError.unavailable("offline") }
     }
 
     func overrideImportRowCategory(batchId: ImportBatchID, rowId: ImportStagingRowID, categoryId: CategoryID?) async throws {
         categoryOverrides.append("\(rowId):\(categoryId.map { String($0.rawValue) } ?? "null")")
-        if categoryFails { throw APIError.network("offline") }
+        if categoryFails { throw DomainError.unavailable("offline") }
         rowCategories[rowId] = categoryId
     }
 
     func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
         defaults.append("\(recipientId.rawValue):\(categoryId.rawValue)")
-        if defaultFails { throw APIError.network("offline") }
+        if defaultFails { throw DomainError.unavailable("offline") }
     }
 
     func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         commits.append(batchId)
-        if commitFails { throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Batch is busy")) }
+        if commitFails { throw DomainError.conflict("Batch is busy") }
         return result
     }
 
     func discardImportBatch(batchId: ImportBatchID) async throws {
         discards.append(batchId)
-        if discardFails { throw APIError.network("offline") }
+        if discardFails { throw DomainError.unavailable("offline") }
     }
 
     func allAccounts() async throws -> [OpenAPI.Account] { accounts }
@@ -281,7 +281,7 @@ enum ReviewFixture {
             return true
         }
         model.filters.categoryIds = [5]
-        await model.export(.csv, strings: ImportFixture.strings)
+        await model.export(.csv)
         #expect(saved == ["transactions_2026-10-03.csv:12"])
         #expect(page.notice?.key == "importPage.toast.exportSuccess")
         #expect(!model.isExporting)
@@ -289,14 +289,14 @@ enum ReviewFixture {
         #expect(recorded.count == 1)
         #expect(recorded.first?.format == .csv)
         #expect(recorded.first?.filters.categoryIds == [5])
-        await model.export(.json, strings: ImportFixture.strings)
+        await model.export(.json)
         #expect(saved.last == "transactions_2026-10-03.ndjson:12")
     }
 
     @Test func aCancelledSavePanelSaysNothing() async {
         let page = makeModel()
         page.export.save = { _, _ in false }
-        await page.export.export(.csv, strings: ImportFixture.strings)
+        await page.export.export(.csv)
         #expect(page.notice == nil)
     }
 
@@ -309,13 +309,13 @@ enum ReviewFixture {
             asked = true
             return true
         }
-        await page.export.export(.csv, strings: ImportFixture.strings)
+        await page.export.export(.csv)
         #expect(!asked)
         #expect(page.notice?.key == "importPage.toast.exportFailed")
         #expect(page.notice?.kind == .error)
         await exports.failExports(false)
         page.export.save = { _, _ in throw CocoaError(.fileWriteNoPermission) }
-        await page.export.export(.json, strings: ImportFixture.strings)
+        await page.export.export(.json)
         #expect(page.notice?.key == "importPage.toast.exportFailed")
         #expect(!page.export.isExporting)
     }
@@ -343,7 +343,7 @@ enum ReviewFixture {
         let card = page.recipientsCSV
         #expect(card.kind.showsEncoding)
         #expect(!card.canImport)
-        await card.startImport(strings: ImportFixture.strings)
+        await card.startImport()
         #expect(page.notice?.key == "importPage.toast.noFileSel")
         card.chooseFile(ImportFixture.file("payees.txt", mimeType: "text/plain"))
         #expect(card.file == nil)
@@ -352,7 +352,7 @@ enum ReviewFixture {
         card.separator = ";"
         card.encoding = "windows-1252"
         #expect(card.canImport)
-        await card.startImport(strings: ImportFixture.strings)
+        await card.startImport()
         #expect(await exports.recipientImports == ["payees.csv|;|windows-1252"])
         #expect(card.result == SimpleImportResult(totalProcessed: 6, imported: 4, skipped: 1, errors: 1))
         #expect(card.file == nil)
@@ -371,7 +371,7 @@ enum ReviewFixture {
         card.chooseFile(ImportFixture.file("categories.csv"))
         card.separator = "|"
         card.encoding = "latin1"
-        await card.startImport(strings: ImportFixture.strings)
+        await card.startImport()
         #expect(await exports.categoryImports == ["categories.csv|||utf-8"])
         #expect(page.notice?.key == "importPage.toast.importSuccess")
         #expect(page.notice?.variables == ["n": "7", "dups": "2", "total": "9"])
@@ -383,14 +383,14 @@ enum ReviewFixture {
         await exports.failImports(true)
         let page = ImportFixture.model(exports: exports)
         page.recipientsCSV.chooseFile(ImportFixture.file("payees.csv"))
-        await page.recipientsCSV.startImport(strings: ImportFixture.strings)
+        await page.recipientsCSV.startImport()
         #expect(page.notice?.key == "importPage.toast.recipientsImportFailed")
         #expect(page.notice?.detail == "Bad CSV")
         #expect(page.recipientsCSV.file != nil)
         #expect(page.recipientsCSV.result == nil)
         #expect(!page.recipientsCSV.isImporting)
         page.categoriesCSV.chooseFile(ImportFixture.file("categories.csv"))
-        await page.categoriesCSV.startImport(strings: ImportFixture.strings)
+        await page.categoriesCSV.startImport()
         #expect(page.notice?.key == "importPage.toast.categoriesImportFailed")
         page.recipientsCSV.removeFile()
         #expect(page.recipientsCSV.file == nil)
@@ -469,13 +469,13 @@ enum ReviewFixture {
         let service = FakeImportReviewService()
         let review = ReviewFixture.model(service).review
         await review.appear(batchId: 42)
-        await review.setRecipient(77, name: "Bakery & Co", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(77, name: "Bakery & Co", for: ReviewFixture.bakery)
         #expect(await service.recipientOverrides.sorted() == ["101:77", "102:77"])
         #expect(await service.previewLoads == ["42", "42"])
         // The preview read afterwards says who the rows belong to; no local copy stays.
         #expect(review.groupStates.isEmpty)
         // No payee sends null for each row.
-        await review.setRecipient(nil, name: nil, for: ReviewFixture.unknown, strings: ImportFixture.strings)
+        await review.setRecipient(nil, name: nil, for: ReviewFixture.unknown)
         #expect(await service.recipientOverrides.suffix(1) == ["201:null"])
     }
 
@@ -488,14 +488,14 @@ enum ReviewFixture {
         let moved = ImportPreviewGroup(
             recipientId: 77, recipientName: "Other", rowCount: 2, rows: ReviewFixture.bakery.rows)
         await service.setPreview(ImportPreview(batchId: 42, groups: [moved], totals: [:]))
-        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery)
         #expect(review.state(for: moved).recipientId == 77)
         await service.setPreview(ReviewFixture.preview)
-        await review.setRecipient(11, name: "Bakery", for: moved, strings: ImportFixture.strings)
+        await review.setRecipient(11, name: "Bakery", for: moved)
         #expect(review.state(for: ReviewFixture.bakery).recipientId == 11)
         #expect(review.heading(for: ReviewFixture.bakery, strings: ImportFixture.strings) == "Bakery")
         review.setPersistDefault(true, for: ReviewFixture.bakery)
-        await review.setCategory(3, label: "Groceries", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(3, label: "Groceries", for: ReviewFixture.bakery)
         #expect(await service.defaults == ["11:3"])
     }
 
@@ -505,7 +505,7 @@ enum ReviewFixture {
         await service.failOverride(row: "102")
         let review = ReviewFixture.model(service).review
         await review.appear(batchId: 42)
-        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery)
         #expect(review.hasEditErrors)
         await review.appear(batchId: 43)
         #expect(!review.hasEditErrors)
@@ -525,7 +525,7 @@ enum ReviewFixture {
             totals: ["exact": 0, "fuzzy": 0, "pattern": 0, "new": 1, "unresolved": 1])
         await service.setPreview(updated)
         let picking = Task {
-            await review.setRecipient(77, name: "Bakery & Co", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+            await review.setRecipient(77, name: "Bakery & Co", for: ReviewFixture.bakery)
         }
         while await service.recipientOverrides.count < 2 { await Task.yield() }
         // Let the change reach its refetch, which waits on the held request.
@@ -544,7 +544,7 @@ enum ReviewFixture {
         let page = ReviewFixture.model(service)
         let review = page.review
         await review.appear(batchId: 42)
-        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery)
         #expect(page.notice?.key == "importReview.toast.overrideFailed")
         #expect(review.groupStates[ReviewFixture.bakery.key] == nil)
         #expect(review.state(for: ReviewFixture.bakery).recipientId == 11)
@@ -554,20 +554,20 @@ enum ReviewFixture {
         let service = FakeImportReviewService()
         let review = ReviewFixture.model(service).review
         await review.appear(batchId: 42)
-        await review.setCategory(8, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(8, label: "Food", for: ReviewFixture.bakery)
         #expect(await service.categoryOverrides.sorted() == ["101:8", "102:8"])
         #expect(await service.defaults == ["11:8"])
         #expect(review.preview?.groups.first { $0.key == ReviewFixture.bakery.key }.map(review.state(for:))?.categoryId == 8)
         #expect(!review.state(for: ReviewFixture.bakery).categorySaving)
         // Unchecked: only the rows change. No category never touches the default.
         review.setPersistDefault(false, for: ReviewFixture.bakery)
-        await review.setCategory(9, label: "Fun", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(9, label: "Fun", for: ReviewFixture.bakery)
         review.setPersistDefault(true, for: ReviewFixture.bakery)
-        await review.setCategory(nil, label: nil, for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(nil, label: nil, for: ReviewFixture.bakery)
         #expect(await service.defaults == ["11:8"])
         #expect(await service.categoryOverrides.suffix(2).sorted() == ["101:null", "102:null"])
         // The landlord already has a default: the box starts off.
-        await review.setCategory(8, label: "Food", for: ReviewFixture.landlord, strings: ImportFixture.strings)
+        await review.setCategory(8, label: "Food", for: ReviewFixture.landlord)
         #expect(await service.defaults == ["11:8"])
     }
 
@@ -579,10 +579,10 @@ enum ReviewFixture {
         await review.appear(batchId: 42)
         let before = review.state(for: ReviewFixture.bakery)
         #expect(before.categoryId != nil && before.recipientId != nil)
-        await review.setCategory(nil, label: nil, for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(nil, label: nil, for: ReviewFixture.bakery)
         #expect(review.state(for: ReviewFixture.bakery).categoryId == before.categoryId)
         #expect(review.state(for: ReviewFixture.bakery).categoryLabel == before.categoryLabel)
-        await review.setRecipient(nil, name: nil, for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(nil, name: nil, for: ReviewFixture.bakery)
         #expect(review.state(for: ReviewFixture.bakery).recipientId == before.recipientId)
         #expect(review.state(for: ReviewFixture.bakery).recipientName == before.recipientName)
     }
@@ -593,11 +593,11 @@ enum ReviewFixture {
         let page = ReviewFixture.model(service)
         let review = page.review
         await review.appear(batchId: 42)
-        await review.setCategory(8, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(8, label: "Food", for: ReviewFixture.bakery)
         #expect(page.notice?.key == "importReview.toast.persistDefaultFailed")
         #expect(review.preview?.groups.first { $0.key == ReviewFixture.bakery.key }.map(review.state(for:))?.categoryId == 8)
         await service.failCategories(true)
-        await review.setCategory(4, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setCategory(4, label: "Food", for: ReviewFixture.bakery)
         #expect(page.notice?.key == "importReview.toast.categoryOverrideFailed")
         #expect(!review.state(for: ReviewFixture.bakery).categorySaving)
     }
@@ -609,7 +609,7 @@ enum ReviewFixture {
         await service.failOverride(row: "102")
         let review = ReviewFixture.model(service).review
         await review.appear(batchId: 42)
-        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery)
         #expect(review.hasEditErrors && !review.isSavingEdits)
         await review.commit(strings: ImportFixture.strings)
         #expect(await service.commits.isEmpty)
@@ -631,16 +631,16 @@ enum ReviewFixture {
         #expect(review.isDiscardConfirmationPresented)
         review.cancelDiscard()
         #expect(!review.isDiscardConfirmationPresented)
-        await review.confirmDiscard(strings: ImportFixture.strings)
+        await review.confirmDiscard()
         #expect(await service.discards.isEmpty)
         await service.failDiscard(true)
         review.requestDiscard()
-        await review.confirmDiscard(strings: ImportFixture.strings)
+        await review.confirmDiscard()
         #expect(page.notice?.key == "importReview.toast.discardFailed")
         #expect(review.navigationRequest == nil)
         await service.failDiscard(false)
         review.requestDiscard()
-        await review.confirmDiscard(strings: ImportFixture.strings)
+        await review.confirmDiscard()
         #expect(await service.discards == ["42", "42"])
         #expect(page.notice?.key == "importReview.toast.discarded")
         #expect(review.navigationRequest == .replace("/import"))
@@ -678,11 +678,11 @@ enum ReviewFixture {
         let imports = FakeImportService(batches: ImportFixture.batches(2))
         let review = FakeImportReviewService()
         let page = ImportFixture.model(imports, review: review)
-        await page.appear(strings: ImportFixture.strings)
+        await page.appear()
         page.disappear()
         await page.review.appear(batchId: 42)
         await page.review.commit(strings: ImportFixture.strings)
-        await page.appear(strings: ImportFixture.strings)
+        await page.appear()
         #expect(await imports.historyOffsets == [0, 0])
         #expect(page.commitReceipt != nil)
     }

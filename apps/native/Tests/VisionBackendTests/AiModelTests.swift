@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import VisionBackend
@@ -123,6 +124,23 @@ import Testing
         tuner.forget("llama3.1:8b")
         let afterForget = await tuner.choose("llama3.1:8b", messages, nil)
         #expect(afterForget.numCtx == 4_096)
+    }
+
+    /// Ollama may still be starting when a model is first asked about. Before, the small default
+    /// window then stayed for ten minutes.
+    @Test func aProfileThatCouldNotBeReadIsAskedForAgain() async {
+        struct NotRunning: Error {}
+        let reads = Mutex(0)
+        let tuner = ContextTuner(
+            loadProfile: { _ in
+                guard reads.withLock({ $0 += 1; return $0 }) > 1 else { throw NotRunning() }
+                return ContextTuner.profileFromModelInfo(Self.llamaInfo, weightBytes: 4_000_000_000)
+            }, totalMemoryBytes: 16_000_000_000, fixedNumCtx: nil)
+        let unknown = await tuner.ceilingFor("llama3.1:8b")
+        let known = await tuner.ceilingFor("llama3.1:8b")
+        #expect(known > unknown)
+        #expect(await tuner.ceilingFor("llama3.1:8b") == known)
+        #expect(reads.withLock { $0 } == 2)
     }
 
     /// `residencyFor`: a quarter-of-RAM model unloads at once; an unknown size lingers.

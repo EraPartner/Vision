@@ -250,7 +250,7 @@ import Testing
         #expect(await history.undo())
         let bodies = await service.bodies
         #expect(bodies.count == 2 && bodies[0].contains("Renamed") && bodies[1].contains(node.name))
-        await service.set(writeFailure: APIError.network("offline"))
+        await service.set(writeFailure: DomainError.unavailable("offline"))
         #expect(await history.redo() == false)
         #expect(history.undoable.isEmpty && history.redoable.isEmpty)
         withExtendedLifetime(shell) {}
@@ -269,7 +269,7 @@ import Testing
         model.openEditor(for: model.payments[0])
         let form = try #require(model.editor)
         form.amount = "1000"
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(history.undoable.map(\.name) == [.undoEditPlannedPayment])
         #expect(await history.undo())
         #expect(await editing.patches[1]?.map(\.amount) == [-1000, -950])
@@ -280,7 +280,7 @@ import Testing
         new.name = "Netflix"
         new.amount = "12,99"
         new.pickAccount(name: "Main", id: 7)
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(history.undoable.last?.name == .undoAddPlannedPayment)
         #expect(await history.undo())
         #expect(!model.payments.contains { $0.name == "Netflix" })

@@ -139,11 +139,9 @@ public final class PortfolioClassificationModel {
     /// The holdings the sheet is limited to; `nil` for all.
     public private(set) var investmentIds: [InvestmentID]?
     public private(set) var data: OpenAPI.PortfolioExposureClassifications?
-    /// `apiErrorToMessage` of the failed read or save.
+    /// The text of the failed read or save.
     public private(set) var loadError: String?
     public private(set) var saveError: String?
-    /// Humanizes failures; the editing model passes the app strings.
-    public var strings: any Localizing = DictionaryStrings(language: .en, table: [:])
     public private(set) var isLoading = false
     public private(set) var isSaving = false
     public var drafts: [InvestmentID: PortfolioClassificationDraft] = [:]
@@ -199,7 +197,7 @@ public final class PortfolioClassificationModel {
             data = value
         } catch {
             guard token == revision else { return }
-            loadError = PortfolioEditingModel.message(error, strings: strings)
+            loadError = error.localizedDescription
         }
         isLoading = false
     }
@@ -286,7 +284,7 @@ public final class PortfolioClassificationModel {
             return changes.count
         } catch {
             guard token == revision else { return nil }
-            saveError = PortfolioEditingModel.message(error, strings: strings)
+            saveError = error.localizedDescription
             return nil
         }
     }

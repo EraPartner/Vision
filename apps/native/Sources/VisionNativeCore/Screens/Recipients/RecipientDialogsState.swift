@@ -25,12 +25,12 @@ public final class PayeeMergeState {
     @ObservationIgnored weak var owner: RecipientsModel?
     @ObservationIgnored let service: any RecipientsService
     @ObservationIgnored let now: @Sendable () -> Date
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private let listRead: ScreenRead<OnlyAnswer>
 
     init(service: any RecipientsService, now: @escaping @Sendable () -> Date) {
         self.service = service
         self.now = now
+        listRead = ScreenRead(lifetime: RecipientsModel.mergeListStaleAfter, now: now)
     }
 
     /// A primary or an alias is chosen (`useUnsavedChanges`).
@@ -119,52 +119,39 @@ public final class PayeeMergeState {
     }
 
     func invalidate() {
-        fetchedAt = nil
+        listRead.expire()
     }
 
     /// `useAllRecipientsForMerge(open)`: every page of `active=false`, by name; fresh for
     /// two minutes.
     public func loadList(force: Bool = false) async {
-        if let inFlight {
-            await inFlight.value
-            if !force { return }
-        }
-        if !force, payees != nil, !loadFailed, let fetchedAt,
-            now().timeIntervalSince(fetchedAt) < RecipientsModel.mergeListStaleAfter
-        {
-            return
-        }
-        let service = service
+        await listRead.load(force: force) { [weak self] in await self?.readList() ?? false }
+    }
+
+    private func readList() async -> Bool {
         isLoadingList = true
-        let task = Task { [weak self] in
-            do {
-                var collected: [OpenAPI.Recipient] = []
-                var offset = 0
-                var total = 0
-                repeat {
-                    let page = try await service.payeePage(
-                        PayeePageQuery(active: false, sortBy: "name", sortDir: "asc"), offset: offset,
-                        limit: RecipientsModel.mergePageSize)
-                    collected.append(contentsOf: page.items)
-                    total = page.total
-                    offset += page.items.count
-                    if page.items.isEmpty { break }
-                } while offset < total
-                self?.payees = collected
-                self?.loadFailed = false
-                self?.fetchedAt = self?.now()
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.loadFailed = true
-                self?.fetchedAt = nil
-            }
-        }
-        inFlight = task
-        await task.value
-        if inFlight == task {
-            inFlight = nil
-            isLoadingList = false
+        defer { isLoadingList = false }
+        do {
+            var collected: [OpenAPI.Recipient] = []
+            var offset = 0
+            var total = 0
+            repeat {
+                let page = try await service.payeePage(
+                    PayeePageQuery(active: false, sortBy: "name", sortDir: "asc"), offset: offset,
+                    limit: RecipientsModel.mergePageSize)
+                collected.append(contentsOf: page.items)
+                total = page.total
+                offset += page.items.count
+                if page.items.isEmpty { break }
+            } while offset < total
+            payees = collected
+            loadFailed = false
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            loadFailed = true
+            return false
         }
     }
 

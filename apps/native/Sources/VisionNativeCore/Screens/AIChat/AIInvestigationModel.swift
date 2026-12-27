@@ -117,6 +117,7 @@ import Observation
         do {
             let value = try await service.investigationGet(id: id)
             guard active, visit == scope, job == nil else { return }
+            if question.isEmpty { question = value.question }
             setJob(value)
         } catch {
             // The visit ended first, or a restored backup has no such job.

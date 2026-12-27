@@ -31,7 +31,7 @@ extension TransactionsModel {
             let present = Set(try await attachmentService.attachments(transactionId: id).map(\.id))
             for file in creation.made.intersection(present) { try await attachmentService.deleteAttachment(id: file) }
         } catch {
-            post(.error, "undo.failed", detail: errorText(error))
+            post(.error, "undo.failed", detail: error.localizedDescription)
             await reloadAttachments(of: id)
             return false
         }

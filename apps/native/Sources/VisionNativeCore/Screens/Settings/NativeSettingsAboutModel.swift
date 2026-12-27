@@ -29,14 +29,14 @@ import Observation
         restartingOnboarding = true
         defer { restartingOnboarding = false }
         do {
-            guard let onRestartOnboarding else { throw APIError.backendUnavailable }
+            guard let onRestartOnboarding else { throw DomainError.notReady }
             try await onRestartOnboarding()
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.
             Task { [service, reloadDelay] in
                 await DiagnosticLog.shared.attempt("reload the app") {
                     try await Task.sleep(for: reloadDelay)
-                    try await service.reloadFrontend()
+                    try await service.reloadScreens()
                 }
             }
         } catch { enqueue("onboarding.persist.failed", kind: .error, detail: error.localizedDescription) }

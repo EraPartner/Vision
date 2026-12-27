@@ -64,6 +64,15 @@ public final class PortfolioScreens {
         tax.invalidate()
     }
 
+    /// Prices, rates or daily values were stored behind the screen: the figures are read again
+    /// from the database. Quotes and news keep their own age, so this asks no provider.
+    func pricesDidArrive() {
+        model.expireFigures()
+        netWorth.invalidate()
+        tax.invalidate()
+        dataRevision &+= 1
+    }
+
     /// Import and settings writes can complete after navigation, including lost acknowledgements.
     public func dataDidChange() {
         invalidate()

@@ -251,16 +251,16 @@ public final class TransactionAttachmentsModel {
     public private(set) var loadFailed = false
     public private(set) var isUploading = false
     /// `txPage.uploadError` with the reason, until the next upload.
-    public private(set) var uploadError: APIError?
+    public private(set) var uploadError: String?
     private var hasRefusedFiles = false
     public var uploadFailed: Bool { uploadError != nil || hasRefusedFiles }
     /// The attachment the Delete attachment alert asks about.
     public private(set) var pendingDelete: OpenAPI.Attachment?
     public private(set) var deletingId: AttachmentID?
     /// `txPage.deleteAttachmentError` with the reason, for the screen's notice.
-    public private(set) var deleteError: APIError?
+    public private(set) var deleteError: DomainError?
     /// `txPage.downloadAttachmentError` with the reason, for the screen's notice (#342).
-    public private(set) var downloadError: APIError?
+    public private(set) var downloadError: DomainError?
     /// The attachment whose bytes are being fetched; React's `downloading` state.
     public private(set) var downloadingId: AttachmentID?
     /// The local copy Quick Look shows.
@@ -342,7 +342,7 @@ public final class TransactionAttachmentsModel {
             } catch is CancellationError {
                 break
             } catch {
-                uploadError = APIError.wrapping(error)
+                uploadError = error.localizedDescription
             }
         }
         if stored { await load(force: true) }
@@ -414,7 +414,7 @@ public final class TransactionAttachmentsModel {
             return
         } catch {
             closePreview()
-            downloadError = APIError.wrapping(error)
+            downloadError = DomainError.wrapping(error)
             return
         }
         previewURLs = [file]
@@ -464,7 +464,7 @@ public final class TransactionAttachmentsModel {
         } catch is CancellationError {
             return
         } catch {
-            downloadError = APIError.wrapping(error)
+            downloadError = DomainError.wrapping(error)
         }
     }
 
@@ -505,7 +505,7 @@ public final class TransactionAttachmentsModel {
         } catch is CancellationError {
             return
         } catch {
-            deleteError = APIError.wrapping(error)
+            deleteError = DomainError.wrapping(error)
         }
     }
 

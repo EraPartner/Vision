@@ -8,31 +8,16 @@ import Testing
 @Suite struct BugSweepShellTests {
     // MARK: - A15-2
 
-    /// A save the closed database refused (a backup runs) does not block the ones after it.
+    /// A failed save, also one the closed database refused while a backup runs, changed nothing and
+    /// does not block the ones after it (ADR-298).
     @Test func aSaveDuringABackupDoesNotBlockTheNextOne() async throws {
         let service = SettingsDuringBackup()
         let settings = NativeSettingsPersistence(service: service)
         _ = try await settings.read(.appSettings)
-        await service.fail(with: .backendUnavailable)
-        await #expect(throws: APIError.self) { try await settings.save(.appSettings, value: .string("a")) }
+        await service.fail(with: .notReady)
+        await #expect(throws: DomainError.self) { try await settings.save(.appSettings, value: .string("a")) }
         _ = try await settings.save(.appSettings, value: .string("b"))
         #expect(await service.saved == [.string("b")])
-        // Any other failure leaves the stored value unknown: the key waits for a reload (ADR-173).
-        await service.fail(with: .network("lost"))
-        await #expect(throws: APIError.self) { try await settings.save(.appSettings, value: .string("c")) }
-        await #expect(throws: APIError.self) { try await settings.save(.appSettings, value: .string("d")) }
-        #expect(await service.saved == [.string("b")])
-    }
-
-    @Test func aBackupSettingSavedDuringABackupDoesNotBlockTheNextOne() async throws {
-        let transport = SettingsDuringBackup()
-        let writer = SettingsWriter(transport: transport)
-        let base = try #require(URL(string: "http://localhost:41000"))
-        await writer.loaded(.backupSettings, data: .object(["expected": .object(["exists": .bool(false)])]))
-        await transport.fail(with: .backendUnavailable)
-        await #expect(throws: APIError.self) { try await writer.save(.backupSettings, value: .int(1), baseURL: base) }
-        _ = try await writer.save(.backupSettings, value: .int(2), baseURL: base)
-        #expect(await writer.baseline(.backupSettings) == .object(["exists": .bool(true), "value": .int(2)]))
     }
 
     // MARK: - A15-3
@@ -182,11 +167,11 @@ import Testing
         let shell = shell(imports)
         shell.show("/import")
         await shell.settingsSettled()
-        await imports.appear(strings: ImportFixture.strings)
+        await imports.appear()
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         imports.chooseFile(ImportFixture.file())
         imports.selectSource(.adapter("kbc"))
-        let running = Task { await imports.startImport(strings: ImportFixture.strings) }
+        let running = Task { await imports.startImport() }
         while imports.progress?.phase != .parsing { await Task.yield() }
         let next = ImportFixture.file("ing.csv")
         #expect(shell.openImportFile(next))
@@ -240,18 +225,18 @@ import Testing
 }
 
 /// Settings reads and writes of which one can fail, as during a backup.
-private actor SettingsDuringBackup: NativeSettingsService, SettingsTransport {
+private actor SettingsDuringBackup: NativeSettingsService {
     private(set) var saved: [TaxValue] = []
-    private var failure: APIError?
+    private var failure: DomainError?
 
-    func fail(with error: APIError) { failure = error }
+    func fail(with error: DomainError) { failure = error }
 
     private func check() throws {
         defer { failure = nil }
         if let failure { throw failure }
     }
 
-    func readNativeSettings() async throws -> NativeSettingsSnapshot { throw APIError.backendUnavailable }
+    func readNativeSettings() async throws -> NativeSettingsSnapshot { throw DomainError.notReady }
     func readNativeSetting(_ key: SettingKey) async throws -> NativeSettingsRecord { try record(key, .null) }
     func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws
         -> NativeSettingsRecord
@@ -267,14 +252,6 @@ private actor SettingsDuringBackup: NativeSettingsService, SettingsTransport {
         try TaxValue.object([
             "key": .string(key.rawValue), "value": value, "expected": .object(["exists": .bool(false)]),
         ]).decode(NativeSettingsRecord.self)
-    }
-
-    func get(_ url: URL) async throws -> HTTPResponse { throw APIError.backendUnavailable }
-    func put(_ url: URL, body: Data) async throws -> HTTPResponse {
-        try check()
-        let value = try JSONValue.parse(body)["value"] ?? .null
-        return HTTPResponse(
-            status: 200, body: try JSONValue.object(["ok": .bool(true), "data": .object(["value": value])]).serialized())
     }
 }
 

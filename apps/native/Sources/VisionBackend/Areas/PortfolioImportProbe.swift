@@ -27,7 +27,7 @@ enum PortfolioImportProbeArea {
         func screenValue() throws -> PortfolioImportDetected {
             guard let source = PortfolioImportSource(rawValue: source),
                 preset == nil || preset?.rawValue == PortfolioImportFormat.ibkrFundingHistory.rawValue
-            else { throw PortfolioImportFailure.unverified("Unsupported detected portfolio source") }
+            else { throw DomainError.defect("Unsupported detected portfolio source") }
             return PortfolioImportDetected(
                 source: source, sourceAccountIdentities: sourceAccountIdentities,
                 presetKey: preset.flatMap { PortfolioImportFormat(rawValue: $0.rawValue) })
@@ -335,7 +335,7 @@ enum PortfolioImportProbeArea {
 
 /// `POST /api/portfolio/import/probe` (operationId `probePortfolioImport`): the multipart
 /// probe route of the external contract, which the parity corpus replays; the app probes
-/// through `BackendPortfolioImportUploads`.
+/// through `BackendPortfolioImportService`.
 struct PortfolioImportProbeRequest: APIOperation {
     typealias Response = JSONValue
     static let operationId = "probePortfolioImport"

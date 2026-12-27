@@ -90,7 +90,17 @@ enum ImportBatchesArea {
             omitting: ["customConfig", "custom_config"])
     }
 
-    /// `DELETE /batches/:id` (`rollbackBatch`): delete the batch's transactions, drop
+    /// `DELETE /batches/:id`: the rollback and what follows it.
+    static func rollback(_ session: BackendSession, id: Int, root: String?) throws
+        -> Answer<OpenAPIOperations.DeleteImportBatch.Response>
+    {
+        let result = try delete(session, id: id, root: root)
+        LedgerFollowUps.afterImportRollback(
+            session, changed: result.value.deleted > 0 || result.value.recipientsRemoved > 0)
+        return result
+    }
+
+    /// `rollbackBatch`: delete the batch's transactions, drop
     /// the orphaned auto-created recipients, abort the batch. `root` is the attachments folder:
     /// the files attached to the deleted transactions go too, as in the other deletes.
     static func delete(_ session: BackendSession, id: Int, root: String?) throws
@@ -219,7 +229,7 @@ enum ImportBatchesArea {
     // MARK: - Registration
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(OpenAPIOperations.GetImportBatches.self) { request in
             try await database.run { session in
@@ -233,11 +243,7 @@ enum ImportBatchesArea {
             let id = try ImportBatchesArea.batchId(request)
             let root = await database.attachmentsDirectory
             return try await database.run { session in
-                let result = try ImportBatchesArea.delete(session, id: id, root: root)
-                // The rollback route's tail when rows or recipients went.
-                let changed = result.value.deleted > 0 || result.value.recipientsRemoved > 0
-                LedgerFollowUps.afterImportRollback(session, changed: changed, views: followUps.views)
-                return result
+                try ImportBatchesArea.rollback(session, id: id, root: root)
             }
         }
     }

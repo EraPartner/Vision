@@ -39,7 +39,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let supplied = try TaxValue(from: decoder)
         guard let object = supplied.objectValue else {
-            throw PortfolioImportFailure.unverified("Parser config must be an object")
+            throw DomainError.defect("Parser config must be an object")
         }
         self.init()
         for (key, value) in object { payload[key] = value }

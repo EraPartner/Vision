@@ -8,11 +8,11 @@ import Testing
 /// A scripted `RecipientsService` that records every call.
 actor FakeRecipientsService: RecipientsService {
     var payees: [OpenAPI.Recipient]
-    var pageFailure: APIError?
+    var pageFailure: DomainError?
     /// Pages from these offsets fail (the load-more alert).
     var failingOffsets: Set<Int> = []
-    var writeFailure: APIError?
-    var rulesFailure: APIError?
+    var writeFailure: DomainError?
+    var rulesFailure: DomainError?
     var createdNew = true
     var mergeResult = PayeeMergeResult(primary: .init(id: 1, name: "KBC"), mergedIds: [2, 3])
     var rules: [OpenAPI.RecipientPattern] = []
@@ -29,13 +29,13 @@ actor FakeRecipientsService: RecipientsService {
         self.payees = payees
     }
 
-    func set(pageFailure: APIError?) { self.pageFailure = pageFailure }
+    func set(pageFailure: DomainError?) { self.pageFailure = pageFailure }
     func set(failingOffsets: Set<Int>) { self.failingOffsets = failingOffsets }
-    func set(writeFailure: APIError?) { self.writeFailure = writeFailure }
+    func set(writeFailure: DomainError?) { self.writeFailure = writeFailure }
     func set(createdNew: Bool) { self.createdNew = createdNew }
     func set(mergeResult: PayeeMergeResult) { self.mergeResult = mergeResult }
     func set(rules: [OpenAPI.RecipientPattern]) { self.rules = rules }
-    func set(rulesFailure: APIError?) { self.rulesFailure = rulesFailure }
+    func set(rulesFailure: DomainError?) { self.rulesFailure = rulesFailure }
     func holdNextPreview(_ gate: CallGate) { previewGate = gate }
     func holdNextRuleWrite(_ gate: CallGate) { ruleWriteGate = gate }
     func holdNextRules(_ gate: CallGate) { rulesGate = gate }
@@ -44,7 +44,7 @@ actor FakeRecipientsService: RecipientsService {
         queries.append(query)
         pages.append("\(offset):\(limit)")
         if let pageFailure { throw pageFailure }
-        if failingOffsets.contains(offset) { throw APIError.network("offline") }
+        if failingOffsets.contains(offset) { throw DomainError.unavailable("offline") }
         let end = min(payees.count, offset + limit)
         let items = offset < end ? Array(payees[offset..<end]) : []
         return PayeePage(items: items, total: payees.count)
@@ -353,7 +353,7 @@ enum RecipientsFixture {
 
     @Test func anErrorShowsAndRetryRefetches() async throws {
         let service = FakeRecipientsService(payees: RecipientsFixture.payees())
-        await service.set(pageFailure: .network("offline"))
+        await service.set(pageFailure: .unavailable("offline"))
         let (model, shell) = try await RecipientsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         #expect(model.error != nil)
@@ -459,18 +459,16 @@ enum RecipientsFixture {
         #expect(!model.actionIsUndo)
     }
 
-    @Test func unmergeIsForAliasesAndInvalidatesTheOtherScreens() async throws {
+    @Test func unmergeIsForAliases() async throws {
         let service = FakeRecipientsService(payees: RecipientsFixture.payees())
         let (model, shell) = try await RecipientsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
-        await shell.transactions.pickers.load()
         let rows = try #require(model.rows)
         await model.unmerge(rows[0])
         #expect(await service.log.isEmpty)
         await model.unmerge(rows[1])
         #expect(await service.log == ["unmerge 2"])
         #expect(model.notice?.key == "recipients.unmerged")
-        #expect(!shell.transactions.pickers.isLoaded)
     }
 
     @Test func deleteAsksFirst() async throws {
@@ -483,7 +481,7 @@ enum RecipientsFixture {
         model.cancelDelete()
         #expect(model.pendingDelete == nil)
         model.requestDelete(kbc)
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.confirmDelete()
         #expect(model.notice?.key == "recipients.deleteFailedTitle")
         await service.set(writeFailure: nil)
@@ -574,7 +572,7 @@ enum RecipientsFixture {
         await model.openMerge()
         model.merge.selectPrimary(1)
         model.merge.toggleAlias(4)
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.merge.confirm()
         #expect(model.notice?.key == "recipients.mergeFailedTitle")
         #expect(model.merge.isOpen)
@@ -606,7 +604,7 @@ enum RecipientsFixture {
     @Test func matchRulesThatFailToLoadOfferARetry() async throws {
         let service = FakeRecipientsService(payees: RecipientsFixture.payees())
         await service.set(rules: [RecipientsFixture.rule(10, "KBC ")])
-        await service.set(rulesFailure: .network("offline"))
+        await service.set(rulesFailure: .unavailable("offline"))
         let (model, shell) = try await RecipientsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         await model.openRules(try #require(model.rows?.first))
@@ -614,7 +612,7 @@ enum RecipientsFixture {
         await service.set(rulesFailure: nil)
         await model.reloadRules()
         #expect(model.rules?.loadFailed == false && model.rules?.patterns?.count == 1)
-        await service.set(rulesFailure: .network("offline"))
+        await service.set(rulesFailure: .unavailable("offline"))
         await model.reloadRules()
         #expect(model.rules?.loadFailed == true && model.rules?.patterns?.count == 1)
     }

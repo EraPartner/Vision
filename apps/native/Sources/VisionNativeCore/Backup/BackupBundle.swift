@@ -67,8 +67,6 @@ public enum BackupBundle {
     public static let format = EncryptedFile.Format(
         retiredV1Magic: encryptedMagicV1,
         v2Magic: encryptedMagicV2,
-        requiredError: "Invalid passphrase.",
-        invalidError: "Invalid passphrase: unable to authenticate encrypted bundle.",
         invalidHeaderMessage: "Invalid encrypted bundle header.",
         unsupportedFormatMessage: "Bundle is not in a recognised encrypted format.")
 

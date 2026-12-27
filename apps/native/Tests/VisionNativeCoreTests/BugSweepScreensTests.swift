@@ -300,7 +300,7 @@ import Testing
         let payee = try #require(model.rows?.first)
         model.startEditing(payee)
         model.editing?.name = "Delhaize"
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.setDefaultCategory(payee, to: 5)
         #expect(model.editing?.name == "Delhaize")
         await model.saveEditing()
@@ -357,9 +357,7 @@ import Testing
         let service = FakeCategoriesService(nodes: CategoriesFixture.tree())
         let (model, shell) = try await CategoriesFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
-        await service.set(
-            writeFailure: .client(
-                APIClientError(status: 409, code: .conflict, message: "Move active children first")))
+        await service.set(writeFailure: .conflict("Move active children first"))
         let nodes = CategoriesFixture.tree()
         await model.toggleStatus(nodes[0])
         #expect(model.notice?.key == "categoriesPage.toggleFailed")

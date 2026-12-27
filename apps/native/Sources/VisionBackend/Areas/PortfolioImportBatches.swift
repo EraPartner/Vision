@@ -270,6 +270,12 @@ enum PortfolioImportBatchesArea {
     static func delete(
         _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
     ) throws -> HandlerResult {
+        HandlerResult(data: .object(["deleted": .int(try deleteBatch(session, id, followUps: followUps).deleted)]))
+    }
+
+    static func deleteBatch(
+        _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
+    ) throws -> RollbackOutcome {
         guard let advisory = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
@@ -283,11 +289,10 @@ enum PortfolioImportBatchesArea {
         let outcome = try rollbackOutcome(session, id)
         // The same tail as a bank import's rollback. Swift only for removed cash: a broker cash row
         // can be one leg of a transfer, and its bank row is a payment again once it is gone.
-        if let followUps {
-            LedgerFollowUps.afterImportRollback(
-                session, changed: outcome.deletedCash > 0 || outcome.cashScope, views: followUps.views)
+        if followUps != nil {
+            LedgerFollowUps.afterImportRollback(session, changed: outcome.deletedCash > 0 || outcome.cashScope)
         }
-        return HandlerResult(data: .object(["deleted": .int(outcome.deleted)]))
+        return outcome
     }
 
     /// What a rollback removed, for the route's follow-up work.

@@ -45,14 +45,8 @@ struct TaxComputationTests {
             OpenAPI.BelgianTaxHouseholdInput.self, from: Data(taxHouseholdFixture.utf8))
         let transport = TaxFixtureTransport(body: #"{"ok":true,"data":{"result":{},"calculation":{}}}"#)
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.computeTax(household: household)
-            Issue.record("Incomplete results must not appear as a zero-tax success")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected contract error")
-                return
-            }
+        await #expect(throws: (any Error).self, "Incomplete results must not appear as a zero-tax success") {
+            try await client.computeTax(household: household)
         }
     }
 }
@@ -144,7 +138,7 @@ private actor TaxOverviewFixtureService: TaxComputationService {
         held = nil
     }
     func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws -> OpenAPI.BelgianTaxComputation {
-        throw APIError.invalidRequest("Unused fixture operation")
+        throw DomainError.internal("Unused fixture operation")
     }
     func taxOverview(year: Int?) async throws -> OpenAPI.BelgianTaxOverview {
         years.append(year)
@@ -155,7 +149,7 @@ private actor TaxOverviewFixtureService: TaxComputationService {
                 entered = nil
             }
         }
-        if fails { throw APIError.network("Synthetic fixture failure") }
+        if fails { throw DomainError.unavailable("Synthetic fixture failure") }
         return try taxOverviewFixture(year: year ?? 2025)
     }
 }

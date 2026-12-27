@@ -56,8 +56,8 @@ public struct ResearchComparePresentation: Equatable, Sendable {
         guard let number = value.decimalValue, !number.isNaN else { throw invalid() }
         return number
     }
-    private static func invalid() -> APIError {
-        .contract(.init(endpoint: "research-presentation", issues: ["Invalid submitted-data Compare result"]))
+    private static func invalid() -> DomainError {
+        .defect("Invalid submitted-data Compare result")
     }
 }
 

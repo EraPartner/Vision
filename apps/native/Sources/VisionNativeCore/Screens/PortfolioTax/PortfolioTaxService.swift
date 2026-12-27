@@ -21,9 +21,7 @@ extension APIClient: PortfolioTaxService {
     public func savePortfolioTaxSettings(_ patch: PortfolioTaxSettingsPatch) async throws {
         let result = try await send(PortfolioTaxSettingsOperation(patch: patch))
         guard result.saved == patch.settings.count else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings", issues: ["saved: does not match the submitted settings count"]))
+            throw DomainError.defect("saved: does not match the submitted settings count")
         }
     }
     public func portfolioTaxWidgetSetting() async throws -> OpenAPI.Setting {

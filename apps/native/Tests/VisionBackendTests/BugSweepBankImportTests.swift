@@ -11,7 +11,7 @@ import VisionNativeCore
     typealias Live = AstraReport4BackendTests.Live
 
     static func service(_ live: Live) -> BackendImportsService {
-        BackendImportsService(database: live.database, views: MaterializedViewRefresher(database: live.database))
+        BackendImportsService(database: live.database, followUps: LedgerFollowUps(database: live.database))
     }
 
     /// A custom CSV of `date,payee,amount` rows.
@@ -228,8 +228,7 @@ import VisionNativeCore
             data: Data("Date,Bank Account,Recipient,Memo,Amount,Currency\n2026-01-05,Account 1,\"Seeded,m,-1,EUR".utf8),
             mimeType: "text/csv")
         await #expect(
-            throws: ImportStreamFailure(
-                detail: "The file is not a readable CSV: it has a quotation mark that is never closed.")
+            throws: DomainError.validation("The file is not a readable CSV: it has a quotation mark that is never closed.")
         ) {
             _ = try await Self.service(live).importStream(file: broken, bankName: "Vision") { _ in }
         }
@@ -255,7 +254,7 @@ import VisionNativeCore
         ])
         let rows = (0..<1001).map { (date: "2026-01-05", account: "Account 1", amount: "-1.\(100 + $0 % 900)", currency: "EUR") }
             + [(date: "2026-01-05", account: "Account 2", amount: "-2.00", currency: "EUR")]
-        await #expect(throws: ImportStreamFailure(detail: ImportCommitArea.closedAccountMessage)) {
+        await #expect(throws: DomainError.conflict(ImportCommitArea.closedAccountMessage)) {
             _ = try await Self.service(live).importStream(file: Self.visionFile(rows), bankName: "Vision") { _ in }
         }
         #expect(try await live.count("SELECT count(*) AS n FROM transactions") == 0)
@@ -264,19 +263,18 @@ import VisionNativeCore
     /// Cancel stops the import before it books: no transactions, no payees, a discarded batch.
     @Test func aCanceledImportBooksNothing() async throws {
         let live = try Live([R4.recipients, R4.account(1)])
-        let views = MaterializedViewRefresher(database: live.database)
         let run = Task {
             try await live.database.run { session throws in
                 let upload = try ImportUploadsArea.uploadedFile(Self.visionFile([("2026-01-05", "Account 1", "-1.00", "EUR")]))
-                return try ImportUploadsArea.streamEvents(
-                    session, file: upload, bankName: "Vision", views: views,
-                    onProgress: { event in
+                return try ImportUploadsArea.runPipeline(
+                    session, file: upload, adapterName: "Vision", customConfig: nil,
+                    filename: upload.originalName, size: upload.size,
+                    onProgress: { progress in
                         // The last report before the commit: the match phase's end.
-                        guard case .progress(let progress, _) = event, progress.phase == "matching", progress.current == 1
-                        else { return }
+                        guard progress.phase == "matching", progress.current == 1 else { return }
                         withUnsafeCurrentTask { $0?.cancel() }
                     }
-                ).count
+                ).total
             }
         }
         await #expect(throws: CancellationError.self) { _ = try await run.value }

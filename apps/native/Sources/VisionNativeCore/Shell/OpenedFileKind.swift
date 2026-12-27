@@ -21,7 +21,7 @@ public enum OpenedFileKind: Equatable, Sendable {
             self = .bankExport
         } else if name.hasSuffix(".xlsx") || name.hasSuffix(".xls") {
             self = .statement
-        } else if RestorePathAllowList.hasAllowedExtension(path) {
+        } else if RestorableFile.hasKnownExtension(path) {
             self = .backup
         } else if Self.receiptExtensions.contains((name as NSString).pathExtension) {
             self = .receipt
@@ -32,6 +32,6 @@ public enum OpenedFileKind: Equatable, Sendable {
 
     /// The last path extensions File › Open… offers.
     public static let fileExtensions =
-        ["csv", "xlsx", "xls"] + RestorePathAllowList.allowedExtensions.filter { !$0.contains(".") }
+        ["csv", "xlsx", "xls"] + RestorableFile.extensions.filter { !$0.contains(".") }
         + receiptExtensions
 }

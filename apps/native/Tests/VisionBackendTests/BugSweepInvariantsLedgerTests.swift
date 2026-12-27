@@ -194,33 +194,27 @@ import VisionNativeCore
         let payees: BackendRecipientsService
         let imports: BackendImportsService
         let planned: BackendPlannedService
-        let views: MaterializedViewRefresher
 
         /// The background work waits until `settle`, so each step is the same on every run.
         init(_ database: BackendDatabase) {
             self.database = database
             let caches = BackendResponseCaches()
-            views = MaterializedViewRefresher(
-                database: database, timing: .init(debounce: .seconds(9000), maxWait: .seconds(9000)))
             let followUps = LedgerFollowUps(
-                database: database, views: views,
-                timing: .init(
-                    reconcileDebounce: .seconds(9000), reconcileMaxWait: .seconds(9000),
-                    cacheClearDebounce: .seconds(9000)))
-            transactions = BackendTransactionsService(database: database, followUps: followUps, views: views)
+                database: database,
+                timing: .init(reconcileDebounce: .seconds(9000), reconcileMaxWait: .seconds(9000)))
+            transactions = BackendTransactionsService(database: database, followUps: followUps)
             accounts = BackendAccountsService(database: database, followUps: followUps, caches: caches)
             home = BackendHomeService(database: database, caches: caches)
             splits = BackendSplitsService(database: database)
-            categories = BackendCategoriesService(database: database, views: views)
-            payees = BackendRecipientsService(database: database, views: views)
-            imports = BackendImportsService(database: database, views: views)
+            categories = BackendCategoriesService(database: database)
+            payees = BackendRecipientsService(database: database)
+            imports = BackendImportsService(database: database, followUps: followUps)
             planned = BackendPlannedService(database: database, caches: caches)
         }
 
         /// What the app does some seconds after a write.
         func settle() async throws {
             try await database.run { session in _ = try TransferReconciliation.reconcile(session) }
-            try await views.refresh()
         }
 
         /// The same file as an app started now reads it.

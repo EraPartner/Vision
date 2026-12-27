@@ -322,13 +322,7 @@ struct AIChatTests {
     @Test func theFirstQuestionComesBackWhenNoConversationCouldBeMade() async throws {
         let service = ChatFixtureService()
         await service.failCreate()
-        let screens = AIChatScreens(
-            chat: AIChatModel(service: service),
-            investigation: AIInvestigationModel(
-                service: AIInvestigationClientService(
-                    client: APIClient(
-                        baseURL: { URL(string: "http://synthetic.invalid") }, transport: ChatWireTransport()),
-                    documents: UnavailableAIResearchDocumentUploads())))
+        let screens = AIChatScreens(chat: service, investigation: UnansweredInvestigations())
         let model = screens.chat
         await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(!screens.leaveGuard.hasUnsavedChanges())
@@ -343,15 +337,14 @@ struct AIChatTests {
         #expect(screens.leaveGuard.hasUnsavedChanges())
     }
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
-        let transport = ChatWireTransport()
-        let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        )
+        let (chat, investigations) = (ChatFixtureService(), UnansweredInvestigations())
+        let screens = AIChatScreens(chat: chat, investigation: investigations)
         let entering = Task { await screens.load(route: DestinationURL.Link(path: "/ai-chat")) }
         entering.cancel()
         screens.didDisappear()
         await entering.value
-        #expect(await transport.recorded.isEmpty)
+        #expect(await chat.reads == 0)
+        #expect(await investigations.documentReads == 0)
     }
     @Test func sameVisitModeAndSelectionUpdateOnlyChangedDetailWhileExplicitRefreshUsesStaleCaches() async throws {
         let service = ChatFixtureService()
@@ -548,6 +541,7 @@ private actor ChatWatchdogClock {
 }
 
 private actor ChatFixtureService: AIChatService {
+    var reads: Int { modelReads + statusReads + detailReads.count + offsets.count }
     var requests: [AIChatSendRequest] = []
     var deleted: [AiConversationID] = []
     var modelReads = 0
@@ -629,7 +623,7 @@ private actor ChatFixtureService: AIChatService {
         createGate = nil
     }
     func chatCreate(model: String?) async throws -> AIChatConversationDetail {
-        if createFails { throw APIError.network("Synthetic create failure") }
+        if createFails { throw DomainError.unavailable("Synthetic create failure") }
         if createPaused {
             createPaused = false
             await withCheckedContinuation {
@@ -670,7 +664,7 @@ private actor ChatFixtureService: AIChatService {
 /// The typed event a fixture turn yields under its stream event name.
 private func fixtureEvent(_ name: String, _ raw: TaxValue) throws -> AIChatEvent {
     func message() throws -> AIChatMessage {
-        guard let message = raw["message"] else { throw APIError.invalidRequest("fixture event without a message") }
+        guard let message = raw["message"] else { throw DomainError.internal("fixture event without a message") }
         return try AIChatMessage(raw: message, sparse: true)
     }
     switch name {
@@ -679,7 +673,7 @@ private func fixtureEvent(_ name: String, _ raw: TaxValue) throws -> AIChatEvent
     case "token": return .token(raw.stringValue ?? "")
     case "complete": return .complete(try AIChatComplete(raw: raw))
     case "error": return .error(detail: raw["detail"]?.stringValue ?? "AI chat error", code: raw["code"]?.stringValue)
-    default: throw APIError.invalidRequest("unknown fixture event \(name)")
+    default: throw DomainError.internal("unknown fixture event \(name)")
     }
 }
 

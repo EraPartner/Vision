@@ -20,8 +20,6 @@ import Observation
     public var requestDashboardArrival: (@MainActor () -> Void)?
     public var didMutateCategories: (@MainActor () async -> Void)?
     public var didMutateImports: (@MainActor () async -> Void)?
-    /// Acknowledges completion and clears v1 draft through fresh restored-database/storage authority.
-    public var completeAfterRestore: (@MainActor () async throws -> Void)?
     @ObservationIgnored private let service: any NativeOnboardingService
     @ObservationIgnored private let desktop: any NativeSettingsDesktopService
     @ObservationIgnored private let persistence: NativeSettingsPersistence
@@ -45,7 +43,6 @@ import Observation
         self.persistence = persistence
         self.store = store
         restore = NativeSettingsBackupModel(service: desktop)
-        restore.didRestore = { [weak self] in await self?.completedRestore() }
     }
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
@@ -208,8 +205,8 @@ import Observation
         let service = service
         // Promise.allSettled: every independent request settles, including partial durable success.
         let results = await withTaskGroup(
-            of: (ordinal: Int, error: APIError?, cancelled: Bool).self,
-            returning: [(ordinal: Int, error: APIError?, cancelled: Bool)].self
+            of: (ordinal: Int, error: DomainError?, cancelled: Bool).self,
+            returning: [(ordinal: Int, error: DomainError?, cancelled: Bool)].self
         ) {
             group in
             for (ordinal, index) in selected.enumerated() {
@@ -220,16 +217,16 @@ import Observation
                         return (ordinal, nil, false)
                     } catch is CancellationError {
                         return (ordinal, nil, true)
-                    } catch { return (ordinal, APIError.wrapping(error), false) }
+                    } catch { return (ordinal, DomainError.wrapping(error), false) }
                 }
             }
-            var results: [(ordinal: Int, error: APIError?, cancelled: Bool)] = []
+            var results: [(ordinal: Int, error: DomainError?, cancelled: Bool)] = []
             for await result in group { results.append(result) }
             return results.sorted { $0.ordinal < $1.ordinal }
         }
         if results.contains(where: { $0.error == nil && !$0.cancelled }) { await didMutateCategories?() }
         if let failure = results.compactMap(\.error).first {
-            show(.error, "onboarding.toast.categoriesFailed", ["msg": APIErrorMessage.text(failure, strings: strings)])
+            show(.error, "onboarding.toast.categoriesFailed", ["msg": failure.localizedDescription])
         } else {
             // Retirement cancels outstanding requests without a backend failure or success receipt.
             guard !results.contains(where: { $0.cancelled }) else { return }
@@ -265,7 +262,7 @@ import Observation
             persistDraft()
         } catch {
             if !(error is CancellationError) {
-                show(.error, "onboarding.toast.importFailed", ["msg": ImportErrorText.text(error, strings: strings)])
+                show(.error, "onboarding.toast.importFailed", ["msg": error.localizedDescription])
             }
         }
     }
@@ -303,18 +300,6 @@ import Observation
         } else {
             await finish(path: "/", dashboardArrival: true)
         }
-    }
-    private func completedRestore() async {
-        let scope = visit
-        guard isPresented else { return }
-        do {
-            guard let completeAfterRestore else { throw APIError.backendUnavailable }
-            try await completeAfterRestore()
-            guard scope == visit else { return }
-            isPresented = false
-            visit = UUID()
-            didComplete?()
-        } catch { if scope == visit { show(.error, "onboarding.persist.failed") } }
     }
     /// Ordinary reload waits accepted ACK/callback/draft tails while their writers are still open.
     /// A database restore uses retirement instead and must not wait here after pausing writers.

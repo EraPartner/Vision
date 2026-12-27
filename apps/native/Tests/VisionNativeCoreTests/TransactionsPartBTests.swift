@@ -12,6 +12,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     /// `"ids|add|remove"` per bulk tag.
     private(set) var tagCalls: [String] = []
     private(set) var transfers: [[TransactionID]] = []
+    private(set) var newTransfers: [NewTransfer] = []
     private(set) var createdNames: [String] = []
     /// `[outflow, inflow]` per created transfer.
     private(set) var createdTransfers: [[OpenAPI.TransactionCreate]] = []
@@ -31,7 +32,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     func setExisting(_ names: [String: RecipientID]) { existing = names }
 
     private func check() throws {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
     }
 
     func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
@@ -72,12 +73,10 @@ actor FakeTransactionBulkService: TransactionBulkService {
         try check()
     }
 
-    func createTransfer(
-        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
-    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
-        createdTransfers.append([outflow, inflow])
+    func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
+        newTransfers.append(transfer)
         try check()
-        return (1001, 1002)
+        return TransferLegs(outflow: 1001, inflow: 1002)
     }
 
     func createRecipient(name: String) async throws -> CreatedRecipient {
@@ -122,7 +121,7 @@ actor FakeSplitsService: SplitsService {
     func setBulkResult(_ result: OpenAPI.BulkSplitResult) { bulkResult = result }
 
     private func check() throws {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
     }
 
     func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {
@@ -444,10 +443,9 @@ enum SplitFixture {
         #expect(!model.isAddPresented)
     }
 
-    @Test func aTransferWritesBothLegsAtOnce() async throws {
+    @Test func aTransferIsOneSave() async throws {
         let service = FakeTransactionsService()
         let bulk = FakeTransactionBulkService()
-        await bulk.setExisting(["BE00 1234": 77])
         let (model, shell) = try await TxFixture.opened(service, pickers: Self.pickers(), bulk: bulk)
         defer { withExtendedLifetime(shell) {} }
         await model.pickers.load()
@@ -458,18 +456,15 @@ enum SplitFixture {
         form.pickAccount(name: "BE00 1234", id: 7)
         form.pickToAccount(name: "BE99 0000", id: 9)
         form.setMemo("Savings")
+        let day = try #require(CalendarDay(form.draft.date))
         await model.submitAdd()
-        #expect(Set(await bulk.createdNames) == ["BE00 1234", "BE99 0000"])
+        let expected = NewTransfer(
+            date: day, from: .init(accountId: 7, accountName: "BE00 1234"),
+            to: .init(accountId: 9, accountName: "BE99 0000"), amount: 250, currency: "USD", memo: "Savings")
+        let saved = await bulk.newTransfers
+        #expect(saved == [expected])
         #expect(await service.created.isEmpty)
-        #expect(await bulk.createdTransfers.count == 1)
-        let legs = try #require(await bulk.createdTransfers.first)
-        #expect(legs.first?.amount == SplitFixture.decimal("-250"))
-        #expect(legs.first?.accountId == 7)
-        #expect(legs.first?.recipientId == 301)
-        #expect(legs.last?.amount == SplitFixture.decimal("250"))
-        #expect(legs.last?.accountId == 9)
-        #expect(legs.last?.recipientId == 77)
-        #expect(legs.last?.memo == "Savings")
+        #expect(await bulk.createdNames.isEmpty)
         #expect(!model.isAddPresented)
     }
 

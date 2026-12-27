@@ -61,7 +61,7 @@ struct BankImportCardDetectionTests {
         let model = ImportFixture.model(FakeImportService(adapters: ImportFixture.adapters + [
             ImportAdapter(key: "revolut", name: "Revolut", adapterClass: "RevolutAdapter")
         ]))
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.selection == .auto)
         model.chooseFile(ImportFile(name: "revolut.csv", data: revolutCSV, mimeType: "text/csv"))
         #expect(model.source == .adapter("revolut"))
@@ -81,7 +81,7 @@ struct BankImportCardDetectionTests {
         model.chooseFile(ImportFile(name: "mine.csv", data: savedCSV, mimeType: "text/csv"))
         // The saved parsers are candidates once they load.
         #expect(model.source == nil && model.hintKey == "importPage.hint.bank")
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.source == .saved(3))
         #expect(model.parserName == "Mine" && model.config.amountColumn == "Value")
         #expect(model.showsSavedSummary && !model.isParserDirty)
@@ -93,7 +93,7 @@ struct BankImportCardDetectionTests {
 
     @Test func aFileThatFitsSeveralSetupsWaitsForAChoice() async {
         let model = ImportFixture.model(FakeImportService(parsers: [parser(3, "Mine"), parser(4, "Other")]))
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFile(name: "mine.csv", data: savedCSV, mimeType: "text/csv"))
         #expect(model.detection == .ambiguous([.saved(3), .saved(4)]))
         #expect(model.source == nil && model.hintKey == "importPage.hint.bank")

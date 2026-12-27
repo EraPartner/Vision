@@ -59,9 +59,9 @@ extension CreatedRecipient {
 extension TransactionsModel {
     /// The sheet's primary button, Enter and ⌘Enter; Add anyway resubmits with
     /// `allowDuplicate`. An expense or income is one create (a 409 shows the duplicate
-    /// prompt and notices `addTxn.duplicateError`); a transfer creates (or reuses) a payee
-    /// named after each counterpart account, then writes both legs and their link at once. On success the form resets, the sheet closes and the created (outflow) row is
-    /// selected on `/transactions` (`navigate("/transactions", { replace, state })`).
+    /// prompt and notices `addTxn.duplicateError`); so is a transfer, with both its legs. On
+    /// success the form resets, the sheet closes and the created (outflow) row is selected on
+    /// `/transactions` (`navigate("/transactions", { replace, state })`).
     public func submitAdd(allowDuplicate: Bool = false) async {
         guard let form = addForm, !form.isPending else { return }
         let format = settings.numberFormat
@@ -90,46 +90,26 @@ extension TransactionsModel {
                 again: form.transactionBody(format: format, allowDuplicate: true))
             await finishAdd(created.id)
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
+            if case .conflict = error as? DomainError {
                 form.markDuplicate()
                 post(.error, "addTxn.duplicateError")
             } else {
-                post(.error, "transactions.createFailedTitle", detail: errorText(error))
+                post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
             }
         }
     }
 
-    /// `useCreateTransfer`.
     private func submitTransfer(_ form: AddTransactionModel, format: NumberFormat) async {
-        let draft = form.draft
-        guard let magnitude = form.magnitude(format: format), let fromId = draft.accountId,
-            let toId = draft.toAccountId, let currency = form.currencyOrDefault,
-            let transactionDate = CalendarDay(draft.date)
-        else { return }
-        let bulk = bulkService
+        guard let transfer = form.transfer(format: format) else { return }
         do {
-            async let toPayee = bulk.createRecipient(name: draft.toAccountName)
-            async let fromPayee = bulk.createRecipient(name: draft.accountName)
-            let (toRecipient, fromRecipient) = try await (toPayee, fromPayee)
-            let memo = AddTransactionModel.trimmedOrNil(draft.memo)
-            let comment = AddTransactionModel.trimmedOrNil(draft.comment)
-            let outflow = OpenAPI.TransactionCreate(
-                transactionDate: transactionDate, accountId: fromId, recipientId: toRecipient.id, memo: memo,
-                amount: -magnitude, currency: currency, comment: comment)
-            let inflow = OpenAPI.TransactionCreate(
-                transactionDate: transactionDate, accountId: toId, recipientId: fromRecipient.id, memo: memo,
-                amount: magnitude, currency: currency, comment: comment)
-            let ids = try await bulk.createTransfer(outflow: outflow, inflow: inflow)
-            // The rows of both legs, for the undo.
-            let legs = await DiagnosticLog.shared.attempt("transfer undo") {
-                try await service.transactions(withIds: [ids.outflow, ids.inflow])
-            }
-            let stored = await attach(form.files, to: ids.outflow)
+            let created = try await bulkService.createTransfer(transfer)
+            // The undo needs both legs as they were stored.
+            let legs = try? await service.transactions(withIds: [created.outflow, created.inflow])
+            let stored = await attach(form.files, to: created.outflow)
             if let legs, legs.count == 2 { recordCreation(.undoAddTransfer, legs.map(TransactionRow.init), stored: stored) }
-            await finishAdd(ids.outflow)
+            await finishAdd(created.outflow)
         } catch {
-            post(.error, "transactions.createFailedTitle", detail: errorText(error))
-            fetchedAt = nil
+            post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -143,7 +123,6 @@ extension TransactionsModel {
         if case .transactions? = shell?.destination {
             shell?.replace(with: selected)
         } else if case .home? = shell?.destination {
-            shell?.home?.invalidate()
             shell?.navigate(to: selected)
         }
         await refreshNeedsCategoryCount()
@@ -163,7 +142,7 @@ extension TransactionsModel {
             }
             return created.id
         } catch {
-            post(.error, "recipients.createFailedTitle", detail: errorText(error))
+            post(.error, "recipients.createFailedTitle", detail: error.localizedDescription)
             return nil
         }
     }
@@ -188,12 +167,11 @@ extension TransactionsModel {
         defer { form.isPending = false }
         do {
             try await splitsService.createSplits(transactionId: form.row.id, shares: shares)
-            owes.invalidate()
             form.resetEntries()
             post(.success, "splits.created")
             if splitForm === form { dismissSplit() }
         } catch {
-            post(.error, "splits.createFailed", detail: errorText(error))
+            post(.error, "splits.createFailed", detail: error.localizedDescription)
         }
     }
 }
@@ -418,7 +396,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -433,7 +411,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -489,7 +467,7 @@ extension TransactionsModel {
         } catch is CancellationError {
             return
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -511,7 +489,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "tags.bulkFailed", detail: errorText(error))
+            post(.error, "tags.bulkFailed", detail: error.localizedDescription)
         }
     }
 
@@ -523,7 +501,6 @@ extension TransactionsModel {
         do {
             let result = try await splitsService.bulkSplit(
                 transactionIds: selection.ids.sorted(), recipientId: recipientId, mode: bulkDrafts.splitMode)
-            owes.invalidate()
             let detail = Self.bulkSplitDetail(result, strings: strings)
             if result.split == 0 {
                 post(.info, "splits.bulkNothingSplit", detail: detail)
@@ -535,7 +512,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "splits.bulkCreateFailed", detail: errorText(error))
+            post(.error, "splits.bulkCreateFailed", detail: error.localizedDescription)
         }
     }
 
@@ -560,7 +537,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 

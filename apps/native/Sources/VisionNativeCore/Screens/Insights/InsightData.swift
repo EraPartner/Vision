@@ -363,7 +363,7 @@ public struct InsightWidgetVisibility: Equatable, Sendable {
         do {
             return try await write(value.json, expected)
         } catch {
-            guard case .client(let failure) = APIError.wrapping(error), failure.code == .conflict else { throw error }
+            guard case .conflict? = error as? DomainError else { throw error }
             let current = try await read()
             guard isValidSetting(current.value), current.expected.json != expected else { throw error }
             var merged = InsightWidgetVisibility(current.value)

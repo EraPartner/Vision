@@ -19,21 +19,21 @@ actor FakePlannedEditingService: PlannedEditingService {
     private var writesFail = false
     private var savesFail = false
     private var suggestionAnswer: [PlannedMatchSuggestion] = []
-    private var patternAnswer: Result<[PlannedRecurringPattern], APIError> = .success([])
+    private var patternAnswer: Result<[PlannedRecurringPattern], DomainError> = .success([])
     private var candidateAnswer: [OpenAPI.Transaction] = []
-    private var settingAnswer: Result<OpenAPI.Setting, APIError> = .failure(FakePlannedEditingService.notFound)
+    private var settingAnswer: Result<OpenAPI.Setting, DomainError> = .failure(FakePlannedEditingService.notFound)
     private var candidateGate: CallGate?
     private var patternGate: CallGate?
     private var suggestionGate: CallGate?
 
-    static let notFound = APIError.client(APIClientError(status: 404, code: .notFound, message: "Setting not found"))
+    static let notFound = DomainError.notFound("Setting not found")
 
     func failWrites(_ fail: Bool) { writesFail = fail }
     func failSaves(_ fail: Bool) { savesFail = fail }
     func setSuggestions(_ items: [PlannedMatchSuggestion]) { suggestionAnswer = items }
-    func setPatterns(_ answer: Result<[PlannedRecurringPattern], APIError>) { patternAnswer = answer }
+    func setPatterns(_ answer: Result<[PlannedRecurringPattern], DomainError>) { patternAnswer = answer }
     func setCandidates(_ list: [OpenAPI.Transaction]) { candidateAnswer = list }
-    func setSetting(_ answer: Result<OpenAPI.Setting, APIError>) { settingAnswer = answer }
+    func setSetting(_ answer: Result<OpenAPI.Setting, DomainError>) { settingAnswer = answer }
     private var candidatesFail = false
     func failCandidates(_ fail: Bool) { candidatesFail = fail }
     func holdCandidates(_ gate: CallGate?) { candidateGate = gate }
@@ -42,7 +42,7 @@ actor FakePlannedEditingService: PlannedEditingService {
 
     func createPlannedPayment(_ body: OpenAPI.PlannedTransactionCreate) async throws -> OpenAPI.PlannedTransaction {
         created.append(body)
-        if writesFail { throw APIError.network("offline") }
+        if writesFail { throw DomainError.unavailable("offline") }
         return OpenAPI.PlannedTransaction(
             id: PlannedTransactionID(rawValue: 100 + created.count), plannedDate: body.plannedDate, accountId: body.accountId,
             recipientId: body.recipientId, memo: body.memo, amount: body.amount, currency: body.currency,
@@ -53,7 +53,7 @@ actor FakePlannedEditingService: PlannedEditingService {
 
     func trackPlannedPayment(_ body: PlannedTrackBody) async throws -> OpenAPI.PlannedTransaction {
         tracked.append(body)
-        if writesFail { throw APIError.network("offline") }
+        if writesFail { throw DomainError.unavailable("offline") }
         return OpenAPI.PlannedTransaction(
             id: PlannedTransactionID(rawValue: 200 + tracked.count), plannedDate: CalendarDay(stringLiteral: body.plannedDate), accountId: body.accountId,
             recipientId: body.recipientId, memo: body.memo, amount: body.amount, currency: body.currency,
@@ -63,7 +63,7 @@ actor FakePlannedEditingService: PlannedEditingService {
 
     func updatePlannedPayment(id: PlannedTransactionID, patch: PlannedPaymentPatch) async throws -> OpenAPI.PlannedTransaction {
         patches[id, default: []].append(patch)
-        if writesFail { throw APIError.network("offline") }
+        if writesFail { throw DomainError.unavailable("offline") }
         return OpenAPI.PlannedTransaction(
             id: id, plannedDate: patch.plannedDate.flatMap { CalendarDay($0) } ?? "2026-10-14", accountId: patch.accountId, memo: patch.memo,
             amount: patch.amount ?? 0, currency: patch.currency, isRecurring: patch.isRecurring ?? false,
@@ -75,7 +75,7 @@ actor FakePlannedEditingService: PlannedEditingService {
         -> OpenAPI.PlannedTransaction
     {
         executed.append("\(id):\(transactionId):\(executionDate ?? "-")")
-        if writesFail { throw APIError.network("offline") }
+        if writesFail { throw DomainError.unavailable("offline") }
         return OpenAPI.PlannedTransaction(
             id: id, plannedDate: "2026-11-14", memo: "Executed \(id)", amount: -950, currency: "EUR",
             isRecurring: true, recurrencePattern: "monthly", isExecuted: true, executedTransactionId: transactionId,
@@ -109,7 +109,7 @@ actor FakePlannedEditingService: PlannedEditingService {
     func linkCandidates(_ query: PlannedLinkQuery) async throws -> [OpenAPI.Transaction] {
         candidateQueries.append(query)
         if let candidateGate { await candidateGate.wait() }
-        if candidatesFail { throw APIError.network("Synthetic candidate failure") }
+        if candidatesFail { throw DomainError.unavailable("Synthetic candidate failure") }
         return candidateAnswer
     }
 
@@ -121,7 +121,7 @@ actor FakePlannedEditingService: PlannedEditingService {
     func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         savedValues.append(value)
         savedBaselines.append(expected)
-        if savesFail { throw APIError.network("offline") }
+        if savesFail { throw DomainError.unavailable("offline") }
         return OpenAPI.Setting(key: key.rawValue, value: value, expected: .wire(.object(["exists": .bool(true), "value": value])))
     }
 }
@@ -161,7 +161,7 @@ actor FakePickerService: PickerDataService {
 
     func recipient(id: RecipientID) async throws -> OpenAPI.Recipient {
         recipientLookups.append(id)
-        guard let found = recipientList.first(where: { $0.id == id }) else { throw APIError.network("missing") }
+        guard let found = recipientList.first(where: { $0.id == id }) else { throw DomainError.unavailable("missing") }
         return found
     }
 
@@ -689,7 +689,7 @@ enum EditingFixture {
         #expect(model.leaveGuard.hasUnsavedChanges())
         form.amount = "12,99"
         form.pickAccount(name: "Main", id: 7)
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(await editing.created.count == 1)
         #expect(model.editor == nil)
         #expect(model.payments.map { $0.name } == ["Rent", "Netflix"])
@@ -702,7 +702,7 @@ enum EditingFixture {
         #expect(edit.isEditing)
         edit.amount = "1000"
         edit.pickAccount(name: "Main", id: 7)
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(await editing.patches[1]?.count == 1)
         #expect(model.payments[0].amount == -1000)
         #expect(model.notice?.key == "plannedPage.toast.updated")
@@ -714,7 +714,7 @@ enum EditingFixture {
         let model = await EditingFixture.page([], editing: editing)
         model.openEditor(for: nil)
         let form = try #require(model.editor)
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(await editing.created.isEmpty)
         #expect(form.errorsRevealed)
         #expect(model.editor === form)
@@ -722,7 +722,7 @@ enum EditingFixture {
         form.amount = "950"
         form.pickAccount(name: "Main", id: 7)
         await editing.failWrites(true)
-        await model.saveEditor(strings: EditingFixture.strings)
+        await model.saveEditor()
         #expect(model.notice?.key == "plannedPage.saveFailed")
         #expect(model.editor === form)
         #expect(!model.actionLoading)
@@ -889,7 +889,7 @@ enum EditingFixture {
         link.search = "RENT"
         #expect(link.selectedTransaction == nil)
         #expect(!link.canExecute)
-        await model.executeLink(strings: EditingFixture.strings)
+        await model.executeLink()
         #expect(await editing.executed.isEmpty)
         link.search = ""
         #expect(link.canExecute)
@@ -899,12 +899,12 @@ enum EditingFixture {
         #expect(PlannedLinkModel.title(unnamed, strings: EditingFixture.strings) == "plannedPage.link.txFallback")
         #expect(PlannedLinkModel.detail(unnamed, format: .isoDate) == "2026-10-14")
         await editing.failWrites(true)
-        await model.executeLink(strings: EditingFixture.strings)
+        await model.executeLink()
         #expect(model.notice?.key == "plannedPage.link.executeFailed")
         #expect(model.link === link)
         #expect(!link.isExecuting)
         await editing.failWrites(false)
-        await model.executeLink(strings: EditingFixture.strings)
+        await model.executeLink()
         #expect(await editing.executed == ["1:3:2026-10-13", "1:3:2026-10-13"])
         #expect(model.link == nil)
         #expect(model.notice?.key == "plannedPage.toast.executed")
@@ -929,7 +929,7 @@ enum EditingFixture {
         let link = try #require(model.link)
         await link.load()
         link.select(1)
-        await model.executeLink(strings: EditingFixture.strings)
+        await model.executeLink()
         #expect(model.link == nil)
         #expect(model.notice?.key == "plannedPage.toast.executed")
         #expect(model.suggestions.isEmpty)
@@ -1036,7 +1036,7 @@ enum EditingFixture {
         #expect(await missing.savedBaselines == [.object(["exists": .bool(false)])])
 
         let offline = FakePlannedEditingService()
-        await offline.setSetting(.failure(.network("offline")))
+        await offline.setSetting(.failure(.unavailable("offline")))
         let store = PlannedDismissalStore.memory("[7]")
         let second = model(offline, store: store)
         await second.load()
@@ -1085,7 +1085,7 @@ enum EditingFixture {
         await recurring.load()
         #expect(await editing.patternCalls == 2)
         #expect(await editing.settingReads == 1)
-        await editing.setPatterns(.failure(.contract(APIContractError(endpoint: "x", issues: []))))
+        await editing.setPatterns(.failure(.internal("contract")))
         await recurring.reloadPatterns()
         #expect(recurring.display == .hidden)
         await editing.setPatterns(.success([EditingFixture.pattern(2, "Rent", planned: true)]))
@@ -1149,7 +1149,7 @@ enum EditingFixture {
         #expect(EditingFixture.pattern(1, "A", confidence: 80).confidenceLevel == .high)
         #expect(EditingFixture.pattern(1, "A", confidence: 59).confidenceLevel == .low)
         #expect(EditingFixture.pattern(1, "A").patternLabel(EditingFixture.strings) == "recurring.pattern.monthly")
-        #expect(throws: APIError.self) { try PlannedRecurringPattern.list(from: .object(["items": .array([])])) }
+        #expect(throws: DomainError.self) { try PlannedRecurringPattern.list(from: .object(["items": .array([])])) }
         #expect(PlannedDismissalStore.ids(.array([.int(1), .string("2"), .int(0), .int(-3), .double(1.5), .string("x")])) == [1, 2])
         #expect(PlannedDismissalStore.ids(.object([:])).isEmpty)
         #expect(PlannedDismissalStore.memory("not json").load().isEmpty)

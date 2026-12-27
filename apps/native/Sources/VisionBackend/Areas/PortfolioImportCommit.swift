@@ -2360,6 +2360,6 @@ extension PortfolioImportCommitArea {
     /// only for imported rows; the TypeScript did it for adopted cash alone (Astra audit-102 #6).
     static func afterCommit(_ session: BackendSession, _ followUps: LedgerFollowUps?, written: Int) {
         guard written > 0, let followUps else { return }
-        LedgerFollowUps.afterImportCommit(session, imported: written, views: followUps.views)
+        LedgerFollowUps.afterImportCommit(session, imported: written, followUps: followUps)
     }
 }

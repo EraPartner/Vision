@@ -83,7 +83,7 @@ extension APIClient: TransactionsService {
             do {
                 found.append(try await send(OpenAPIOperations.GetTransaction(id: id)))
             } catch {
-                guard case .client(let failure) = APIError.wrapping(error), failure.status == 404 else { throw error }
+                guard case .client(let failure)? = error as? APIError, failure.status == 404 else { throw error }
             }
         }
         return found

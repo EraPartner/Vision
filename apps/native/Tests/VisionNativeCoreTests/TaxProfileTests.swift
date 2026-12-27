@@ -393,7 +393,7 @@ private actor ProfileFixtureService: TaxComputationService, TaxSettingsService {
         held = nil
     }
     func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws -> OpenAPI.BelgianTaxComputation {
-        throw APIError.invalidRequest("Preview not used in this fixture")
+        throw DomainError.internal("Preview not used in this fixture")
     }
     func taxOverview(year: Int?) async throws -> OpenAPI.BelgianTaxOverview {
         if pause {
@@ -408,6 +408,6 @@ private actor ProfileFixtureService: TaxComputationService, TaxSettingsService {
     }
     func saveTaxSettings(_ patch: TaxSettingsPatch) async throws {
         writes.append(patch)
-        if fails { throw APIError.invalidRequest("Synthetic CAS conflict") }
+        if fails { throw DomainError.internal("Synthetic CAS conflict") }
     }
 }

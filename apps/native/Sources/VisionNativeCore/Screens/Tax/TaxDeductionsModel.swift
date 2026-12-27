@@ -91,7 +91,7 @@ public final class TaxDeductionsModel {
             do {
                 let result = try await service.deductionCandidates(year: year)
                 guard token == revision, !Task.isCancelled else { return }
-                guard result.year == year else { throw APIError.invalidRequest("Wrong deduction candidate year") }
+                guard result.year == year else { throw DomainError.defect("Wrong deduction candidate year") }
                 data = result
                 error = nil
                 fetchedAt = now()

@@ -51,7 +51,6 @@ import VisionNativeCore
         ] {
             used.insert("portfolioImport.session.\(name)")
         }
-        used.formUnion(["notFound", "permission", "diskFull", "notReady", "unknown"].map { "electronError.\($0)" })
         #expect(used.subtracting(keys).isEmpty, "\(used.subtracting(keys).sorted())")
     }
 

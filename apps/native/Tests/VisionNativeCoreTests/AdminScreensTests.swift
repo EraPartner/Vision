@@ -4,11 +4,10 @@ import Testing
 
 /// An admin service that answers from scripts (the last answer repeats) and counts calls.
 actor FakeAdminService: AdminService {
-    var stats: [Result<OpenAPI.DbStats, APIError>]
-    var health: [Result<[OpenAPI.ProviderHealth], APIError>]
-    var probes: [String: Result<OpenAPI.ProbeResult, APIError>]
-    var metrics: [Result<[OpenAPI.RouteMetric], APIError>]
-    var manifest: [Result<[OpenAPI.EndpointEntry], APIError>]
+    var stats: [Result<OpenAPI.DbStats, DomainError>]
+    var health: [Result<[OpenAPI.ProviderHealth], DomainError>]
+    var probes: [String: Result<OpenAPI.ProbeResult, DomainError>]
+    var operations: [Result<[OperationMetric], DomainError>]
     private(set) var healthCalls = 0
     private(set) var statsCalls = 0
     private(set) var probeCalls: [String] = []
@@ -20,31 +19,34 @@ actor FakeAdminService: AdminService {
     private var holdHealth: Bool
 
     init(
-        stats: [Result<OpenAPI.DbStats, APIError>] = [.success(AdminFixture.stats)],
-        health: [Result<[OpenAPI.ProviderHealth], APIError>] = [.success(AdminFixture.providers)],
-        probes: [String: Result<OpenAPI.ProbeResult, APIError>] = [:],
-        metrics: [Result<[OpenAPI.RouteMetric], APIError>] = [.success(AdminFixture.metrics)],
-        manifest: [Result<[OpenAPI.EndpointEntry], APIError>] = [.success(AdminFixture.manifest)],
+        stats: [Result<OpenAPI.DbStats, DomainError>] = [.success(AdminFixture.stats)],
+        health: [Result<[OpenAPI.ProviderHealth], DomainError>] = [.success(AdminFixture.providers)],
+        probes: [String: Result<OpenAPI.ProbeResult, DomainError>] = [:],
+        operations: [Result<[OperationMetric], DomainError>] = [.success(AdminFixture.operations)],
         holdProbes: Bool = false,
         holdHealth: Bool = false
     ) {
         self.stats = stats
         self.health = health
         self.probes = probes
-        self.metrics = metrics
-        self.manifest = manifest
+        self.operations = operations
         self.holdProbes = holdProbes
         self.holdHealth = holdHealth
     }
 
-    private static func next<Value>(_ script: inout [Result<Value, APIError>]) throws -> Value {
-        guard !script.isEmpty else { throw APIError.network("no script") }
+    private static func next<Value>(_ script: inout [Result<Value, DomainError>]) throws -> Value {
+        guard !script.isEmpty else { throw DomainError.unavailable("no script") }
         return try (script.count > 1 ? script.removeFirst() : script[0]).get()
     }
 
     func databaseStats() async throws -> OpenAPI.DbStats {
         statsCalls += 1
         return try Self.next(&stats)
+    }
+
+    func databaseSummary() async throws -> AdminDatabaseSummary {
+        let stats = try await databaseStats()
+        return AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count)
     }
 
     func providerHealth() async throws -> [OpenAPI.ProviderHealth] {
@@ -60,14 +62,13 @@ actor FakeAdminService: AdminService {
     func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult {
         probeCalls.append(provider)
         if holdProbes { await withCheckedContinuation { gate = $0 } }
-        guard let result = probes[provider] else { throw APIError.network("no script") }
+        guard let result = probes[provider] else { throw DomainError.unavailable("no script") }
         return try result.get()
     }
 
-    func requestMetrics() async throws -> [OpenAPI.RouteMetric] { try Self.next(&metrics) }
-    func endpointManifest() async throws -> [OpenAPI.EndpointEntry] { try Self.next(&manifest) }
+    func operationMetrics() async throws -> [OperationMetric] { try Self.next(&operations) }
 
-    func setHealth(_ value: [Result<[OpenAPI.ProviderHealth], APIError>]) { health = value }
+    func setHealth(_ value: [Result<[OpenAPI.ProviderHealth], DomainError>]) { health = value }
 
     /// Lets a held probe finish.
     func release() {
@@ -107,24 +108,10 @@ enum AdminFixture {
 
     static let providers = [provider("binance"), provider("ecb", failures: 1, error: "Fetch timeout after 5000ms")]
 
-    static func metric(_ method: String, _ path: String, count: Int, errors: Int, p50: Decimal? = 18)
-        -> OpenAPI.RouteMetric
-    {
-        OpenAPI.RouteMetric(
-            route: "\(method):\(path)", method: method, path: path, count: count, errors: errors,
-            errorRate: count == 0 ? 0 : Decimal(errors) / Decimal(count), p50Ms: p50, p95Ms: p50.map { $0 * 4 },
-            windowMinutes: 15)
-    }
-
-    static let metrics = [
-        metric("GET", "/api/transactions", count: 140, errors: 3),
-        metric("POST", "/api/transactions", count: 10, errors: 1, p50: nil),
-    ]
-
-    static let manifest = [
-        OpenAPI.EndpointEntry(method: "GET", path: "/api/transactions"),
-        OpenAPI.EndpointEntry(method: "POST", path: "/api/transactions"),
-        OpenAPI.EndpointEntry(method: "DELETE", path: "/api/transactions/:id"),
+    static let operations = [
+        OperationMetric(area: "Transactions", operation: "transactions", calls: 140, errors: 3, p50Ms: 18, p95Ms: 72.4),
+        OperationMetric(area: "Transactions", operation: "createTransaction", calls: 10, errors: 1, p50Ms: 0.42, p95Ms: 1),
+        OperationMetric(area: "Accounts", operation: "accounts", calls: 0, errors: 0, p50Ms: nil, p95Ms: nil),
     ]
 
     @MainActor
@@ -135,7 +122,7 @@ enum AdminFixture {
             service: service, database: database, now: { PlannedFixture.today })
     }
 
-    static let auth = APIError.client(APIClientError(status: 401, code: .unauthorized, message: "Admin token required"))
+    static let auth = DomainError.unavailable("Admin token required")
 }
 
 @MainActor
@@ -190,7 +177,9 @@ enum AdminFixture {
 
     @Test func threeFailingProvidersAndTenPercentErrorsAreErrors() {
         let providers = (1...3).map { AdminFixture.provider("p\($0)", failures: 4, error: "down") }
-        let metrics = [AdminFixture.metric("GET", "/x", count: 10, errors: 1)]
+        let metrics = [
+            OperationMetric(area: "Tags", operation: "tags", calls: 10, errors: 1, p50Ms: 1, p95Ms: 1)
+        ]
         let tiles = AdminOverviewPresentation.tiles(
             database: AdminDatabaseSummary(size: AdminFixture.stats.dbSize, tableCount: AdminFixture.stats.tables.count), providers: providers, providersLoading: false, metrics: metrics,
             metricsLoading: false, settings: .defaults, strings: strings)
@@ -202,7 +191,7 @@ enum AdminFixture {
 @MainActor
 @Suite struct ScreenQueryTests {
     @Test func aFailedRefetchKeepsTheDataAndASuccessClearsTheError() async {
-        let script = FakeAdminService(stats: [.success(AdminFixture.stats), .failure(.network("fixture: timed out")), .success(AdminFixture.stats)])
+        let script = FakeAdminService(stats: [.success(AdminFixture.stats), .failure(.unavailable("fixture: timed out")), .success(AdminFixture.stats)])
         let clock = TestClock()
         let query = ScreenQuery<OpenAPI.DbStats>(staleAfter: 60, now: { clock.now }) { try await script.databaseStats() }
         #expect(query.isLoading)
@@ -212,7 +201,7 @@ enum AdminFixture {
         #expect(await script.statsCalls == 1)
         clock.advance(61)
         await query.appear()
-        #expect(query.error == .network("fixture: timed out"))
+        #expect(query.error == .unavailable("fixture: timed out"))
         #expect(query.data == AdminFixture.stats)
         #expect(!query.isLoading)
         // An error is always refetched.
@@ -263,15 +252,15 @@ enum AdminFixture {
         #expect(model.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "Admin token required"))
         let forbidden = ProviderHealthModel(
             service: FakeAdminService(
-                health: [.failure(.client(APIClientError(status: 403, code: .forbidden, message: "Forbidden")))]))
+                health: [.failure(.unavailable("Forbidden"))]))
         await forbidden.appear()
         #expect(forbidden.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "Forbidden"))
     }
 
-    @Test func otherFailuresShowTheHumanizedMessage() async {
-        let model = ProviderHealthModel(service: FakeAdminService(health: [.failure(.network("fixture: timed out"))]))
+    @Test func otherFailuresShowTheirText() async {
+        let model = ProviderHealthModel(service: FakeAdminService(health: [.failure(.unavailable("fixture: timed out"))]))
         await model.appear()
-        #expect(model.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "apiError.network"))
+        #expect(model.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "fixture: timed out"))
         #expect(model.rows(settings: .defaults, strings: strings).isEmpty)
     }
 
@@ -307,7 +296,7 @@ enum AdminFixture {
     }
 
     @Test func aProbeRequestFailureNamesTheProviderKey() async {
-        let service = FakeAdminService(probes: ["ecb": .failure(.network("down"))])
+        let service = FakeAdminService(probes: ["ecb": .failure(.unavailable("down"))])
         let model = ProviderHealthModel(service: service)
         await model.appear()
         await model.probe("ecb")
@@ -365,76 +354,40 @@ enum AdminFixture {
 
 @MainActor
 @Suite struct EndpointLivenessModelTests {
-    @Test func rowsMergeByMethodAndPath() async {
+    /// The error rate is the share of the calls: 3 of 140 read as 214 % before ADR-289.
+    @Test func eachOperationShowsItsCalls() async {
         let model = EndpointLivenessModel(service: FakeAdminService())
         #expect(model.isLoading)
         await model.appear()
-        let rows = model.rows
-        #expect(rows.map(\.id) == ["GET:/api/transactions", "POST:/api/transactions", "DELETE:/api/transactions/:id"])
+        #expect(!model.isLoading)
+        let rows = model.filteredRows
+        #expect(rows.map(\.id) == ["Transactions.transactions", "Transactions.createTransaction", "Accounts.accounts"])
         let locale = NumberFormat.us.locale
-        #expect(rows[0].requests == "140" && rows[0].errors == "3")
-        #expect(rows[0].errorRate(locale: locale) == "2.1%")
-        #expect(rows[0].rateTone == .warning)
-        #expect(rows[0].p50 == "18ms" && rows[0].p95 == "72ms")
-        #expect(rows[1].errorRate(locale: locale) == "10.0%")
-        #expect(rows[1].rateTone == .destructive)
-        #expect(rows[1].p50 == "—")
-        #expect(rows[2].requests == "—" && rows[2].errorRate(locale: locale) == "—" && rows[2].p95 == "—")
-        #expect(rows[2].rateTone == .secondary)
-        #expect(rows.map(\.methodTone) == [.info, .success, .destructive])
-        #expect(EndpointRow.MethodTone(method: "PATCH") == .warning)
-        #expect(EndpointRow.MethodTone(method: "PUT") == .warning)
-        #expect(EndpointRow.MethodTone(method: "HEAD") == .neutral)
+        #expect(rows.map { $0.errorRate(locale: locale) } == ["2.1%", "10.0%", "—"])
+        #expect(rows.map(\.rateTone) == [.warning, .destructive, .secondary])
+        #expect(OperationMetric.RateTone(percent: 2) == .secondary)
+        #expect(rows.map { $0.p50(locale: locale) } == ["18 ms", "0.4 ms", "—"])
+        #expect(rows.map { $0.p95(locale: locale) } == ["72 ms", "1.0 ms", "—"])
     }
 
-    @Test func theFilterMatchesPathOrMethodIgnoringCase() async {
+    @Test func theFilterMatchesAreaOrOperationIgnoringCase() async {
         let model = EndpointLivenessModel(service: FakeAdminService())
         await model.appear()
-        model.filter = "delete"
-        #expect(model.filteredRows.map(\.method) == ["DELETE"])
-        model.filter = "API/TRANS"
-        #expect(model.filteredRows.count == 3)
+        model.filter = "CREATE"
+        #expect(model.filteredRows.map(\.operation) == ["createTransaction"])
+        model.filter = "transac"
+        #expect(model.filteredRows.count == 2)
         model.filter = "nothing"
         #expect(model.filteredRows.isEmpty)
         model.filter = ""
         #expect(model.filteredRows.count == 3)
-        // Typing filters the joined rows; it does not join them again.
-        #expect(model.rowBuilds == 1)
     }
 
-    @Test func withoutMetricsEveryRouteShowsDashes() {
-        let rows = EndpointLivenessModel.merge(manifest: AdminFixture.manifest, metrics: nil)
-        #expect(rows.allSatisfy { $0.metric == nil })
-        #expect(EndpointLivenessModel.merge(manifest: nil, metrics: AdminFixture.metrics).isEmpty)
-        #expect(EndpointRow.RateTone(percent: 2) == .secondary)
-    }
-
-    @Test func aFailedManifestIsTheEmptyState() async {
-        let model = EndpointLivenessModel(service: FakeAdminService(manifest: [.failure(AdminFixture.auth)]))
+    @Test func aFailedLoadIsTheEmptyState() async {
+        let model = EndpointLivenessModel(service: FakeAdminService(operations: [.failure(AdminFixture.auth)]))
         await model.appear()
         #expect(!model.isLoading)
         #expect(model.filteredRows.isEmpty)
-    }
-}
-
-@Suite struct APIErrorMessageTests {
-    let strings = DictionaryStrings(language: .en, table: ["apiError.rateLimitedIn": "Try again in {seconds} seconds."])
-
-    @Test func authoredClientMessagesPassThroughAndTransportNoiseDoesNot() {
-        let authored = APIError.client(APIClientError(status: 404, code: .notFound, message: " Unknown provider: x "))
-        #expect(APIErrorMessage.text(authored, strings: strings) == "Unknown provider: x")
-        let machine = APIError.client(APIClientError(status: 404, code: .notFound, message: "Request failed (status 404)"))
-        #expect(APIErrorMessage.text(machine, strings: strings) == "apiError.notFound")
-        let server = APIError.client(APIClientError(status: 500, code: .internalServerError, message: "stack trace"))
-        #expect(APIErrorMessage.text(server, strings: strings) == "apiError.server")
-        let limited = APIError.client(
-            APIClientError(
-                status: 429, code: .rateLimited, message: "Too many", details: .object(["retry_after": .double(2.2)])))
-        #expect(APIErrorMessage.text(limited, strings: strings) == "Try again in 3 seconds.")
-        #expect(APIErrorMessage.text(.network("offline"), strings: strings) == "apiError.network")
-        #expect(APIErrorMessage.text(.contract(APIContractError(endpoint: "x", issues: [])), strings: strings) == "apiError.server")
-        #expect(!APIErrorMessage.isAuthored("Failed to fetch"))
-        #expect(APIErrorMessage.isAuthored("Pick an account"))
     }
 }
 

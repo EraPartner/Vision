@@ -5,26 +5,23 @@ public import VisionNativeCore
 /// `TransactionBulkService` and `TransactionAttachmentsService` served from the in-process
 /// areas — the pages and mutations of `TransactionsArea`, the bulk actions, the transfer mark,
 /// the exports and the attachments — Swift values in and out, `DomainError` failures, no
-/// envelope, no path, no status. The mutations schedule the routes' reconcile and view
-/// refills; the bodies cross as values at the seam (ADR-276) — the wire parses stay on the
+/// envelope, no path, no status. The mutations schedule the routes' transfer reconcile; the bodies
+/// cross as values at the seam (ADR-276) — the wire parses stay on the
 /// parity envelope.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
     let scope: ServiceScope
     private let followUps: LedgerFollowUps
-    private let views: MaterializedViewRefresher
     /// The filtered totals of the lists being scrolled.
     private let counts = ResponseMemo<Int>(maxEntries: 8)
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(
-            database: dependencies.database, followUps: dependencies.followUps, views: dependencies.views)
+        self.init(database: dependencies.database, followUps: dependencies.followUps)
     }
 
-    init(database: BackendDatabase, followUps: LedgerFollowUps, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase, followUps: LedgerFollowUps) {
         scope = ServiceScope(database)
         self.followUps = followUps
-        self.views = views
     }
 
     // MARK: - TransactionsService
@@ -63,20 +60,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             return try TransactionsArea.update(session, id: id, fields: fields).value
         }
         // Transfers pair by date, account, amount and currency among active rows, so another
-        // field changes the totals' views and the forecast but no pair (consolidated-95 #71).
-        if patch.movesRunningBalances {
-            followUps.scheduleReconcile()
-        } else {
-            followUps.scheduleAggregationRefresh()
-        }
+        // field changes no pair (consolidated-95 #71).
+        if patch.movesRunningBalances { followUps.scheduleReconcile() }
         return updated
     }
 
     public func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
-        let created = try await call { session in
-            let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
-            return try TransactionsArea.create(session, fields: fields).value
-        }
+        let created = try await call { session in try Self.create(session, body) }
         followUps.scheduleReconcile()
         return created
     }
@@ -110,8 +100,6 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
             return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body))).value
         }
-        // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
-        if updated.updated > 0 { followUps.scheduleAggregationRefresh() }
         return updated
     }
 
@@ -124,7 +112,6 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 throw BackendHTTPError.notFound("Recipient not found")
             }
         }
-        views.schedule()
     }
 
     public func recipient(id: RecipientID) async throws -> OpenAPI.Recipient {
@@ -170,8 +157,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     // MARK: - TransactionBulkService
 
-    // The bulk writes schedule the reconcile as the routes do, so a recategorize refreshes the
-    // totals' views too (Astra report 9 #16).
+    // The bulk writes schedule the reconcile as the routes do (Astra report 9 #16).
     public func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
         let updated = try await call { session in
             let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
@@ -222,32 +208,36 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         followUps.scheduleReconcile()
     }
 
-    public func createTransfer(
-        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
-    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
-        let created = try await call { session -> (outflow: TransactionID, inflow: TransactionID) in
-            let legs = try [outflow, inflow].map {
-                try TransactionsArea.createFields(WireValue(try JSONValue(encoding: $0)))
-            }
-            return try session.transaction {
-                let ids = try legs.map { fields in
-                    try TransactionsArea.create(session, fields: fields).value.id
-                }
-                _ = try TransfersArea.mark(session, aId: ids[0], bId: ids[1])
-                return (outflow: ids[0], inflow: ids[1])
+    public func createRecipient(name: String) async throws -> CreatedRecipient {
+        try await call { session in try Self.payee(session, name: name) }
+    }
+
+    public func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
+        let legs = try await call { session in
+            try session.transaction {
+                let toPayee = try Self.payee(session, name: transfer.to.accountName).id
+                let fromPayee = try Self.payee(session, name: transfer.from.accountName).id
+                let outflow = try Self.create(session, transfer.outflow(payee: toPayee)).id
+                let inflow = try Self.create(session, transfer.inflow(payee: fromPayee)).id
+                _ = try TransfersArea.mark(session, aId: outflow, bId: inflow)
+                return TransferLegs(outflow: outflow, inflow: inflow)
             }
         }
         followUps.scheduleReconcile()
-        return created
+        return legs
     }
 
-    public func createRecipient(name: String) async throws -> CreatedRecipient {
+    private static func payee(_ session: BackendSession, name: String) throws -> CreatedRecipient {
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
-        let input = RecipientsArea.CreateInput(name: name)
-        return try await call { session in
-            try RecipientsArea.assertNamed(name)
-            return try RecipientsArea.create(session, input).value
-        }
+        try RecipientsArea.assertNamed(name)
+        return try RecipientsArea.create(session, RecipientsArea.CreateInput(name: name)).value
+    }
+
+    private static func create(
+        _ session: BackendSession, _ body: OpenAPI.TransactionCreate
+    ) throws -> OpenAPI.Transaction {
+        let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
+        return try TransactionsArea.create(session, fields: fields).value
     }
 
     // MARK: - TransactionAttachmentsService

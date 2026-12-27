@@ -186,8 +186,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.close(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
         backend.serve(OpenAPIOperations.PreviewAccountMerge.self) { request in
@@ -218,8 +216,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.openingBalance(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
         backend.serve(OpenAPIOperations.ReconcileAccount.self) { request in
@@ -228,8 +224,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.reconcile(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
     }

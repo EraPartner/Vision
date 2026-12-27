@@ -2,8 +2,8 @@ public import Foundation
 
 /// The shell's storage operations over `NativeShellStateStore`: the typed settings, the backup
 /// snapshot and its restore, the legacy theme, chart layouts and the per-device dismissals and
-/// import checkpoints that components address by name. The shell keeps its admission,
-/// generation and restore fences around these calls.
+/// import checkpoints that components address by name. The screens reach it through
+/// `ShellLocalState`, which pauses around a restore.
 public struct NativeShellStorage: Sendable {
     public let store: NativeShellStateStore
 
@@ -32,13 +32,9 @@ public struct NativeShellStorage: Sendable {
 
     // MARK: Backup
 
-    /// The JSON text of `{ keys }` over `LegacyLocalStateCodec.backupKeys`, as the backup bundle
-    /// carries it.
-    public func backupStateJSON() async throws -> String {
-        let snapshot = await store.backupSnapshot()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return String(decoding: try encoder.encode(snapshot), as: UTF8.self)
+    /// `{ keys }` over `LegacyLocalStateCodec.backupKeys`, as the backup bundle carries it.
+    public func backupState() async -> JSONValue {
+        .object(["keys": .object(await store.backupSnapshot().keys.mapValues(JSONValue.string))])
     }
 
     /// A restored backup's `Object.entries(state.keys)` stored as `String(value)`; omitted keys
@@ -79,7 +75,7 @@ public struct NativeShellStorage: Sendable {
     /// The chart layout library's text, which must be UTF-8 and at most `maximumChartLayoutBytes`.
     public static func chartLayoutValue(_ data: Data) throws -> String {
         guard data.count <= maximumChartLayoutBytes, let text = String(data: data, encoding: .utf8) else {
-            throw APIError.invalidRequest("chart-layout-storage")
+            throw DomainError.validation("The chart layouts take more space than Vision keeps")
         }
         return text
     }
@@ -91,7 +87,7 @@ public struct NativeShellStorage: Sendable {
             if let value { try await store.setText(value, for: .chartLayouts) }
             return await store.text(.chartLayouts)
         } catch {
-            throw APIError.backendUnavailable
+            throw DomainError.notReady
         }
     }
 

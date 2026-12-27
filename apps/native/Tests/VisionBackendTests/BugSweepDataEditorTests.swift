@@ -8,16 +8,6 @@ import VisionNativeCore
 /// Regression tests for the backend of the data editor and the maintenance page (A14 findings),
 /// each against a freshly migrated database.
 @Suite struct BugSweepDataEditorTests {
-    /// The follow-ups never fire within a test.
-    static func followUps(_ database: BackendDatabase) -> LedgerFollowUps {
-        LedgerFollowUps(
-            database: database,
-            views: MaterializedViewRefresher(
-                database: database, timing: .init(debounce: .seconds(600), maxWait: .seconds(600))),
-            timing: .init(
-                reconcileDebounce: .seconds(600), reconcileMaxWait: .seconds(600), cacheClearDebounce: .seconds(600)))
-    }
-
     /// One batch of the editor, from the JSON body the screen sends.
     static func mutate(
         _ database: BackendDatabase, _ table: String, _ changes: String, dryRun: Bool = false,
@@ -25,10 +15,9 @@ import VisionNativeCore
     ) async throws {
         let body = try #require(WireValue.parse(#"{"changes":\#(changes)}"#))
         let parsed = try AdminMutateBody.parse(body).0
-        let followUps = followUps(database)
         try await database.run { session in
             _ = try AdminDatabaseArea.applyMutations(
-                session, table: table, changes: parsed, dryRun: dryRun, followUps: followUps, log: log)
+                session, table: table, changes: parsed, dryRun: dryRun, log: log)
         }
     }
 
@@ -176,6 +165,18 @@ import VisionNativeCore
         #expect(log?.intValue == 0)
     }
 
+    /// Vacuum moves every row and changes none: no screen reads again, and stored forecasts stay.
+    @Test func vacuumReportsNoChange() async throws {
+        let database = try BugSweepAccountsTests.database(
+            [BugSweepAccountsTests.account(1), BugSweepAccountsTests.transaction(1, "2026-06-01", "-5")],
+            today: "2026-06-15")
+        _ = database.changes.take()
+        try await database.run { session in
+            _ = try AdminDatabaseArea.vacuum(session, table: nil, state: AdminDatabaseArea.State())
+        }
+        #expect(database.changes.take().isEmpty)
+    }
+
     // MARK: - A14-11
 
     /// The Mac moves from Brussels to New York while the app is open: the open database counts the
@@ -200,7 +201,7 @@ import VisionNativeCore
         // A backup or restore holds the file: a zone change must not open it again.
         await database.suspend()
         await database.changeTimeZone("Asia/Tokyo")
-        await #expect(throws: APIError.self) { try await database.run { _ in } }
+        await #expect(throws: DomainError.notReady) { try await database.run { _ in } }
         await database.resume(databasePath: file.path, attachmentsDirectory: nil, timeZone: "Asia/Tokyo")
         #expect(try await day() == ["2026-06-16", "2026-06-16"])
     }

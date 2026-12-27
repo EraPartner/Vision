@@ -552,7 +552,7 @@ struct TransactionAttachmentsPanel: View {
                     Text(strings.t(.txPageUploadError))
                         .foregroundStyle(theme.destructive)
                     if let error = attachments.uploadError {
-                        Text(APIErrorMessage.text(error, strings: strings))
+                        Text(error)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                 }

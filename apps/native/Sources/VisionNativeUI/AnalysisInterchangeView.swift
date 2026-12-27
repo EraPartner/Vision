@@ -56,7 +56,7 @@ public struct AnalysisInterchangeView: View {
             Text(strings.t(.analysisExtWorkbookScope)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             Text(strings.t(.analysisCsvSafety)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             if let error = localError ?? model.interchangeError {
-                Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
+                Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
             }
             ForEach(attachments) { attachment in attachmentView(attachment) }
         }

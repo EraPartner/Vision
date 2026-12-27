@@ -220,17 +220,17 @@ private actor ResidencyService: AIChatService {
         .init(items: [], total: 0, limit: 50, offset: offset)
     }
     func chatConversation(id: AiConversationID) async throws -> AIChatConversationDetail {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func chatCreate(model: String?) async throws -> AIChatConversationDetail { throw APIError.backendUnavailable }
+    func chatCreate(model: String?) async throws -> AIChatConversationDetail { throw DomainError.notReady }
     func chatRename(id: AiConversationID, title: String) async throws -> AIChatConversation {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func chatDelete(id: AiConversationID) async throws {}
     func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void)
         async throws -> AIChatComplete
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }
 

@@ -4,14 +4,14 @@ import Testing
 @testable import VisionNativeCore
 
 private actor FakeSidebarBadgeService: NativeSidebarBadgeService {
-    var needsCategory: Result<Int, APIError> = .success(3)
-    var insights: Result<OpenAPI.InsightsCountData, APIError> = .success(.init(count: 4, status: .ready))
-    var monitors: Result<Int, APIError> = .success(2)
+    var needsCategory: Result<Int, DomainError> = .success(3)
+    var insights: Result<OpenAPI.InsightsCountData, DomainError> = .success(.init(count: 4, status: .ready))
+    var monitors: Result<Int, DomainError> = .success(2)
     private(set) var reads: [String] = []
 
     func set(
-        needsCategory: Result<Int, APIError>? = nil, insights: Result<OpenAPI.InsightsCountData, APIError>? = nil,
-        monitors: Result<Int, APIError>? = nil
+        needsCategory: Result<Int, DomainError>? = nil, insights: Result<OpenAPI.InsightsCountData, DomainError>? = nil,
+        monitors: Result<Int, DomainError>? = nil
     ) {
         if let needsCategory { self.needsCategory = needsCategory }
         if let insights { self.insights = insights }
@@ -92,11 +92,11 @@ private final class BadgesTestClock: @unchecked Sendable {
 
     @Test func aFailedReadKeepsTheLastCountAndAFirstFailureShowsNone() async {
         let service = FakeSidebarBadgeService()
-        await service.set(monitors: .failure(.backendUnavailable))
+        await service.set(monitors: .failure(.notReady))
         let model = NativeSidebarBadgesModel(service: service)
         await model.refresh()
         #expect(model.monitors == 0 && model.needsCategory == 3)
-        await service.set(needsCategory: .failure(.backendUnavailable))
+        await service.set(needsCategory: .failure(.notReady))
         await model.refresh(force: true)
         #expect(model.needsCategory == 3)
     }

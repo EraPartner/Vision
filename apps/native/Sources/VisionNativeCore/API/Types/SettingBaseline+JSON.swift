@@ -17,14 +17,14 @@ extension OpenAPI.SettingBaseline {
     /// (a boolean `exists`, and a `value` when it is `true`).
     public init(json: JSONValue) throws {
         guard let exists = json["exists"]?.boolValue else {
-            throw APIError.invalidRequest("Setting baseline requires boolean exists")
+            throw DomainError.defect("Setting baseline requires boolean exists")
         }
         if !exists {
             self = .existsFalse(.init(exists: false))
             return
         }
         guard let value = json["value"] else {
-            throw APIError.invalidRequest("Setting baseline with exists true requires value")
+            throw DomainError.defect("Setting baseline with exists true requires value")
         }
         self = .existsTrue(.init(exists: true, value: value))
     }

@@ -41,8 +41,7 @@ import Testing
     @Test func theBackupStateMatchesTheRegistryAndRestoreUsesJavaScriptStrings() async throws {
         try await withStorage(["vision_theme": "dark", "fx-status-banner-dismissed-at": "5", "legacy.unknown": "kept"]) {
             storage, _ in
-            let json = try await storage.backupStateJSON()
-            #expect(try JSONValue.parse(Data(json.utf8)) == .object(["keys": .object(["vision_theme": .string("dark")])]))
+            #expect(await storage.backupState() == .object(["keys": .object(["vision_theme": .string("dark")])]))
             let restored = await storage.restore(
                 .object([
                     "keys": .object([
@@ -117,10 +116,10 @@ import Testing
     @Test func chartLayoutValuesAreBoundedUTF8() throws {
         let limit = NativeShellStorage.maximumChartLayoutBytes
         #expect(try NativeShellStorage.chartLayoutValue(Data(repeating: 0x61, count: limit)).utf8.count == limit)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try NativeShellStorage.chartLayoutValue(Data(repeating: 0x61, count: limit + 1))
         }
-        #expect(throws: APIError.self) { try NativeShellStorage.chartLayoutValue(Data([0xFF, 0xFE])) }
+        #expect(throws: DomainError.self) { try NativeShellStorage.chartLayoutValue(Data([0xFF, 0xFE])) }
     }
 
     @Test func theDashboardArrivalFlagClears() async throws {

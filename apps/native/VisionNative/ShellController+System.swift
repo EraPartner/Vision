@@ -229,21 +229,21 @@ extension ShellController {
 
     func accountsForIntents() async throws -> [OpenAPI.Account] {
         try await waitUntilUnlocked()
-        return try await Self.pickerService(client: apiClient).accounts()
+        return try await Self.pickerService().accounts()
     }
 
     /// The active payees whose name holds `text`; the first ones by name without a text.
     func payeesForIntents(matching text: String) async throws -> [OpenAPI.Recipient] {
         try await waitUntilUnlocked()
         let search = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = try await Self.pickerService(client: apiClient)
+        let found = try await Self.pickerService()
             .recipients(search: search.isEmpty ? nil : search, limit: 50)
         return found.filter(\.isActive)
     }
 
     func payeesForIntents(_ ids: [RecipientID]) async throws -> [OpenAPI.Recipient] {
         try await waitUntilUnlocked()
-        let pickers = Self.pickerService(client: apiClient)
+        let pickers = Self.pickerService()
         var found: [OpenAPI.Recipient] = []
         // A payee that is gone is left out; the shortcut then asks for another one.
         for id in ids { if let payee = try? await pickers.recipient(id: id) { found.append(payee) } }

@@ -121,7 +121,7 @@ struct ImportExportCard: View {
                 HStack(spacing: 8) {
                     ForEach(ExportFormat.allCases) { format in
                         Button {
-                            Task { await model.export(format, strings: strings) }
+                            Task { await model.export(format) }
                         } label: {
                             Group {
                                 if model.exportingFormat == format {
@@ -378,7 +378,7 @@ extension SimpleCSVImportCard {
 
     fileprivate var importButton: some View {
         Button {
-            Task { await model.startImport(strings: strings) }
+            Task { await model.startImport() }
         } label: {
             if model.isImporting {
                 HStack(spacing: 6) {

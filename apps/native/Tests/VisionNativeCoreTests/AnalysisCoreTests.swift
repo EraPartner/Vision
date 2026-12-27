@@ -44,9 +44,9 @@ struct AnalysisCoreTests {
         let sent = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
         #expect(sent == input)
         await transport.wrongEcho()
-        await #expect(throws: APIError.self) { try await client.analysisExecute(input) }
+        await #expect(throws: DomainError.self) { try await client.analysisExecute(input) }
         await transport.wrongPage()
-        await #expect(throws: APIError.self) { try await client.analysisExecute(input) }
+        await #expect(throws: DomainError.self) { try await client.analysisExecute(input) }
     }
     @Test func builderHelpersMatchEditableTemplatesAndTypedFilters() async throws {
         let service = AnalysisFixtureService()
@@ -110,7 +110,7 @@ struct AnalysisCoreTests {
         #expect(store.entries.first == "SELECT synthetic_11")
         #expect(store.entries.filter { $0 == "SELECT synthetic_11" }.count == 1)
         model.sqlValues = "[{\"nested\":1}]"
-        #expect(throws: APIError.self) { try model.executionInput(requestId: "analysis-test") }
+        #expect(throws: DomainError.self) { try model.executionInput(requestId: "analysis-test") }
     }
     @Test func preferenceLayersValidateUppercaseCurrencyAndExplicitNullBenchmark() throws {
         let model = AnalysisModel(service: AnalysisFixtureService())
@@ -531,7 +531,7 @@ private actor AnalysisFixtureService: AnalysisService {
     func analysisExecute(_ input: TaxValue) async throws -> AnalysisResult {
         await wait("execute")
         executes += 1
-        if executeFails { throw APIError.network("Synthetic execution failure") }
+        if executeFails { throw DomainError.unavailable("Synthetic execution failure") }
         return try analysisResultWire(
             id: input["requestId"]?.stringValue,
             offset: Int(NSDecimalNumber(decimal: input["offset"]?.decimalValue ?? 0).intValue), partial: partial
@@ -564,7 +564,7 @@ private actor AnalysisFixtureService: AnalysisService {
         lastSaveInput = input
         if saveFails {
             hadSaveFailure = true
-            throw APIError.network("Synthetic lost saved acknowledgement")
+            throw DomainError.unavailable("Synthetic lost saved acknowledgement")
         }
         return try analysisSavedWire(id: id ?? "saved-A", version: 3).decode(AnalysisSaved.self)
     }

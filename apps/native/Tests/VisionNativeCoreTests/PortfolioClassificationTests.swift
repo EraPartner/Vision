@@ -145,7 +145,7 @@ private actor ClassificationFixtureService: PortfolioClassificationService {
     func portfolioSaveClassifications(_ changes: PortfolioClassificationChanges) async throws
         -> OpenAPI.PortfolioExposureClassifications
     {
-        if failing { throw APIError.backendUnavailable }
+        if failing { throw DomainError.notReady }
         saved.append(changes)
         return .init(items: items, issuers: [], sectors: ["Energy"])
     }

@@ -28,13 +28,11 @@ import VisionNativeCore
     }
 
     static func transactions(_ database: BackendDatabase) -> BackendTransactionsService {
-        let views = MaterializedViewRefresher(database: database)
-        return BackendTransactionsService(
-            database: database, followUps: LedgerFollowUps(database: database, views: views), views: views)
+        BackendTransactionsService(database: database, followUps: LedgerFollowUps(database: database))
     }
 
     static func recipients(_ database: BackendDatabase) -> BackendRecipientsService {
-        BackendRecipientsService(database: database, views: MaterializedViewRefresher(database: database))
+        BackendRecipientsService(database: database)
     }
 
     static func texts(_ database: BackendDatabase, _ sql: String) async throws -> [String?] {
@@ -198,7 +196,7 @@ import VisionNativeCore
     // MARK: - A04-4
 
     static func categories(_ database: BackendDatabase) -> BackendCategoriesService {
-        BackendCategoriesService(database: database, views: MaterializedViewRefresher(database: database))
+        BackendCategoriesService(database: database)
     }
 
     static func mergeCategory(_ database: BackendDatabase, _ source: Int, into target: Int) async throws {
@@ -287,7 +285,7 @@ import VisionNativeCore
         let snacks = try #require(
             try await service.categoryTree().first { $0.name == "SNACKS" }?.id)
         try await service.createCategoryNode(CategoryNodeBody(name: "CHIPS", parentId: snacks, description: nil))
-        let imports = BackendImportsService(database: database, views: MaterializedViewRefresher(database: database))
+        let imports = BackendImportsService(database: database, followUps: LedgerFollowUps(database: database))
         func file(_ rows: [String]) -> ImportFile {
             ImportFile(name: "file.csv", data: Data(rows.joined(separator: "\n").utf8), mimeType: "text/csv")
         }
@@ -315,7 +313,7 @@ import VisionNativeCore
                 Seed.account(1), Statistics.category(70, "SALARY"), Statistics.category(71, "GIFTS"),
                 "INSERT INTO category_root_aliases (general, target_category_id) VALUES ('PRESENTS', 71)",
             ], today: "2026-06-15")
-        let imports = BackendImportsService(database: database, views: MaterializedViewRefresher(database: database))
+        let imports = BackendImportsService(database: database, followUps: LedgerFollowUps(database: database))
         let rows = [
             "Name;Category;Bank_account", "Acme;Salary;", "Shop;presents;", "Bar;Unknown;BE10", "Baz;:Nothing;", "Plain;;",
         ]

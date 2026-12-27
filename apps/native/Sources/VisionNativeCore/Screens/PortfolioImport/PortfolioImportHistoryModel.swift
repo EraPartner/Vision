@@ -59,8 +59,7 @@ public final class PortfolioImportHistoryModel {
         } catch {
             let failure = error.localizedDescription
             await load(offset: offset, force: true)
-            let confirmedAborted = page?.items.first(where: { $0.id == batchId })?.status == .aborted
-            didRollback?(batchId, !confirmedAborted)
+            didRollback?(batchId, true)
             self.error = failure
         }
         await didMutate?()

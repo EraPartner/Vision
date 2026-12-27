@@ -1055,7 +1055,7 @@ struct AiInvestigationService {
 
     // MARK: - The job runner
 
-    private func job(_ id: String) async throws -> AiInvestigationRepository.Job? {
+    func job(_ id: String) async throws -> AiInvestigationRepository.Job? {
         try await database.run { session in try AiInvestigationRepository.getJob(session, id: id) }
     }
 
@@ -1094,11 +1094,26 @@ struct AiInvestigationService {
                     do {
                         try await run(id: id, skipAttemptedExternal: skipAttemptedExternal)
                     } catch {
-                        DiagnosticLog.shared.failure("investigation run", error)
+                        await fail(id: id, error)
                     }
                     Self.runs.withLock { if $0[key]?.token == token { $0[key] = nil } }
                 }
                 runs[key] = (token, task)
+            }
+        }
+    }
+
+    /// Ends the job of a run that threw, so that nobody waits for it. A run of a replaced database,
+    /// or of a job that was deleted, has nothing to end.
+    private func fail(id: String, _ error: any Error) async {
+        DiagnosticLog.shared.failure("investigation run", error)
+        let failure = WireObject([
+            ("code", .string("INVESTIGATION_FAILED")), ("message", .string(failureText(error))),
+        ])
+        await DiagnosticLog.shared.attempt("end the failed investigation") {
+            try await database.run {
+                try AiInvestigationRepository.finishJob(
+                    $0, id: id, state: "failed", result: nil, error: .object(failure))
             }
         }
     }

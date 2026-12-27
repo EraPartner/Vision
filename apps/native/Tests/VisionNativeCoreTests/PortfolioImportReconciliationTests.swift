@@ -50,7 +50,7 @@ struct PortfolioImportReconciliationTests {
             .init(batchIds: [1], rowChoices: [.init(batchId: 2, rowId: 4, choice: .keepBoth)]),
             .init(batchIds: [1], rowChoices: [answer, .init(batchId: 1, rowId: 4, choice: .sameTransaction)]),
             .init(batchIds: [1], rowChoices: [.init(batchId: 1, rowId: 0, choice: .keepBoth)]),
-        ] { #expect(throws: APIError.self) { try scope.request() } }
+        ] { #expect(throws: DomainError.self) { try scope.request() } }
     }
     @Test func rowChoicesEchoInBatchThenRowOrder() {
         let scope = PortfolioImportReconciliationScope(
@@ -66,24 +66,24 @@ struct PortfolioImportReconciliationTests {
         try plan(raw: planRaw()).validate(scope: scope)
         var wrong = planRaw()
         wrong["batchIds"] = .array([.number(2)])
-        #expect(throws: APIError.self) { try plan(raw: wrong).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: wrong).validate(scope: scope) }
         wrong = planRaw()
         wrong["adoptPolicy"] = .string("preserve_existing")
-        #expect(throws: APIError.self) { try plan(raw: wrong).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: wrong).validate(scope: scope) }
         let outside = rowAction(row: 4, action: "insert", batch: 2)
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [outside])).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [outside])).validate(scope: scope) }
         var blocked = planRaw()
         blocked["blockers"] = .array([blocker(batch: 2, row: 4, reason: "ambiguous_history")])
-        #expect(throws: APIError.self) { try plan(raw: blocked).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: blocked).validate(scope: scope) }
     }
     @Test func statementPoliciesAndRowChoicesMustComeBackAsSubmitted() throws {
         let scope = PortfolioImportReconciliationScope(
             batchIds: [1], batchPolicies: [.init(batchId: 1, adoptPolicy: .preserveExisting)],
             rowChoices: [.init(batchId: 1, rowId: 5, choice: .sameTransaction)])
         var raw = planRaw()
-        #expect(throws: APIError.self) { try plan(raw: raw).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: raw).validate(scope: scope) }
         raw["batchPolicies"] = .array([.object(["batchId": .number(1), "adoptPolicy": .string("preserve_existing")])])
-        #expect(throws: APIError.self) { try plan(raw: raw).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: raw).validate(scope: scope) }
         raw["rowChoices"] = .array([
             .object(["batchId": .number(1), "rowId": .number(5), "choice": .string("same_transaction")])
         ])
@@ -91,9 +91,9 @@ struct PortfolioImportReconciliationTests {
         raw["rowChoices"] = .array([
             .object(["batchId": .number(1), "rowId": .number(5), "choice": .string("keep_both")])
         ])
-        #expect(throws: APIError.self) { try plan(raw: raw).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: raw).validate(scope: scope) }
         raw["batchPolicies"] = .array([.object(["batchId": .number(1), "adoptPolicy": .string("prefer_source")])])
-        #expect(throws: APIError.self) { try plan(raw: raw).validate(scope: scope) }
+        #expect(throws: DomainError.self) { try plan(raw: raw).validate(scope: scope) }
     }
     @Test func plansWithoutPolicyOrChoiceEchoesDefaultToNone() throws {
         var raw = planRaw()
@@ -137,8 +137,8 @@ struct PortfolioImportReconciliationTests {
         #expect(decoded.actions.first?.policy == nil && decoded.actions.first?.investmentId == nil)
     }
     @Test func adoptionNeedsItsExistingTransactionAndAdjustmentItsEvidence() throws {
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [rowAction(row: 4, action: "adopt")])) }
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [rowAction(row: 4, action: "adjustment")])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [rowAction(row: 4, action: "adopt")])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [rowAction(row: 4, action: "adjustment")])) }
         var adjustment = rowAction(row: 4, action: "adjustment")
         adjustment["adjustment"] = .object([
             "date": .string("2025-01-01"), "units": .string("1"), "kind": .string("asset_fee"),
@@ -146,7 +146,7 @@ struct PortfolioImportReconciliationTests {
         ])
         #expect(try plan(raw: planRaw(actions: [adjustment])).actions.first?.adjustment?["kind"] == .string("asset_fee"))
         adjustment["adjustment"]?["kind"] = .string("other")
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [adjustment])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [adjustment])) }
     }
     @Test func transferEvidenceNeedsAllLegsAndAccounts() throws {
         var action = rowAction(row: 4, action: "transfer")
@@ -156,7 +156,7 @@ struct PortfolioImportReconciliationTests {
         ])
         #expect(try plan(raw: planRaw(actions: [action])).actions.first?.transfer?["receivedUnits"] == .string("1.9"))
         action["transfer"]?["destinationAccountId"] = nil
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [action])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [action])) }
     }
     @Test func sourceAndExistingValuesKeepTheirClosedVocabularies() throws {
         var action = rowAction(row: 4, action: "insert")
@@ -167,16 +167,16 @@ struct PortfolioImportReconciliationTests {
         #expect(try plan(raw: planRaw(actions: [action])).actions.first?.source?["amount"] == .string("12.123456789"))
         var bad = action
         bad["source"]?["type"] = .string("gift")
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [bad])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [bad])) }
         bad = action
         bad["source"]?["dividend_amount_convention"] = .string("estimated")
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [bad])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [bad])) }
         bad = action
         bad["source"]?["nested"] = .object([:])
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [bad])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [bad])) }
         bad = action
         bad["policy"] = .string("guess")
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [bad])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [bad])) }
     }
     @Test func blockersKeepRowsAndCandidateCounts() throws {
         var raw = planRaw()
@@ -194,10 +194,10 @@ struct PortfolioImportReconciliationTests {
         let unsafe = Decimal(9_007_199_254_740_992)
         var action = rowAction(row: 4, action: "insert")
         action["rowId"] = .number(unsafe)
-        #expect(throws: APIError.self) { try plan(raw: planRaw(actions: [action])) }
+        #expect(throws: DomainError.self) { try plan(raw: planRaw(actions: [action])) }
         var raw = planRaw()
         raw["summary"] = .object(["insert": .number(unsafe)])
-        #expect(throws: APIError.self) { try plan(raw: raw) }
+        #expect(throws: DomainError.self) { try plan(raw: raw) }
         raw = planRaw()
         raw["rowChoices"] = .array([
             .object(["batchId": .number(1), "rowId": .number(unsafe), "choice": .string("keep_both")])
@@ -210,19 +210,19 @@ struct PortfolioImportReconciliationTests {
         try valid.decode(PortfolioImportReconciliationResult.self).validate(scope: scope)
         var wrong = valid
         wrong["imported"] = .number(2)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try wrong.decode(PortfolioImportReconciliationResult.self).validate(scope: scope)
         }
         wrong = valid
         wrong["errors"] = .number(1)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try wrong.decode(PortfolioImportReconciliationResult.self).validate(scope: scope)
         }
         wrong = resultRaw(batchErrors: 1)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try wrong.decode(PortfolioImportReconciliationResult.self).validate(scope: scope)
         }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try valid.decode(PortfolioImportReconciliationResult.self).validate(scope: .init(batchIds: [1, 2]))
         }
     }

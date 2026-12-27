@@ -3,7 +3,7 @@ title: System Design Trade-offs Analysis
 type: architecture-doc
 status: active
 date: 2026-11-03
-updated: 2026-11-03
+updated: 2026-12-23
 tags: [system-design, trade-offs, architecture, decisions, analysis]
 description: Analysis of current Vision architectural trade-offs, including the ADR-109 flat investment schema that superseded PostgreSQL inheritance.
 aliases: [trade-offs, design decisions, architecture analysis, alternatives]
@@ -71,7 +71,7 @@ runtime fork and restore enforceable foreign keys. See
 
 ## 4. Materialized Views vs. Real-Time Aggregation
 
-**Decision:** Materialized views for dashboard aggregations, refreshed on data changes. Since [[docs/adr/263-sqlite-replaces-postgresql|ADR-263]] they are SQLite summary tables that the backend refills.
+**Decision:** Materialized views for dashboard aggregations, refreshed on data changes. Since [[docs/adr/263-sqlite-replaces-postgresql|ADR-263]] they are SQLite summary tables that the TypeScript backend refills. The Swift app reads the ledger instead ([[docs/adr/297-totals-come-from-the-ledger|ADR-297]]).
 
 | Aspect           | Materialized Views (Chosen)         | Real-Time Queries                  | Redis Cache            |
 | ---------------- | ----------------------------------- | ---------------------------------- | ---------------------- |

@@ -5,23 +5,15 @@ import Testing
 
 @Suite("Native settings backup host contracts and receipt scopes") @MainActor
 struct NativeSettingsBackupTests {
-    @Test func onboardingRestoreOnlyReadsNoBackupPreferencesAndCompletesAfterApplyingFrontendState() async {
+    @Test func theOnboardingRestoreReadsNoBackupPreferences() async {
         let host = BackupDesktopFixture()
-        host.restoreReceipts = [
-            .object([
-                "success": .bool(true), "frontendState": .object(["keys": .object(["synthetic": .string("value")])]),
-            ])
-        ]
-        let model = NativeSettingsBackupModel(service: host, reloadDelay: .milliseconds(1))
-        model.didRestore = { host.events.append("complete") }
+        let model = NativeSettingsBackupModel(service: host)
         model.activateRestoreOnly()
         model.activateRestoreOnly()
         await model.startRestore(file: "/synthetic/onboarding.visionbak")
         #expect(host.preferenceReads.isEmpty)
-        #expect(host.events.prefix(2) == ["apply", "complete"])
         #expect(host.restoreCalls.count == 1 && model.pendingRestoreFile == nil)
-        await host.waitForReload()
-        #expect(host.events == ["apply", "complete", "reload"])
+        #expect(!model.restoreRunning && model.notices.isEmpty)
     }
     @Test func unreadSettingsNeverPersistDefaultsAndLateReadCannotPublishAfterLeave() async throws {
         let host = BackupDesktopFixture()
@@ -53,7 +45,8 @@ struct NativeSettingsBackupTests {
         host.directoryPick = "/synthetic/chosen"
         await model.browseDirectory()
         await model.flushSettings()
-        #expect(host.savedSettings.last == .init(backupDir: "/synthetic/chosen", backupOnQuit: false))
+        #expect(
+            host.savedSettings.last == .init(backupDir: "/synthetic/chosen", backupOnQuit: false, backupDaily: false))
         host.pauseSave = true
         model.setBackupOnQuit(true)
         await host.waitForSave()
@@ -77,10 +70,9 @@ struct NativeSettingsBackupTests {
         let host = BackupDesktopFixture()
         let model = NativeSettingsBackupModel(service: host)
         await model.load()
-        host.backupReceipt = .object(["success": .bool(true)])
         await model.runBackup()
         let completed = try #require(model.lastManualSuccess)
-        host.backupReceipt = .object(["success": .bool(false)])
+        host.backupFailure = BackupFailure("Synthetic failure")
         await model.runBackup()
         #expect(model.lastManualSuccess == completed)
         #expect(model.lastManualFailure != nil)
@@ -91,27 +83,24 @@ struct NativeSettingsBackupTests {
         #expect(model.lastManualFailure == nil)
     }
 
-    @Test func backupForwardsExactFrontendSnapshotAndPublishesSourceSuccessWarningCleanup() async throws {
+    @Test func aBackupReportsItsFileItsWarningAndTheCleanup() async throws {
         let host = BackupDesktopFixture()
-        host.backupReceipt = .object([
-            "success": .bool(true), "file": .string("/synthetic/result.visionbak"),
-            "warning": .string("Synthetic warning"), "cleanupRemoved": .int(2),
-        ])
+        host.backupReceipt = .init(
+            file: "/synthetic/result.visionbak", removedBackups: 2, warning: "Synthetic warning")
         let model = NativeSettingsBackupModel(service: host)
         await model.load()
         await model.runBackup()
-        #expect(host.backupCalls.first?.directory == "/synthetic/backups")
-        #expect(host.backupCalls.first?.state == host.frontendSnapshot)
+        #expect(host.backupCalls == ["/synthetic/backups"])
         #expect(
             model.notices.map(\.key) == [
                 "settings.backup.success", "Synthetic warning", "settings.backup.cleanupRemoved",
             ])
         #expect(model.notices.first?.variables["file"] == "/synthetic/result.visionbak")
         #expect(model.notices.last?.variables["count"] == "2")
-        host.captureFails = true
+        host.backupFailure = BackupFailure("Synthetic failure")
         await model.runBackup()
-        #expect(host.backupCalls.last?.state == nil)
-        #expect(model.notices.contains { $0.key == "settings.backup.displayStateFailed" })
+        #expect(model.notices.last?.key == "settings.backup.failed")
+        #expect(model.notices.last?.detail == "Synthetic failure")
         #expect(!model.backupRunning)
     }
     @Test func encryptionStatusPrecedenceAndRawPassphraseSaveClearAndReminderMatchSource() async throws {
@@ -209,30 +198,11 @@ struct NativeSettingsBackupTests {
         #expect(host.probedFiles.isEmpty && host.restoreCalls.isEmpty)
         #expect(model.restoreFile == "/synthetic/picked.enc")
     }
-    @Test func aRestoreWhoseDisplaySettingsFailSaysSo() async {
-        let host = BackupDesktopFixture()
-        host.applyFails = true
-        host.restoreReceipts = [
-            .object(["success": .bool(true), "frontendState": .object(["keys": .object([:])])])
-        ]
-        let model = NativeSettingsBackupModel(service: host)
-        await model.load()
-        await model.startRestore(file: "/synthetic/plain.zip")
-        #expect(model.notices.map(\.key) == ["settings.restore.displayStateFailed", "settings.restore.success"])
-    }
-    @Test func encryptedRestorePromptsRetriesInvalidPasswordAndAppliesSourceStateBeforeDelayedReload() async throws {
+    @Test func anEncryptedBackupAsksForItsPassphraseUntilOneOpensIt() async throws {
         let host = BackupDesktopFixture()
         host.encrypted = true
-        host.restoreReceipts = [
-            .object(["success": .bool(false), "error": .string("Error: INVALID_PASSPHRASE")]),
-            .object([
-                "success": .bool(true), "file": .string("restored.enc"),
-                "frontendState": .object([
-                    "keys": .object(["vision.analysis.sqlHistory": .string("[\"SELECT synthetic\"]")])
-                ]),
-            ]),
-        ]
-        let model = NativeSettingsBackupModel(service: host, reloadDelay: .milliseconds(1))
+        host.restoreFailures = [BackupPassphrase.invalid, nil]
+        let model = NativeSettingsBackupModel(service: host)
         await model.load()
         await model.startRestore(file: "/synthetic/restored.enc")
         #expect(model.restorePassphrasePresented && host.restoreCalls.isEmpty)
@@ -243,36 +213,25 @@ struct NativeSettingsBackupTests {
         model.restorePassphrase = "correct fixture"
         await model.submitRestorePassphrase()
         #expect(host.restoreCalls.map(\.passphrase) == ["wrong fixture", "correct fixture"])
-        #expect(host.appliedStates.count == 1)
         #expect(!model.restorePassphrasePresented && !model.restoreRunning)
-        for _ in 0..<1000 {
-            if host.reloads == 1 { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(host.reloads == 1)
-        #expect(host.events.firstIndex(of: "apply")! < host.events.firstIndex(of: "reload")!)
-        #expect(model.notices.last?.variables["file"] == "restored.enc")
     }
-    @Test func probeFailureUsesActualWrapperFallbackAndRequiredReceiptOpensPasswordWithoutClaimingSuccess() async throws
-    {
+    @Test func aFileThatOnlyTurnsOutEncryptedStillAsksForItsPassphrase() async throws {
         let host = BackupDesktopFixture()
         host.probeFails = true
-        host.restoreReceipts = [.object(["success": .bool(false), "error": .string("PASSPHRASE_REQUIRED")])]
+        host.restoreFailures = [BackupPassphrase.required]
         let model = NativeSettingsBackupModel(service: host)
         await model.load()
         await model.startRestore(file: "/synthetic/defensive.enc")
         #expect(host.restoreCalls.count == 1)
         #expect(model.pendingRestoreFile == "/synthetic/defensive.enc")
-        #expect(!model.notices.contains { $0.key == "settings.restore.success" })
+        #expect(model.notices.isEmpty)
         model.cancelRestorePassphrase()
         #expect(!model.restoreRunning && !model.restorePassphrasePresented)
     }
-    @Test func newerSchemaAndOrdinaryFailureKeepSourceNoticeDetailsAndPermitRetry() async throws {
+    @Test func aFailedRestoreSaysWhyAndCanBeTriedAgain() async throws {
         let host = BackupDesktopFixture()
-        host.restoreReceipts = [
-            .object([
-                "success": .bool(false), "error": .string("Error: BUNDLE_SCHEMA_NEWER: Synthetic schema is newer"),
-            ])
+        host.restoreFailures = [
+            BackupFailure("Synthetic schema is newer", reason: .newerVersion), BackupFailure("Synthetic failure"), nil,
         ]
         let model = NativeSettingsBackupModel(service: host)
         await model.load()
@@ -281,15 +240,18 @@ struct NativeSettingsBackupTests {
         #expect(notice.key == "settings.restore.schemaMismatch")
         #expect(notice.detail == "Synthetic schema is newer")
         #expect(NativeSettingsBackupNotice.lifetime(notice) == 12)
-        #expect(!model.restoreRunning && host.reloads == 0)
+        #expect(!model.restoreRunning)
+        await model.startRestore(file: "/synthetic/broken.visionbak")
+        #expect(model.notices.last?.key == "settings.restore.failed")
+        #expect(model.notices.last?.detail == "Synthetic failure")
+        let shown = model.notices.count
+        await model.startRestore(file: "/synthetic/good.visionbak")
+        #expect(host.restoreCalls.count == 3 && model.notices.count == shown)
     }
-    @Test func oldRestoreReceiptAppliesAcceptedStateKeepsNewPromptAndSchedulesAuthoritativeGlobalReload() async throws {
+    @Test func aRestoreThatEndsLateLeavesTheNewPromptAlone() async throws {
         let host = BackupDesktopFixture()
         host.pauseRestore = true
-        host.restoreReceipts = [
-            .object(["success": .bool(true), "frontendState": .object(["keys": .object(["theme": .string("dark")])])])
-        ]
-        let model = NativeSettingsBackupModel(service: host, reloadDelay: .milliseconds(1))
+        let model = NativeSettingsBackupModel(service: host)
         await model.load()
         let restoring = Task { await model.startRestore(file: "/synthetic/old.visionbak") }
         await host.waitForRestore()
@@ -300,34 +262,22 @@ struct NativeSettingsBackupTests {
         model.restorePassphrase = "new pending fixture"
         host.releaseRestore()
         await restoring.value
-        #expect(host.appliedStates.count == 1)
         #expect(model.pendingRestoreFile == "/synthetic/new.enc")
         #expect(model.restorePassphrase == "new pending fixture" && model.restoreRunning)
-        for _ in 0..<1000 {
-            if host.reloads == 1 { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(host.reloads == 1)
     }
-    @Test func noticesLocalizeDescriptionsHumanizeLegacyErrorsAndKeepExactLifetimes() throws {
+    @Test func noticesDescribeThemselvesInTheLanguageOfTheInterface() throws {
         let strings = BackupFixtureStrings()
-        let success = ScreenNotice(
-            id: 1, kind: .success, key: "settings.restore.success", variables: ["file": "synthetic.enc"])
+        let saved = ScreenNotice(
+            id: 1, kind: .success, key: "settings.backup.success", variables: ["file": "synthetic.enc"])
         #expect(
-            NativeSettingsBackupNotice.detail(success, strings: strings)
-                == "settings.restore.successDesc|file=synthetic.enc")
-        #expect(NativeSettingsBackupNotice.lifetime(success) == 8)
+            NativeSettingsBackupNotice.detail(saved, strings: strings)
+                == "settings.backup.successDesc|file=synthetic.enc")
+        #expect(NativeSettingsBackupNotice.lifetime(saved) == 4)
         #expect(
             NativeSettingsBackupNotice.lifetime(
                 .init(id: 2, kind: .info, key: "settings.backup.passphrase.reminderTitle")) == 10)
-        #expect(
-            NativeSettingsDesktopError.message(
-                "Error: Error invoking remote method 'backup:run': Error: ENOENT /synthetic/file", strings: strings)
-                == "electronError.notFound")
-        #expect(
-            NativeSettingsDesktopError.message("A readable synthetic failure", strings: strings)
-                == "A readable synthetic failure")
-        #expect(NativeSettingsDesktopError.newerSchemaDescription("not newer") == nil)
+        let failed = ScreenNotice(id: 3, kind: .error, key: "settings.restore.failed", detail: "Synthetic failure")
+        #expect(NativeSettingsBackupNotice.detail(failed, strings: strings) == "Synthetic failure")
     }
     @Test func aboutUsesSourceIdentityLinksAndRestartReloadSurvivesClosingSettings() async throws {
         let host = BackupDesktopFixture()
@@ -357,10 +307,6 @@ private struct BackupFixtureStrings: Localizing {
 }
 @MainActor private final class BackupDesktopFixture: NativeSettingsDesktopService {
     var preferenceReads: [String] = []
-    private var reloadWaiter: CheckedContinuation<Void, Never>?
-    func waitForReload() async {
-        if reloads == 0 { await withCheckedContinuation { reloadWaiter = $0 } }
-    }
     var isAvailable = true
     var settings = BackupSettingsValue(backupDir: "/synthetic/backups", backupOnQuit: false)
     var settingsFails = false
@@ -371,19 +317,16 @@ private struct BackupFixtureStrings: Localizing {
         hasEnvPassphrase: false, hasStoredPassphrase: false, secureStorageAvailable: true)
     var passphraseReceipt: PassphraseUpdateResult? = .init(success: true, available: true)
     var passphrases: [String] = []
-    var frontendSnapshot = "{\"keys\":{\"vision.analysis.sqlHistory\":\"[]\"}}"
-    var captureFails = false
-    var backupReceipt: JSONValue? = .object(["success": .bool(true), "file": .string("synthetic.visionbak")])
-    var backupCalls: [(directory: String, state: String?)] = []
+    var backupReceipt = BackupReceipt(file: "synthetic.visionbak")
+    var backupFailure: BackupFailure?
+    var backupCalls: [String] = []
     var encrypted = false
     var probeFails = false
     var probedFiles: [String] = []
-    var restoreReceipts: [JSONValue?] = []
+    /// What the next restores end with; `nil` is a success, as is a restore past the end.
+    var restoreFailures: [BackupFailure?] = []
     var restoreCalls: [(file: String, passphrase: String?)] = []
-    var appliedStates: [JSONValue] = []
-    var applyFails = false
     var reloads = 0
-    var events: [String] = []
     var reminderDismissed = false
     var reminderWrites: [Bool] = []
     var pauseSettings = false
@@ -433,7 +376,7 @@ private struct BackupFixtureStrings: Localizing {
                 settingsWaiter = nil
             }
         }
-        if settingsFails { throw APIError.network("Synthetic settings failure") }
+        if settingsFails { throw DomainError.unavailable("Synthetic settings failure") }
         return snapshot
     }
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
@@ -458,22 +401,19 @@ private struct BackupFixtureStrings: Localizing {
         passphrases.append(passphrase)
         return passphraseReceipt
     }
-    func captureFrontendState() async throws -> String? {
-        if captureFails { throw APIError.network("Synthetic capture failure") }
-        return frontendSnapshot
-    }
-    func runBackup(directory: String, frontendStateJSON: String?) async throws -> JSONValue? {
-        backupCalls.append((directory, frontendStateJSON))
+    func runBackup(directory: String) async throws(BackupFailure) -> BackupReceipt {
+        backupCalls.append(directory)
+        if let backupFailure { throw backupFailure }
         return backupReceipt
     }
     func isBackupEncrypted(path: String) async throws -> Bool {
         probedFiles.append(path)
-        if probeFails { throw APIError.network("Synthetic probe failure") }
+        if probeFails { throw DomainError.unavailable("Synthetic probe failure") }
         return encrypted
     }
-    func restoreBackup(path: String, passphrase: String?) async throws -> JSONValue? {
+    func restoreBackup(path: String, passphrase: String?) async throws(BackupFailure) {
         restoreCalls.append((path, passphrase))
-        let receipt = restoreReceipts.isEmpty ? .object(["success": .bool(true)]) : restoreReceipts.removeFirst()
+        let failure = restoreFailures.isEmpty ? nil : restoreFailures.removeFirst()
         if pauseRestore {
             pauseRestore = false
             await withCheckedContinuation {
@@ -482,19 +422,9 @@ private struct BackupFixtureStrings: Localizing {
                 restoreWaiter = nil
             }
         }
-        return receipt
+        if let failure { throw failure }
     }
-    func applyRestoredFrontendState(_ state: JSONValue) async throws {
-        if applyFails { throw APIError.network("Synthetic apply failure") }
-        appliedStates.append(state)
-        events.append("apply")
-    }
-    func reloadFrontend() async throws {
-        reloads += 1
-        events.append("reload")
-        reloadWaiter?.resume()
-        reloadWaiter = nil
-    }
+    func reloadScreens() async throws { reloads += 1 }
     func readBackupReminder() async throws -> Bool {
         preferenceReads.append("reminder")
         let snapshot = reminderDismissed

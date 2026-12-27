@@ -62,7 +62,7 @@ struct PortfolioDetailSheet: View {
                 if model.isFetching || model.historyLoading {
                     ProgressView().frame(maxWidth: .infinity).padding(50)
                 } else if model.error == nil {
-                    Text(strings.t(.apiErrorNotFound))
+                    Text(strings.t(.commonNotFound))
                         .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(50)
                     Button(strings.t(.commonRetry)) {
                         Task { await model.load(currency: shell.settings.portfolioCurrency, force: true) }

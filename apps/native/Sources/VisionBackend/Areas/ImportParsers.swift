@@ -466,15 +466,18 @@ extension ImportParsersArea {
     /// `parseInput(bodySchemas.create, ...)` with the portfolio normaliser.
     static func portfolioCreateBody(_ request: InProcessRequest) throws -> (name: String, config: WireObject) {
         let object = try bodyObject(request)
+        return try portfolioCreateBody(name: object["name"], config: object["config"])
+    }
+
+    /// The typed core of `portfolioCreateBody`, for the native service (ADR-276).
+    static func portfolioCreateBody(
+        name rawName: WireValue?, config rawConfig: WireValue?
+    ) throws -> (name: String, config: WireObject) {
         var issues: [String] = []
-        var name: String?
-        if let trimmed = try normalizeName(object["name"]) {
-            name = trimmed
-        } else {
-            issues.append("Missing or invalid \"name\"")
-        }
+        let name = try normalizeName(rawName)
+        if name == nil { issues.append("Missing or invalid \"name\"") }
         var config: WireObject? = nil
-        if let rawConfig = object["config"] {
+        if let rawConfig {
             config = normalizePortfolioConfig(rawConfig, issues: &issues)
         } else {
             issues.append("Missing or invalid \"config\"")
@@ -486,19 +489,23 @@ extension ImportParsersArea {
     /// `parseInput(bodySchemas.update, ...)`: an absent field stays unchanged.
     static func portfolioUpdateBody(_ request: InProcessRequest) throws -> (name: String?, config: WireObject?) {
         let object = try bodyObject(request)
+        return try portfolioUpdateBody(name: object["name"], config: object["config"])
+    }
+
+    /// The typed core of `portfolioUpdateBody`, for the native service (ADR-276).
+    static func portfolioUpdateBody(
+        name rawName: WireValue?, config rawConfig: WireValue?
+    ) throws -> (name: String?, config: WireObject?) {
         var issues: [String] = []
         var name: String?
-        if let rawName = object["name"] {
+        if let rawName {
             if let trimmed = try normalizeName(rawName) {
                 name = trimmed
             } else {
                 issues.append("Missing or invalid \"name\"")
             }
         }
-        var config: WireObject? = nil
-        if let rawConfig = object["config"] {
-            config = normalizePortfolioConfig(rawConfig, issues: &issues)
-        }
+        let config = rawConfig.flatMap { normalizePortfolioConfig($0, issues: &issues) }
         if !issues.isEmpty { throw validation(issues) }
         return (name, config)
     }

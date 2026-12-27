@@ -57,7 +57,7 @@ public struct NativeOnboardingDraft: Equatable, Sendable, Codable {
         if copy.importResult == nil { raw["importResult"] = .null }
         if copy.reviewBatch == nil { raw["reviewBatch"] = .null }
         let value = TaxValue.object(raw)
-        guard Self.valid(value) else { throw APIError.invalidRequest("Invalid onboarding draft") }
+        guard Self.valid(value) else { throw DomainError.defect("Invalid onboarding draft") }
         return try JSONEncoder().encode(value)
     }
     private static func valid(_ value: TaxValue) -> Bool {

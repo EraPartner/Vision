@@ -533,15 +533,11 @@ public final class AnalysisModel {
         return AnalysisPresentation.isNumeric(field.type)
             && !["contains", "starts-with", "is-null", "is-not-null"].contains(filter.operator)
     }
-    /// The text of an error; this model's own ones are catalog keys, which the page translates.
-    private static func message(_ error: any Error) -> String {
-        if case .invalidRequest(let key)? = error as? APIError { return key }
-        return error.localizedDescription
-    }
     private func requireNumberFilters(_ plan: AnalysisPlan) throws {
         for filter in plan.filters where isNumberFilter(filter) {
             if let text = filter.value?.stringValue, !text.isEmpty, !AnalysisNumberText.isExact(text) {
-                throw APIError.invalidRequest("analysis.filterNumberInvalid")
+                // The page translates the key.
+                throw DomainError.validation("analysis.filterNumberInvalid")
             }
         }
     }
@@ -586,20 +582,21 @@ public final class AnalysisModel {
         let value = try JSONDecoder().decode(
             TaxValue.self, from: Data((text.isEmpty ? shape == "array" ? "[]" : "{}" : text).utf8))
         guard shape == "array" ? value.arrayValue != nil : value.objectValue != nil else {
-            throw APIError.invalidRequest("Invalid analysis input JSON")
+            throw DomainError.defect("Invalid analysis input JSON")
         }
         return value
     }
     private func sqlParameterValues() throws -> TaxValue {
-        let value = try parse(sqlValues, shape: "array")
-        guard
-            (value.arrayValue ?? []).allSatisfy({
+        let text = sqlValues.isEmpty ? "[]" : sqlValues
+        guard let value = try? JSONDecoder().decode(TaxValue.self, from: Data(text.utf8)),
+            let items = value.arrayValue,
+            items.allSatisfy({
                 switch $0 {
                 case .array, .object: false
                 default: true
                 }
             })
-        else { throw APIError.invalidRequest("analysis.sqlParametersInvalid") }
+        else { throw DomainError.validation("analysis.sqlParametersInvalid") }
         return value
     }
     public func executionInput(requestId: String, offset: Int = 0) throws -> TaxValue {  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
@@ -672,7 +669,7 @@ public final class AnalysisModel {
             didChange?()
             return true
         } catch {
-            if generation == runRevision, stamp == executionSignature { self.error = Self.message(error) }
+            if generation == runRevision, stamp == executionSignature { self.error = error.localizedDescription }
             return false
         }
     }
@@ -680,7 +677,7 @@ public final class AnalysisModel {
     public func cancel() async {
         guard let request = activeRequest else { return }
         do { _ = try await service.analysisCancel(requestId: request) } catch {
-            if activeRequest == request { self.error = Self.message(error) }
+            if activeRequest == request { self.error = error.localizedDescription }
         }
     }
     private func queueHistoryWrite() {
@@ -777,7 +774,7 @@ public final class AnalysisModel {
                 plan: plan, row: row, requestId: "analysis-" + UUID().uuidString.lowercased())
             guard generation == drillRevision, stamp == querySignature else { return }
             drillResult = value
-        } catch { if generation == drillRevision { self.error = Self.message(error) } }
+        } catch { if generation == drillRevision { self.error = error.localizedDescription } }
     }
     public func runPivot() async {
         guard mode == .visual, !pivotConfig.values.isEmpty, !isPivotLoading else { return }
@@ -894,7 +891,7 @@ public final class AnalysisModel {
             queueLibrary()
         } catch {
             batching = false
-            self.error = Self.message(error)
+            self.error = error.localizedDescription
         }
     }
     private func json(_ value: TaxValue) -> String {
@@ -902,7 +899,7 @@ public final class AnalysisModel {
     }
     public func saveInput() throws -> TaxValue {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw APIError.invalidRequest("analysis.nameRequired")
+            throw DomainError.validation("analysis.nameRequired")
         }
         let query: TaxValue
         let plan = runPlan
@@ -991,7 +988,7 @@ public final class AnalysisModel {
             await didMutate?()
         } catch {
             if selectedEpoch == epoch, draftSignature == stamp {
-                savedFeedback = .init(error: true, message: Self.message(error))
+                savedFeedback = .init(error: true, message: error.localizedDescription)
             }
             await loadSavedList()
             await didMutate?()
@@ -1015,7 +1012,7 @@ public final class AnalysisModel {
             await didMutate?()
         } catch {
             if selectedEpoch == epoch, draftSignature == stamp {
-                savedFeedback = .init(error: true, message: Self.message(error))
+                savedFeedback = .init(error: true, message: error.localizedDescription)
             }
             await loadSavedList()
             await didMutate?()
@@ -1038,7 +1035,7 @@ public final class AnalysisModel {
             await loadSavedList()
             await didMutate?()
         } catch {
-            if epoch == selectedEpoch { savedFeedback = .init(error: true, message: Self.message(error)) }
+            if epoch == selectedEpoch { savedFeedback = .init(error: true, message: error.localizedDescription) }
             await loadSavedList()
             await didMutate?()
         }
@@ -1053,7 +1050,7 @@ public final class AnalysisModel {
             let value = try await service.analysisVersions(id: selected.id)
             guard epoch == selectedEpoch, selectedSaved?.version == version else { return }
             versions = value
-        } catch { if epoch == selectedEpoch { self.error = Self.message(error) } }
+        } catch { if epoch == selectedEpoch { self.error = error.localizedDescription } }
     }
     public func restoreVersion(_ version: Int) async {
         guard let selected = selectedSaved else { return }
@@ -1071,17 +1068,16 @@ public final class AnalysisModel {
         proposalPreview = nil
         defer { if generation == proposalRevision { isProposalLoading = false } }
         do {
-            let proposal = try JSONDecoder().decode(AnalysisEditProposal.self, from: Data(text.utf8))
-            guard proposal.savedAnalysisId == selected.id, proposal.baseVersion == selected.version else {
-                throw APIError.invalidRequest("analysis.proposalInvalid")
-            }
+            guard let proposal = try? JSONDecoder().decode(AnalysisEditProposal.self, from: Data(text.utf8)),
+                proposal.savedAnalysisId == selected.id, proposal.baseVersion == selected.version
+            else { throw DomainError.validation("analysis.proposalInvalid") }
             let value = try await service.analysisPreviewProposal(proposal)
             guard generation == proposalRevision, epoch == selectedEpoch, text == proposalJson else { return }
             guard value.baseVersion == selected.version, value.proposal == proposal else {
                 throw AnalysisDecode.failure("Proposal preview does not match the selected version")
             }
             proposalPreview = value
-        } catch { if generation == proposalRevision { self.error = Self.message(error) } }
+        } catch { if generation == proposalRevision { self.error = error.localizedDescription } }
     }
     public func generateProposal(instruction: String? = nil, model: String? = nil) async {
         guard !isProposalLoading, let selected = selectedSaved else { return }
@@ -1101,7 +1097,7 @@ public final class AnalysisModel {
             proposalJson = json(try TaxValue(encoding: value.proposal))
             proposalRevision = generation
             proposalPreview = value
-        } catch { if generation == proposalRevision { self.error = Self.message(error) } }
+        } catch { if generation == proposalRevision { self.error = error.localizedDescription } }
     }
     public func applyProposal() async {
         guard let preview = proposalPreview, let selected = selectedSaved, preview.baseVersion == selected.version,
@@ -1162,7 +1158,7 @@ public final class AnalysisModel {
             resultInputs = currentInputs
             resultRevision += 1
             didChange?()
-        } catch { self.error = Self.message(error) }
+        } catch { self.error = error.localizedDescription }
     }
     public func updateWorkbenchDraft(_ draft: AnalysisWorkbenchDraft) {
         batching = true
@@ -1212,7 +1208,7 @@ public final class AnalysisModel {
             ])
             raw["formulas"] = try parse(resultInputs.formulasJson, shape: "array")
             let file = try await service.analysisExport(result: result, context: raw, format: format)
-            guard let saveExport else { throw APIError.invalidRequest("Analysis export destination unavailable") }
+            guard let saveExport else { throw DomainError.defect("Analysis export destination unavailable") }
             _ = try await saveExport(file.data, file.filename)
         } catch { interchangeError = error.localizedDescription }
     }
