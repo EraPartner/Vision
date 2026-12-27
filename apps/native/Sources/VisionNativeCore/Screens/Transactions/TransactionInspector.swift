@@ -405,10 +405,16 @@ public final class TransactionAttachmentsModel {
     }
 
     /// The file name or thumbnail: Quick Look over a local copy. The other files follow, so its
-    /// arrows go through all of them.
+    /// arrows go through all of them. A failure is reported through `downloadError`.
     public func preview(_ attachment: OpenAPI.Attachment) async {
-        guard let file = try? await localCopy(attachment) else {
+        let file: URL
+        do {
+            file = try await localCopy(attachment)
+        } catch is CancellationError {
+            return
+        } catch {
             closePreview()
+            downloadError = APIError.wrapping(error)
             return
         }
         previewURLs = [file]

@@ -150,7 +150,7 @@ public enum BackupPassphrase {
     /// `getBackupPassphrase`: the environment value, else the stored one, else `nil`.
     public static func resolve(environment: [String: String], store: (any PassphraseStore)?) -> String? {
         if let value = environment[environmentKey], !value.isEmpty { return value }
-        // lint:allow discarded-error `isStoredButUnreadable` tells an unreadable store from none
+        // `isStoredButUnreadable` tells an unreadable store from none
         guard let stored = try? store?.read(), !stored.isEmpty else { return nil }
         return stored
     }

@@ -596,11 +596,17 @@ public final class OwesModel {
         isFetchingMoreRecent = true
         let version = recentVersion
         defer { if recentVersion == version { isFetchingMoreRecent = false } }
-        guard
-            let page = try? await service.recipientTransactions(
-                groupId: RecipientGroupID(rawValue: person.id.rawValue), offset: recentOffset, limit: Self.recentPageSize),
-            recentVersion == version
-        else { return }
+        let page: TransactionPage
+        do {
+            page = try await service.recipientTransactions(
+                groupId: RecipientGroupID(rawValue: person.id.rawValue), offset: recentOffset, limit: Self.recentPageSize)
+        } catch {
+            if recentVersion == version, !(error is CancellationError) {
+                post(.error, "txPage.loadMoreFailed", detail: errorText(error))
+            }
+            return
+        }
+        guard recentVersion == version else { return }
         let existing = Set(recent.map(\.id))
         recent += page.items.filter { !existing.contains($0.id) }
         recentOffset += page.items.count

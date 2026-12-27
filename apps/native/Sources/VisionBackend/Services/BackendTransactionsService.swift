@@ -234,6 +234,25 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         followUps.scheduleReconcile()
     }
 
+    public func createTransfer(
+        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
+        let created = try await call { session -> (outflow: TransactionID, inflow: TransactionID) in
+            let legs = try [outflow, inflow].map {
+                try TransactionsArea.createFields(WireValue(try JSONValue(encoding: $0)))
+            }
+            return try session.transaction {
+                let ids = try legs.map { fields in
+                    try TransactionsArea.create(session, fields: fields).data.decode(OpenAPI.Transaction.self).id
+                }
+                _ = try TransfersArea.mark(session, aId: ids[0], bId: ids[1])
+                return (outflow: ids[0], inflow: ids[1])
+            }
+        }
+        followUps.scheduleReconcile()
+        return created
+    }
+
     public func createRecipient(name: String) async throws -> CreatedRecipient {
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
         let input = RecipientsArea.CreateInput(name: name)

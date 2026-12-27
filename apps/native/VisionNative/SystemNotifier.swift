@@ -69,6 +69,7 @@ final class SystemNotifier: NSObject {
         content.sound = .default
         content.userInfo = [Self.linkKey: DestinationURL.encode(work.destination)]
         let request = UNNotificationRequest(identifier: work.id, content: content, trigger: nil)
+        // lint:allow fire-and-forget-task the work it reports is done, and a failure is logged
         Task { [logger] in
             guard await Self.authorizationStatus() == .authorized else { return }
             do { try await UNUserNotificationCenter.current().add(request) } catch {
@@ -90,6 +91,7 @@ final class SystemNotifier: NSObject {
         let previous = reminderWork
         let show = strings.t(.remindersShow)
         let snooze = strings.t(.remindersSnooze)
+        // lint:allow fire-and-forget-task held, and each run waits for the one before
         reminderWork = Task { [weak self] in
             await previous?.value
             guard let self else { return }
@@ -130,7 +132,9 @@ final class SystemNotifier: NSObject {
             content.threadIdentifier = paymentCategory
             content.userInfo = [laterBodyKey: reminder.laterBody]
             let trigger = UNCalendarNotificationTrigger(dateMatching: reminder.date, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
+            await DiagnosticLog.shared.attempt("schedule a payment reminder") {
+                try await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
+            }
         }
     }
 
@@ -143,15 +147,18 @@ final class SystemNotifier: NSObject {
         content.categoryIdentifier = paymentCategory
         content.threadIdentifier = paymentCategory
         content.userInfo = [laterBodyKey: body]
+        // lint:allow system-calendar the trigger reads the components in the same calendar
         let calendar = Calendar.current
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()) else { return }
         var date = calendar.dateComponents([.year, .month, .day], from: tomorrow)
         date.hour = 9
         let plain = id.hasPrefix(snoozedPrefix) ? String(id.dropFirst(snoozedPrefix.count)) : id
-        try? await UNUserNotificationCenter.current().add(
-            UNNotificationRequest(
-                identifier: snoozedPrefix + plain, content: content,
-                trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false)))
+        let request = UNNotificationRequest(
+            identifier: snoozedPrefix + plain, content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))
+        await DiagnosticLog.shared.attempt("put off a payment reminder") {
+            try await UNUserNotificationCenter.current().add(request)
+        }
     }
 
     // MARK: - Permission

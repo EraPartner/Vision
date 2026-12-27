@@ -20,7 +20,7 @@ public enum NativeSettingsAppearanceResolver {
         return physicalPixelCount > 6_000_000
     }
     public static func resolve(
-        theme: TaxValue?, settings: NativeAppSettings, date: Date = Date(), calendar: Calendar = .current,
+        theme: TaxValue?, settings: NativeAppSettings, date: Date = Date(), calendar: Calendar = PlannedDates.local,
         systemIsDark: Bool, physicalPixelCount: Double, isBuiltInDisplay: Bool? = nil, sessionTierOverride: VisualEffects? = nil,
         previousAppearance: ThemeAppearance = .dark
     ) -> NativeSettingsAppearance {

@@ -60,8 +60,7 @@ extension TransactionsModel {
     /// The sheet's primary button, Enter and ⌘Enter; Add anyway resubmits with
     /// `allowDuplicate`. An expense or income is one create (a 409 shows the duplicate
     /// prompt and notices `addTxn.duplicateError`); a transfer creates (or reuses) a payee
-    /// named after each counterpart account, posts the outflow and the inflow, then links
-    /// them. On success the form resets, the sheet closes and the created (outflow) row is
+    /// named after each counterpart account, then writes both legs and their link at once. On success the form resets, the sheet closes and the created (outflow) row is
     /// selected on `/transactions` (`navigate("/transactions", { replace, state })`).
     public func submitAdd(allowDuplicate: Bool = false) async {
         guard let form = addForm, !form.isPending else { return }
@@ -89,7 +88,7 @@ extension TransactionsModel {
                 .undoAddTransaction, [TransactionRow(created)],
                 files: form.files, stored: await attach(form.files, to: created.id),
                 again: form.transactionBody(format: format, allowDuplicate: true))
-            await finishAdd(created)
+            await finishAdd(created.id)
         } catch {
             if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
                 form.markDuplicate()
@@ -114,47 +113,33 @@ extension TransactionsModel {
             let (toRecipient, fromRecipient) = try await (toPayee, fromPayee)
             let memo = AddTransactionModel.trimmedOrNil(draft.memo)
             let comment = AddTransactionModel.trimmedOrNil(draft.comment)
-            let outflow = try await service.createTransaction(
-                OpenAPI.TransactionCreate(
-                    transactionDate: transactionDate, accountId: fromId, recipientId: toRecipient.id, memo: memo,
-                    amount: -magnitude, currency: currency, comment: comment))
-            let inflow: OpenAPI.Transaction
-            do {
-                inflow = try await service.createTransaction(
-                    OpenAPI.TransactionCreate(
-                        transactionDate: transactionDate, accountId: toId, recipientId: fromRecipient.id, memo: memo,
-                        amount: magnitude, currency: currency, comment: comment))
-            } catch {
-                // The legs are separate writes: a failed inflow must not leave the debit posted.
-                _ = try? await service.deleteTransaction(id: outflow.id)
-                throw error
+            let outflow = OpenAPI.TransactionCreate(
+                transactionDate: transactionDate, accountId: fromId, recipientId: toRecipient.id, memo: memo,
+                amount: -magnitude, currency: currency, comment: comment)
+            let inflow = OpenAPI.TransactionCreate(
+                transactionDate: transactionDate, accountId: toId, recipientId: fromRecipient.id, memo: memo,
+                amount: magnitude, currency: currency, comment: comment)
+            let ids = try await bulk.createTransfer(outflow: outflow, inflow: inflow)
+            // The rows of both legs, for the undo.
+            let legs = await DiagnosticLog.shared.attempt("transfer undo") {
+                try await service.transactions(withIds: [ids.outflow, ids.inflow])
             }
-            do {
-                try await bulk.markTransfer(outflow.id, inflow.id)
-            } catch {
-                // Unlinked legs would count as spending and income: take both back.
-                _ = try? await service.deleteTransaction(id: inflow.id)
-                _ = try? await service.deleteTransaction(id: outflow.id)
-                throw error
-            }
-            // The link changed both legs, so they are read again for the undo.
-            let legs = try? await service.transactions(withIds: [outflow.id, inflow.id])
-            let stored = await attach(form.files, to: outflow.id)
+            let stored = await attach(form.files, to: ids.outflow)
             if let legs, legs.count == 2 { recordCreation(.undoAddTransfer, legs.map(TransactionRow.init), stored: stored) }
-            await finishAdd(outflow)
+            await finishAdd(ids.outflow)
         } catch {
             post(.error, "transactions.createFailedTitle", detail: errorText(error))
             fetchedAt = nil
         }
     }
 
-    private func finishAdd(_ created: OpenAPI.Transaction) async {
+    private func finishAdd(_ created: TransactionID) async {
         addForm = nil
         dismissAdd()
         fetchedAt = nil
         selection.clear()
         // The selection is read and dropped by `sync`, which then selects the row in the first page.
-        let selected = Destination.transactions(.init(selection: created.id))
+        let selected = Destination.transactions(.init(selection: created))
         if case .transactions? = shell?.destination {
             shell?.replace(with: selected)
         } else if case .home? = shell?.destination {

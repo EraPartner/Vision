@@ -24,6 +24,31 @@ public final class DiagnosticLog: Sendable {
         failure(origin, diagnostic: "\(type(of: error)): \(error)")
     }
 
+    /// Runs work whose failure must not stop the caller: the failure goes to the log under
+    /// `origin` and the answer is nil. A cancelled task is not a failure. Use it instead of a
+    /// bare `try?`, which leaves no trace (the lint rule `discarded-error`).
+    @discardableResult
+    public func attempt<Value>(_ origin: String, _ work: () throws -> Value) -> Value? {
+        do {
+            return try work()
+        } catch {
+            if !(error is CancellationError) { failure(origin, error) }
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func attempt<Value>(
+        _ origin: String, isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> Value
+    ) async -> Value? {
+        do {
+            return try await work()
+        } catch {
+            if !(error is CancellationError) { failure(origin, error) }
+            return nil
+        }
+    }
+
     public func failure(_ origin: String, diagnostic: String) {
         let text = diagnostic.replacingOccurrences(
             of: #"(https?://[^\s?"']*)\?[^\s"'>]*"#, with: "$1?…", options: .regularExpression)

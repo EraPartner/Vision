@@ -13,6 +13,7 @@ final class PageSwipeView: NSView {
     var canGo: @MainActor (Side) -> Bool = { _ in false }
     var go: @MainActor (Side) -> Void = { _ in }
 
+    // lint:allow explicit-any the token AppKit returns for removeMonitor
     private var monitor: Any?
     private var gesture = Gesture.none
     private var arrow: SwipeArrowView?
@@ -46,11 +47,11 @@ final class PageSwipeView: NSView {
             return switch event.buttonNumber {
             case 3: .back
             case 4: .forward
-            default: nil
+            default: nil  // lint:allow switch-default a button number, not an enum
             }
         // Fingers to the right show the page before.
         case .swipe where event.deltaX != 0: return event.deltaX > 0 ? .back : .forward
-        default: return nil
+        default: return nil  // lint:allow switch-default AppKit event types
         }
     }
 

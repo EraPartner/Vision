@@ -69,6 +69,7 @@ struct NewTransactionIntent: AppIntent {
 
 /// A receipt from the share menu, Finder's Quick Actions or a shortcut: the form opens with what
 /// it says filled in, and nothing is added before Add is pressed.
+// lint:allow dead-declaration the system finds it through App Intents
 struct NewTransactionFromReceiptIntent: AppIntent {
     static let title: LocalizedStringResource = "New Transaction from Receipt"
     static let description = IntentDescription(
@@ -91,6 +92,7 @@ struct NewTransactionFromReceiptIntent: AppIntent {
     }
 }
 
+// lint:allow dead-declaration the system finds it through App Intents
 struct SearchTransactionsIntent: AppIntent {
     static let title: LocalizedStringResource = "Search Transactions"
     static let description = IntentDescription("Shows the transactions that match a text.")
@@ -107,8 +109,10 @@ struct SearchTransactionsIntent: AppIntent {
 }
 
 /// The search the system itself offers for an app: Siri's "Search Vision for…" and Spotlight.
+// lint:allow dead-declaration the system finds it through App Intents
 struct SearchInVisionIntent: ShowInAppSearchResultsIntent {
     static let title: LocalizedStringResource = "Search in Vision"
+    // lint:allow dead-declaration the system finds it through App Intents
     static let searchScopes: [StringSearchScope] = [.general]
 
     @Parameter(title: "Text") var criteria: StringSearchCriteria
@@ -131,6 +135,7 @@ struct BackUpIntent: AppIntent {
     }
 }
 
+// lint:allow dead-declaration the system finds it through App Intents
 struct SetBalancesHiddenIntent: AppIntent {
     static let title: LocalizedStringResource = "Hide or Show Balances"
     static let description = IntentDescription("Draws every amount in Vision as dots, or shows them again.")
@@ -162,6 +167,7 @@ struct HideBalancesFocusFilter: SetFocusFilterIntent {
         DisplayRepresentation(title: "Hide balances", subtitle: hidesBalances ? "On" : "Off")
     }
 
+    // lint:allow dead-declaration the system finds it through App Intents
     static func suggestedFocusFilters(for context: FocusFilterSuggestionContext) async -> [HideBalancesFocusFilter] {
         let filter = HideBalancesFocusFilter()
         filter.hidesBalances = true
@@ -291,7 +297,7 @@ struct UpcomingPaymentsIntent: AppIntent {
         else { throw VisionIntentError.notReady }
         let strings = shell.shellModel.strings
         let lines = ShortcutAnswers.upcomingLines(
-            payments, strings: strings, settings: shell.shellModel.settings, now: Date(), calendar: .current)
+            payments, strings: strings, settings: shell.shellModel.settings, now: Date(), calendar: PlannedDates.local)
         return .result(value: lines, dialog: "\(ShortcutAnswers.upcoming(lines, strings: strings))")
     }
 }
@@ -343,6 +349,7 @@ struct AccountBalanceIntent: AppIntent {
 enum VisionIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notReady, locked, balancesHidden, noBalance, noPayee, noAmount, notAReceipt
 
+    // lint:allow dead-declaration the system finds it through App Intents
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notReady: "Vision is not ready. Open it and try again."
@@ -356,9 +363,12 @@ enum VisionIntentError: Error, CustomLocalizedStringResourceConvertible {
     }
 }
 
+// lint:allow dead-declaration the system finds it through App Intents
 struct VisionShortcuts: AppShortcutsProvider {
+    // lint:allow dead-declaration the system finds it through App Intents
     static let shortcutTileColor: ShortcutTileColor = .teal
 
+    // lint:allow dead-declaration the system finds it through App Intents
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: NewTransactionIntent(),

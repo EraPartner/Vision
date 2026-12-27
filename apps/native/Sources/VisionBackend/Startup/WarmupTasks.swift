@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// The mutable `warmupStatus` record `main.ts` owns: a tri-state flag per warm task
 /// ('pending' | 'ready' | 'failed'), written by reference as the TypeScript writes it.
@@ -164,7 +165,7 @@ public enum WarmupTasks {
                 return true
             }
             guard proceed else { return }
-            do { try await fn() } catch { }
+            await DiagnosticLog.shared.attempt(name) { try await fn() }
             running.withLock { $0 = false }
         }
     }

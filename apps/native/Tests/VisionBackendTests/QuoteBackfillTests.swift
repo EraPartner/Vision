@@ -53,17 +53,11 @@ import VisionNativeCore
         }
     }
 
-    /// The refresh runs after the answer: poll until `done` holds, at most ten seconds.
+    /// The refresh runs after the answer: poll until `done` holds.
     static func eventually(
         _ database: BackendDatabase, _ done: @escaping ([String: Double]) -> Bool
     ) async throws -> [String: Double] {
-        var closes: [String: Double] = [:]
-        for _ in 0..<400 {
-            closes = try await stored(database)
-            if done(closes) { return closes }
-            try await Task.sleep(nanoseconds: 25_000_000)
-        }
-        return closes
+        try await polled({ try await stored(database) }, until: done)
     }
 
     @Test func transactionEditsBackfillAndPruneThePriceHistory() async throws {

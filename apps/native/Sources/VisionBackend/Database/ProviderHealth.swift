@@ -10,8 +10,10 @@ enum ProviderHealth {
     /// is not worth failing the work it describes.
     static func record(_ provider: String, failure: (any Error)? = nil, in database: BackendDatabase) async {
         if failure is NetworkBlockedError || failure is CancellationError { return }
-        _ = try? await database.run { session in
-            try record(session, provider, failure: failure.map(failureText))
+        await DiagnosticLog.shared.attempt("provider health") {
+            try await database.run { session in
+                try record(session, provider, failure: failure.map(failureText))
+            }
         }
     }
 

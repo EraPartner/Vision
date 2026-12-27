@@ -212,7 +212,7 @@ import VisionNativeCore
 
     // MARK: - The forecast methods (A05-12, A05-15, A05-16)
 
-    private static func method(_ id: String, of payload: WireObject) throws -> WireObject {  // lint:allow raw-id the forecast method's id text, not a database id
+    private static func method(_ id: String, of payload: WireObject) throws -> WireObject {
         try #require(payload["methods"]?.arrayValue?.first { $0.objectValue?["id"]?.stringValue == id }?.objectValue)
     }
 

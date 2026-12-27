@@ -189,22 +189,24 @@ public actor BackupService {
             persist: { id in try await store.updateSettings { $0["backupDeviceId"] = .string(id) } })
     }
 
-    private func passphraseStore() async -> (any PassphraseStore)? {
-        guard let id = try? await deviceId() else { return nil }
-        return passphraseStoreFactory(id)
+    private func passphraseStore() async throws -> (any PassphraseStore)? {
+        passphraseStoreFactory(try await deviceId())
     }
 
     /// `getBackupPassphrase`.
     public func passphrase() async -> String? {
         if let value = context.environment[BackupPassphrase.environmentKey], !value.isEmpty { return value }
-        return BackupPassphrase.resolve(environment: [:], store: await passphraseStore())
+        let store = await DiagnosticLog.shared.attempt("backup passphrase") { try await passphraseStore() }
+        return BackupPassphrase.resolve(environment: [:], store: store ?? nil)
     }
 
     /// The passphrase a new backup is encrypted with, `nil` when none is configured. Throws
-    /// when one is stored but cannot be read (Astra report 1, finding 24).
+    /// when one is stored but cannot be read (Astra report 1, finding 24), or when the device id
+    /// that names it cannot be.
     func encryptingPassphrase() async throws -> String? {
-        if let secret = await passphrase() { return secret }
-        if BackupPassphrase.isStoredButUnreadable(store: await passphraseStore()) {
+        let store = try await passphraseStore()
+        if let secret = BackupPassphrase.resolve(environment: context.environment, store: store) { return secret }
+        if BackupPassphrase.isStoredButUnreadable(store: store) {
             throw BackupFailure(BackupPassphrase.unreadableMessage)
         }
         return nil
@@ -212,12 +214,17 @@ public actor BackupService {
 
     /// `backup:get-encryption-status`.
     public func encryptionStatus() async -> PassphraseStatus {
-        BackupPassphrase.status(environment: context.environment, store: await passphraseStore())
+        let store = await DiagnosticLog.shared.attempt("backup encryption status") { try await passphraseStore() }
+        return BackupPassphrase.status(environment: context.environment, store: store ?? nil)
     }
 
     /// `backup:set-passphrase` (the handler trims the value).
     public func setPassphrase(_ passphrase: String) async -> PassphraseUpdateResult {
-        BackupPassphrase.set(Self.trimPassphrase(passphrase), store: await passphraseStore())
+        do {
+            return BackupPassphrase.set(Self.trimPassphrase(passphrase), store: try await passphraseStore())
+        } catch {
+            return PassphraseUpdateResult(success: false, available: true, error: backupErrorString(error))
+        }
     }
 
     private static func trimPassphrase(_ value: String) -> String {

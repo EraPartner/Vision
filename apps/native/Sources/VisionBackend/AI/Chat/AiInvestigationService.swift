@@ -658,7 +658,7 @@ struct AiInvestigationService {
             guard step.state == "completed" else { return [] }  // lint:allow string-literal-compare the TS literals, compared as recorded
             let result = step.result
             let data = AiInvestigationRepository.field(result, "data")
-            if [documentsStep, retryId(documentsStep)].contains(step.stepId), case .array(let citations)? = data {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if [documentsStep, retryId(documentsStep)].contains(step.stepId), case .array(let citations)? = data {
                 return citations.map { passage in
                     let object = passage.objectValue ?? WireObject()
                     var locator: [String] = []
@@ -729,7 +729,7 @@ struct AiInvestigationService {
                     ]))
                 ]
             }
-            if [savedAnalysisStep, retryId(savedAnalysisStep)].contains(step.stepId), let data, data != .null {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if [savedAnalysisStep, retryId(savedAnalysisStep)].contains(step.stepId), let data, data != .null {
                 let object = data.objectValue ?? WireObject()
                 return [
                     .object(WireObject([
@@ -1234,14 +1234,15 @@ struct AiInvestigationService {
                     if revisedSteps.count > planSteps.count {
                         let retrySteps = Array(revisedSteps.dropFirst(planSteps.count))
                         plan = revised
-                        _ = try? await database.run { session in
-                            try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
-                        }
+                        // Together, so a resumed run never finds steps its stored plan does not have.
                         try await database.run { session in
-                            try AiInvestigationRepository.seedSteps(
-                                session, id: id, stepIds: retrySteps.compactMap {
-                                    $0.objectValue?["id"]?.stringValue
-                                })
+                            try session.transaction {
+                                _ = try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
+                                try AiInvestigationRepository.seedSteps(
+                                    session, id: id, stepIds: retrySteps.compactMap {
+                                        $0.objectValue?["id"]?.stringValue
+                                    })
+                            }
                         }
                         if let cancelled = try await executeSteps(
                             id: id, steps: retrySteps, request: request, budget: budget,

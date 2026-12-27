@@ -26,6 +26,7 @@ extension ShellController: NSMenuItemValidation, @MainActor NSServicesMenuReques
 
     /// Asked by macOS before it lists the devices nearby.
     @objc(validRequestorForSendType:returnType:)
+    // lint:allow dead-declaration AppKit calls it, as part of its Services protocol
     func validRequestor(
         forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
     ) -> Any? {  // lint:allow explicit-any NSResponder's own signature
@@ -36,6 +37,7 @@ extension ShellController: NSMenuItemValidation, @MainActor NSServicesMenuReques
     }
 
     /// The photo or scan arrived.
+    // lint:allow dead-declaration AppKit calls it, as part of its Services protocol
     func readSelection(from pasteboard: NSPasteboard) -> Bool {
         attachFiles(on: pasteboard)
     }

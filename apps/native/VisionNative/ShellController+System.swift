@@ -51,6 +51,7 @@ extension ShellController {
         }
         reminderUpdate?.cancel()
         let catalog = shellModel.strings
+        // lint:allow fire-and-forget-task held, and cancelled by the next update
         reminderUpdate = Task { [weak self] in
             let window = PaymentReminders.window(now: Date(), timeZone: .current)
             guard
@@ -101,6 +102,7 @@ extension ShellController {
 
     /// The Focus that was on before Vision started. Without one macOS throws and nothing changes.
     func readFocusFilter() {
+        // lint:allow fire-and-forget-task one read at launch, and nothing waits for it
         Task { [weak self] in
             guard let filter = try? await HideBalancesFocusFilter.current else { return }
             self?.focusDidChange(hidesBalances: filter.hidesBalances)
@@ -117,7 +119,7 @@ extension ShellController {
             entries: MenuBarMenu.entries(
                 appName: Self.appName, strings: shellModel.strings,
                 payments: shellModel.shellNotifications?.upcoming.upcoming, settings: shellModel.settings,
-                isLocked: AppLock.shared.isLocked || !menuContext.isReady, now: Date(), calendar: .current))
+                isLocked: AppLock.shared.isLocked || !menuContext.isReady, now: Date(), calendar: PlannedDates.local))
     }
 
     /// `true` when the menu may have something new to show.
@@ -163,7 +165,7 @@ extension ShellController {
             link = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
         case Self.pageActivityType:
             link = activity.userInfo?[Self.linkKey] as? String
-        default:
+        default:  // lint:allow switch-default activity types are strings
             link = nil
         }
         guard let link, DestinationURL.decode(link) != nil else { return false }

@@ -81,9 +81,9 @@ struct ResearchDossierEvidenceView: View {
             HStack(alignment: .top, spacing: 16) {
                 ResearchDossierField(label: strings.t(.dossiersFieldSourceDate)) {
                     VisionDateField(
-                        day: PlannedDay(ymd: item?.source.sourceDate, calendar: .current), placeholder: "",
+                        day: PlannedDay(ymd: item?.source.sourceDate, calendar: PlannedDates.local), placeholder: "",
                         allowClear: true,
-                        settings: shell.settings, strings: strings, calendar: .current
+                        settings: shell.settings, strings: strings, calendar: PlannedDates.local
                     ) { day in
                         mutate { $0.source.sourceDate = day?.ymd }
                     }.submitScope()

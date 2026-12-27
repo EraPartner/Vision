@@ -2,8 +2,8 @@ import Dispatch
 import Foundation
 import Synchronization
 
-/// Ban-list lint for the Swift in apps/native/Sources, generated files included (Swift owns
-/// them now). It runs in the pre-commit hook when Swift sources are staged:
+/// Ban-list lint for the Swift of the app, its tests and these tools, generated files included
+/// (Swift owns them now). It runs in the pre-commit hook when Swift sources are staged:
 ///
 ///     swift run --package-path apps/native/Tools vision-native-lint
 ///         check against the baseline
@@ -15,10 +15,18 @@ import Synchronization
 /// apps/native/lint-baseline.txt; the total per rule may only go down. Annotated hits are not
 /// counted for either kind.
 ///
-/// It also fails when two .swift files in one Sources or Tests target share a basename, which
+/// A `lint:allow` that no longer suppresses anything counts too (`unused-allow`), so exceptions
+/// disappear with their cause.
+///
+/// `RepositoryChecks` adds the checks that are not about one line: the language safety settings are
+/// still on, and no two ADRs share a number. It also fails when two .swift files in one Sources or Tests target share a basename, which
 /// Xcode rejects with an error the CI build log does not show next to the module errors.
 public enum NativeLint {
-    public static let sourcesDirectory = "apps/native/Sources"
+    /// Every tree of Swift sources. A rule's scope picks the files it applies to.
+    static let scannedDirectories = [
+        "apps/native/Sources", "apps/native/VisionNative", "apps/native/Tests", "apps/native/Tools/Sources",
+        "apps/native/Tools/Tests",
+    ]
     public static let baselineFile = "apps/native/lint-baseline.txt"
     static let targetRoots = ["apps/native/Sources", "apps/native/Tests"]
 
@@ -41,25 +49,28 @@ public enum NativeLint {
     // MARK: Scanning
 
     private static let allow = Pattern(#"lint:allow\s+([a-z-]+)\s+(\S.*)$"#)
+    private static let allowMark = Array("lint:allow".utf8)
     private static let closingComment = Pattern(#"\*/\s*$"#)
 
-    /// True when the comment text carries a `lint:allow` for `rule` with a reason.
-    private static func allows(_ comment: [UInt8], _ rule: String) -> Bool {
-        guard !comment.isEmpty else { return false }
+    /// The rule of the comment's `lint:allow`, when it has a reason.
+    private static func allowedRule(_ comment: [UInt8]) -> String? {
+        guard contains(comment, allowMark) else { return nil }
         let text = String(decoding: comment, as: UTF8.self)
         let ns = text as NSString
-        guard let match = allow.regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
-            ns.substring(with: match.range(at: 1)) == rule
-        else { return false }
+        guard let match = allow.regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length))
+        else { return nil }
         let reason = closingComment.replace(ns.substring(with: match.range(at: 2)), with: "")
-        return !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return ns.substring(with: match.range(at: 1))
     }
 
-    /// True when the line or a comment-only line directly above carries a valid lint:allow.
-    private static func allowed(_ lexed: LexedSource, _ index: Int, _ rule: String) -> Bool {
-        if allows(lexed.comments[index], rule) { return true }
+    /// The line of the valid `lint:allow` for `rule`: `index` itself or a comment-only line above.
+    static func allowance(_ lexed: LexedSource, _ index: Int, _ rule: String) -> Int? {
+        if allowedRule(lexed.comments[index]) == rule { return index }
         let previous = index - 1
-        return previous >= 0 && isBlank(lexed.code[previous]) && allows(lexed.comments[previous], rule)
+        guard previous >= 0, isBlank(lexed.code[previous]), allowedRule(lexed.comments[previous]) == rule
+        else { return nil }
+        return previous
     }
 
     private static func isBlank(_ line: [UInt8]) -> Bool {
@@ -71,15 +82,36 @@ public enum NativeLint {
     }
 
     public static func scanSource(_ source: [UInt8], file: String) -> [Hit] {
+        scan(source, file: file).hits
+    }
+
+    /// One file's hits, and what the checks over the whole tree need from it.
+    struct FileScan: Sendable {
+        var hits: [Hit] = []
+        /// `lint:allow` comments by line, less those that suppressed a hit.
+        var unusedAllows: [Int: String] = [:]
+        var names = DeadDeclarations.Names()
+    }
+
+    static func scan(_ source: [UInt8], file: String) -> FileScan {
         let lexed = SwiftLexer.lex(source)
+        let scope = RuleScope.of(file)
+        var unusedAllows: [Int: String] = [:]
+        for (index, comment) in lexed.comments.enumerated() {
+            if let rule = allowedRule(comment) { unusedAllows[index] = rule }
+        }
         var rawLines: [Substring]?
         var hits: [Hit] = []
         for (index, line) in lexed.code.enumerated() where !isBlank(line) {
             var code: String?
-            for rule in lintRules where rule.mayMatch(line) {
+            for rule in lintRules where rule.scope == scope && rule.mayMatch(line) {
                 let text = code ?? String(decoding: line, as: UTF8.self)
                 code = text
-                guard rule.matches(text, file), !allowed(lexed, index, rule.id) else { continue }
+                guard rule.matches(text, file) else { continue }
+                if let allowance = allowance(lexed, index, rule.id) {
+                    unusedAllows[allowance] = nil
+                    continue
+                }
                 if rawLines == nil {
                     rawLines = String(decoding: source, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
                 }
@@ -89,7 +121,9 @@ public enum NativeLint {
                     text: raw.trimmingCharacters(in: .whitespacesAndNewlines)))
             }
         }
-        return hits
+        return FileScan(
+            hits: hits, unusedAllows: unusedAllows,
+            names: DeadDeclarations.names(source: source, lexed: lexed, file: file))
     }
 
     /// Every .swift file below `directory` (symbolic links are not followed into), sorted.
@@ -122,20 +156,34 @@ public enum NativeLint {
 
     /// Hits of every .swift file below `root`, with paths relative to `relativeTo`.
     public static func scanTree(root: String, relativeTo: String) throws -> [Hit] {
-        let files = swiftFiles(below: root)
+        try scanFiles(swiftFiles(below: root), relativeTo: relativeTo).flatMap(\.scan.hits)
+    }
+
+    static func scanFiles(_ files: [String], relativeTo: String) throws -> [(file: String, scan: FileScan)] {
         // One result slot per file, filled in parallel and joined in file order.
-        let results = Mutex<[Result<[Hit], ToolError>?]>(Array(repeating: nil, count: files.count))
+        let results = Mutex<[Result<FileScan, ToolError>?]>(Array(repeating: nil, count: files.count))
         DispatchQueue.concurrentPerform(iterations: files.count) { index in
             let full = files[index]
-            let result: Result<[Hit], ToolError>
+            let result: Result<FileScan, ToolError>
             if let data = FileManager.default.contents(atPath: full) {
-                result = .success(scanSource([UInt8](data), file: relative(full, to: relativeTo)))
+                result = .success(scan([UInt8](data), file: relative(full, to: relativeTo)))
             } else {
                 result = .failure(ToolError("cannot read \(full)"))
             }
             results.withLock { $0[index] = result }
         }
-        return try results.withLock { slots in try slots.flatMap { try $0?.get() ?? [] } }
+        return try results.withLock { slots in
+            try zip(files, slots).map { (relative($0, to: relativeTo), try $1?.get() ?? FileScan()) }
+        }
+    }
+
+    /// The `lint:allow` comments that suppressed nothing, once `DeadDeclarations` has used its own.
+    static func unusedAllows(_ scans: [(file: String, scan: FileScan)]) -> [Hit] {
+        scans.flatMap { file, scan in
+            scan.unusedAllows.sorted { $0.key < $1.key }.map {
+                Hit(rule: unusedAllowRule, file: file, line: $0.key + 1, text: "lint:allow \($0.value)")
+            }
+        }
     }
 
     // MARK: Baseline
@@ -279,7 +327,10 @@ public enum NativeLint {
     /// Lints the repository at `repo`. `--update-baseline` lowers the baseline first;
     /// `--init-baseline` writes the current counts as the baseline (for a deliberate re-scope).
     public static func run(repo: String, arguments: [String]) throws -> Report {
-        let hits = try scanTree(root: path(repo, sourcesDirectory), relativeTo: repo)
+        let files = scannedDirectories.flatMap { swiftFiles(below: path(repo, $0)) }
+        var scans = try scanFiles(files, relativeTo: repo)
+        let dead = DeadDeclarations.resolve(&scans)
+        let hits = scans.flatMap(\.scan.hits) + dead + unusedAllows(scans)
         let baselinePath = path(repo, baselineFile)
         let current = countHits(hits)
         if arguments.contains("--init-baseline") {
@@ -297,6 +348,7 @@ public enum NativeLint {
         let failures =
             duplicateBasenames(roots: targetRoots.map { path(repo, $0) }, relativeTo: repo)
             + evaluate(hits, baseline: baseline)
+            + RepositoryChecks.failures(repo: repo)
         let summary = lintRules.filter { $0.kind == .ratchet }.map {
             "\($0.id): \(ruleTotal(current, $0.id)) (baseline \(ruleTotal(baseline, $0.id)))"
         }

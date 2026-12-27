@@ -48,11 +48,11 @@ public struct SettingsWriteError: Error, Equatable, LocalizedError, Sendable {
         do {
             _ = try await previous?.value
         } catch APIError.backendUnavailable {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         } catch DomainError.validation {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         } catch APIError.client(let refusal) where refusal.code == .validationError {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         }
     }
 }
@@ -121,7 +121,7 @@ public actor SettingsWriter {
     public func suspendAndDrain() async {
         guard lifetime != .retired else { return }
         lifetime = .suspended
-        for task in Array(pending.values) { _ = try? await task.value }
+        for task in Array(pending.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
 
     public func resumeAfterFailedRestore() {

@@ -115,17 +115,19 @@ final class ResearchStack: Sendable {
         /// `tryReserveDay`: one atomic upsert that stops at the limit.
         private func takeFromDay(_ provider: String, _ instant: Double, limit: Double) async -> Bool {
             guard let day = try? CalendarDays.utcDay(epochMilliseconds: Int(instant)) else { return false }
-            let reserved = try? await database.run { session in
-                try session.row(
-                    """
-                    INSERT INTO provider_quota (provider, window_date, count, updated_at)
-                    VALUES (?, ?, 1, now())
-                    ON CONFLICT (provider, window_date)
-                    DO UPDATE SET count = provider_quota.count + 1, updated_at = now()
-                    WHERE provider_quota.count + 1 <= ?
-                    RETURNING count
-                    """,
-                    [.text(provider), .text(day), .integer(Int64(limit))]) != nil
+            let reserved = await DiagnosticLog.shared.attempt("provider quota") {
+                try await database.run { session in
+                    try session.row(
+                        """
+                        INSERT INTO provider_quota (provider, window_date, count, updated_at)
+                        VALUES (?, ?, 1, now())
+                        ON CONFLICT (provider, window_date)
+                        DO UPDATE SET count = provider_quota.count + 1, updated_at = now()
+                        WHERE provider_quota.count + 1 <= ?
+                        RETURNING count
+                        """,
+                        [.text(provider), .text(day), .integer(Int64(limit))]) != nil
+                }
             }
             return reserved ?? false
         }
@@ -230,7 +232,7 @@ final class ResearchStack: Sendable {
         // `Date.now()` through the session clock (the replay's wall); the session only fails
         // to open when the database is gone, where the system clock stands in.
         let clock: @Sendable () async -> Double = { @Sendable in
-            (try? await database.run { session in Double(session.currentInstant().ms) })
+            (try? await database.run { session in Double(session.currentInstant().ms) })  // lint:allow hidden-read-failure the system clock stands in
                 ?? (Date().timeIntervalSince1970 * 1000).rounded(.down)
         }
         self.cache = Cache(now: clock)

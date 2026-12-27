@@ -51,7 +51,7 @@ struct ResearchForecastChart: View {
     private var tickMonths: Int {
         guard let first = points.first.flatMap({ date($0.date) }), let last = points.last.flatMap({ date($0.date) })
         else { return 6 }
-        let span = Calendar.current.dateComponents([.month], from: first, to: last).month ?? 0
+        let span = PlannedDates.local.dateComponents([.month], from: first, to: last).month ?? 0
         return [1, 3, 6, 12, 24, 60].first { span / $0 <= 8 } ?? 60
     }
 

@@ -302,7 +302,7 @@ enum ReceiptDates {
             // December 24, 2026
             guard third.gap.contains(","), let month = month(first.text) else { return nil }
             return valid(third.text, month: String(month), second.text)
-        default:
+        default:  // lint:allow switch-default the other orders of three parts are no date
             return nil
         }
     }

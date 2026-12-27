@@ -63,7 +63,7 @@ public enum AttachmentIntake: Sendable {
     /// The file on disk, for Quick Look, in a folder of its own.
     static func temporaryCopy(_ file: AttachmentUpload) -> URL? {
         // Without the copy there is no preview, which is all this is for.
-        try? HandedOutFiles.write(file.data, name: file.name)
+        DiagnosticLog.shared.attempt("attachment preview copy") { try HandedOutFiles.write(file.data, name: file.name) }
     }
 
     // MARK: Pasteboard

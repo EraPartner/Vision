@@ -1427,7 +1427,7 @@ public final class TransactionsModel {
         }
         // Already sent (a read or quit flushed it): the server puts it back.
         guard let request = sentDeletes.removeValue(forKey: row.id) else { return }
-        // lint:allow discarded-error a delete that failed put the row back and said so itself
+        // A delete that failed put the row back and said so itself
         guard let restore = try? await request.value else { return }
         do {
             try await restore()

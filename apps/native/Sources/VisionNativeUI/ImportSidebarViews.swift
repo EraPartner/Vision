@@ -157,14 +157,14 @@ struct ImportExportCard: View {
                         day: model.filters.startDate, placeholder: strings.t(.plannedPageLinkPickDate),
                         allowClear: true, clearLabel: strings.t(.commonClear),
                         accessibilityName: strings.t(.importPageStartDate), settings: settings, strings: strings,
-                        calendar: .current, onChange: { model.filters.startDate = $0 })
+                        calendar: PlannedDates.local, onChange: { model.filters.startDate = $0 })
                 }
                 ImportField(label: strings.t(.importPageEndDate)) {
                     VisionDateField(
                         day: model.filters.endDate, placeholder: strings.t(.plannedPageLinkPickDate),
                         allowClear: true, clearLabel: strings.t(.commonClear),
                         accessibilityName: strings.t(.importPageEndDate), settings: settings, strings: strings,
-                        calendar: .current, onChange: { model.filters.endDate = $0 })
+                        calendar: PlannedDates.local, onChange: { model.filters.endDate = $0 })
                 }
                 ImportField(label: strings.t(.importPageBankAccounts)) {
                     MultiSelectPicker(

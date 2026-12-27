@@ -408,7 +408,7 @@ public final class AnalysisModel {
         changed(query: true)
         if let request {
             let service = service
-            Task { _ = try? await service.analysisCancel(requestId: request) }
+            Task { _ = try? await service.analysisCancel(requestId: request) }  // lint:allow discarded-error the service logs its failure
         }
     }
     /// Every field of the analysis being written, back to a new analysis; one place, so that nothing of

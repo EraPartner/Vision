@@ -392,18 +392,22 @@ struct ResearchMappingService: Sendable {
 
     /// `investments.getById`: the row or nil.
     func holding(_ investmentId: Int) async -> Holding? {  // lint:allow raw-id the investments table id the resolve pre-seeds from
-        (try? await database.run { session -> Holding? in
-            guard
-                let row = try session.row(
-                    "SELECT name, currency, price_provider, price_provider_id FROM investments WHERE id = ?",
-                    [.integer(Int64(investmentId))])
-            else { return nil }
-            return Holding(
-                name: try row.text("name"),
-                currency: try? row.optionalText("currency"),
-                priceProvider: try? row.optionalText("price_provider"),
-                priceProviderId: try? row.optionalText("price_provider_id"))
-        }) ?? nil
+        await DiagnosticLog.shared.attempt("research holding") {
+            try await database.run { session in try Self.holding(session, investmentId) }
+        } ?? nil
+    }
+
+    // lint:allow raw-id the investments table id the resolve pre-seeds from
+    private static func holding(_ session: BackendSession, _ investmentId: Int) throws -> Holding? {
+        try session.row(
+            "SELECT name, currency, price_provider, price_provider_id FROM investments WHERE id = ?",
+            [.integer(Int64(investmentId))]
+        ).map { row in
+            Holding(
+                name: try row.text("name"), currency: try row.optionalText("currency"),
+                priceProvider: try row.optionalText("price_provider"),
+                priceProviderId: try row.optionalText("price_provider_id"))
+        }
     }
 
     // MARK: resolve

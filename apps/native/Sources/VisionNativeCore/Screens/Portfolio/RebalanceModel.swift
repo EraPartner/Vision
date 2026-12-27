@@ -107,7 +107,7 @@ public final class RebalanceModel {
             return
         }
         if ratesToEur[from] == nil || ratesToEur[target] == nil {
-            let rates = (try? await service.ratesToEur()) ?? [:]
+            let rates = (try? await service.ratesToEur()) ?? [:]  // lint:allow hidden-read-failure the service logs it, and the amounts are emptied as documented above
             guard draftCurrency == from, currency == target else { return }
             ratesToEur = rates
         }
@@ -396,9 +396,9 @@ public final class RebalanceModel {
                 plans = try decodePlans(value.value)
                 setting = value
                 if plans.contains(where: { $0.cashCapCurrency.map { $0 != currency } ?? false }) {
-                    let rates = (try? await service.ratesToEur()) ?? [:]
+                    let rates = await DiagnosticLog.shared.attempt("rebalance rates") { try await service.ratesToEur() }
                     guard token == plansRevision, !Task.isCancelled else { return }
-                    ratesToEur = rates
+                    ratesToEur = rates ?? ratesToEur
                 }
                 plansError = nil
                 plansTime = now()
