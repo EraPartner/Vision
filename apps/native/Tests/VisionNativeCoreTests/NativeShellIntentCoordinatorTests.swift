@@ -3,6 +3,14 @@ import Testing
 
 @testable import VisionNativeCore
 
+extension NativeShellIntentCoordinator {
+    /// A coordinator whose clock stands still. A file is handed over for 30 seconds, and a busy
+    /// runner takes longer than that between two steps of a test.
+    static func stopped() -> NativeShellIntentCoordinator {
+        NativeShellIntentCoordinator(now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    }
+}
+
 @MainActor @Suite("Native session intent ownership")
 struct NativeShellIntentCoordinatorTests {
     private let ready = NativeShellIntentCoordinator.Readiness(

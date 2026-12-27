@@ -167,7 +167,8 @@ import Testing
             exchangeRates: ExchangeRatesModel(service: FakeExchangeRatesService()), admin: AdminFixture.screens(),
             planned: PlannedFixture.idleModel(), imports: imports, transactions: TransactionsFixture.idleModel(),
             accounts: AccountsFixture.idleModel(), categories: CategoriesFixture.idleModel(),
-            recipients: RecipientsFixture.idleModel(), loadSettings: { NativeAppSettings() })
+            recipients: RecipientsFixture.idleModel(), nativeIntents: .stopped(),
+            loadSettings: { NativeAppSettings() })
     }
 
     /// A file opened while another import runs is there when that import ends.
