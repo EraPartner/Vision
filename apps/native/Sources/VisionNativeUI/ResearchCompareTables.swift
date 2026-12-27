@@ -170,7 +170,7 @@ struct ResearchCompareFundamentalsView: View {
                                         .background(
                                             model.state.sort == metric.id ? theme.foreground.opacity(0.04) : .clear
                                         )
-                                        .help(flag.map { $0.reasonText(strings) } ?? "")
+                                        .help(flag.map { $0.reasonText(shell.strings) } ?? "")
                                 }
                             }
                         }

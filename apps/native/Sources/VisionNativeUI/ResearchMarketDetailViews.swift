@@ -183,21 +183,7 @@ struct ResearchMarketScorecardView: View {
         case nil: return .muted
         }
     }
-    private enum RatingChange: String { case up, upgrade, down, downgrade }
 
-    /// The arrow of an analyst action; VoiceOver skips one that kept its rating.
-    @ViewBuilder private func ratingChange(_ action: String?) -> some View {
-        switch action.flatMap(RatingChange.init) {
-        case .up, .upgrade:
-            Image(systemName: "arrow.up.right").foregroundStyle(theme.success)
-                .accessibilityLabel(strings.t(.marketRatingRaised))
-        case .down, .downgrade:
-            Image(systemName: "arrow.down.right").foregroundStyle(theme.destructive)
-                .accessibilityLabel(strings.t(.marketRatingLowered))
-        case nil:
-            Image(systemName: "arrow.up.arrow.down").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
-        }
-    }
     /// A concern's `ListRow`: the severity glyph, the metric over its reason, and the value over
     /// its benchmark at the trailing edge.
     private func concernRow(_ flag: ResearchScorecardFlag) -> some View {
@@ -267,6 +253,22 @@ struct ResearchMarketAnalystView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
+
+    private enum RatingChange: String { case up, upgrade, down, downgrade }
+
+    /// The arrow of an analyst action; VoiceOver skips one that kept its rating.
+    @ViewBuilder private func ratingChange(_ action: String?) -> some View {
+        switch action.flatMap(RatingChange.init) {
+        case .up, .upgrade:
+            Image(systemName: "arrow.up.right").foregroundStyle(theme.success)
+                .accessibilityLabel(strings.t(.marketRatingRaised))
+        case .down, .downgrade:
+            Image(systemName: "arrow.down.right").foregroundStyle(theme.destructive)
+                .accessibilityLabel(strings.t(.marketRatingLowered))
+        case nil:
+            Image(systemName: "arrow.up.arrow.down").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
+        }
+    }
     private let ratings = ["strongBuy", "buy", "hold", "sell", "strongSell"]
     var body: some View {
         if model.analyst?.meta.isUnavailable == true {
