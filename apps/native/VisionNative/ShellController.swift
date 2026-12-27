@@ -2093,10 +2093,13 @@ extension ShellController {
             AppRuntime.variant.userDataDirectory(homeDirectory: home), "pre-update-backups")
         do {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            try await backupService.runPreUpdateBackup(destination: directory)
-            return NativePreUpdateBackupResult(success: true)
         } catch {
             return NativePreUpdateBackupResult(success: false, error: error.localizedDescription)
+        }
+        switch await backupService.runPreUpdateBackup(destination: directory) {
+        case .success: return NativePreUpdateBackupResult(success: true)
+        case .failure(let failure):
+            return NativePreUpdateBackupResult(success: false, error: failure.localizedDescription)
         }
     }
 }

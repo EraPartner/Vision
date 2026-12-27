@@ -300,25 +300,27 @@ public actor BackupService: Sendable {
     public func runBackup(
         destination: String, localState: JSONValue?
     ) async throws(BackupFailure) -> BackupReceipt {
-        try await runExclusively { await self.backupResult(destination: destination, localState: localState) }
+        try await runExclusively { await self.backupResult(destination: destination, localState: localState) }.get()
     }
 
-    /// The backup before an update, which the backup history leaves out.
-    public func runPreUpdateBackup(destination: String) async throws(BackupFailure) {
-        _ = try await runExclusively { await self.bundleResult(destination: destination, localState: nil) }
+    /// The backup before an update, which the backup history leaves out. It answers with a `Result`:
+    /// the compiler of Xcode 26.6 crashed on the release build of a caller that caught this typed
+    /// error together with the error of another call.
+    public func runPreUpdateBackup(destination: String) async -> Result<BackupReceipt, BackupFailure> {
+        await runExclusively { await self.bundleResult(destination: destination, localState: nil) }
     }
 
     private func runExclusively(
         _ backup: @escaping @Sendable () async -> Result<BackupReceipt, BackupFailure>
-    ) async throws(BackupFailure) -> BackupReceipt {
-        guard backupTask == nil else { throw BackupFailure("A backup is already in progress") }
-        guard !restoreInFlight else { throw BackupFailure("A restore is in progress") }
+    ) async -> Result<BackupReceipt, BackupFailure> {
+        guard backupTask == nil else { return .failure(BackupFailure("A backup is already in progress")) }
+        guard !restoreInFlight else { return .failure(BackupFailure("A restore is in progress")) }
         let task = Task { await keepingAwake("Backup") { await backup() } }
         backupTask = task
         let result = await task.value
         backupTask = nil
         resumeMaintenanceWaiters()
-        return try result.get()
+        return result
     }
 
     /// `await nativeMaintenanceDone` before the quit stops the services: returns once no
