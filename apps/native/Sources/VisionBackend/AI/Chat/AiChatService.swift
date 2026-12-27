@@ -95,6 +95,8 @@ struct AiChatService {
         case userMessage(AiChatRepository.Message)
         /// One non-empty delta of the assistant's answer.
         case token(String)
+        /// The answer starts again: the text of the tokens so far does not count.
+        case answerRestarted
         /// A tool the model (or the pre-call) is about to run, with its object arguments.
         case toolCall(name: String, args: WireValue)
         /// The persisted tool row with the tool's result.
@@ -105,6 +107,7 @@ struct AiChatService {
             switch self {
             case .userMessage: return "user_message"
             case .token: return "token"
+            case .answerRestarted: return "answer_restarted"
             case .toolCall: return "tool_call"
             case .toolResult: return "tool_result"
             }
@@ -117,6 +120,8 @@ struct AiChatService {
                 return .object(WireObject([("message", .object(message.wire()))]))
             case .token(let delta):
                 return .string(delta)
+            case .answerRestarted:
+                return .null
             case .toolCall(let name, let args):
                 return .object(WireObject([("name", .string(name)), ("args", args)]))
             }
@@ -366,11 +371,12 @@ struct AiChatService {
                         tools: toolSchemas.isEmpty ? nil : toolSchemas,
                         options: plan.options,
                         keepAlive: plan.keepAlive,
-                        chat: conversation.id
-                    ) { delta in
-                        guard !delta.isEmpty else { return }
-                        await onEvent?(.token(delta))
-                    }
+                        chat: conversation.id,
+                        onToken: { delta in
+                            guard !delta.isEmpty else { return }
+                            await onEvent?(.token(delta))
+                        },
+                        onRestart: { await onEvent?(.answerRestarted) })
                 } else {
                     response = try await stack.client.chat(
                         model: activeModel,

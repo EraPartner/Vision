@@ -115,7 +115,7 @@ import VisionNativeCore
         let end = try await live.database.run { session in
             var options = CashflowForecast.RollingOptions()
             options.includePlanned = true
-            let methods = try CashflowForecast.computeRolling(session, options: options).payload["methods"]?.arrayValue
+            let methods = try CashflowForecast.computeRolling(session, options: options)["methods"]?.arrayValue
             let points = methods?.first { $0.objectValue?["id"]?.stringValue == "simple_avg" }?.objectValue?["cumulative"]
             let values = try #require(points?.arrayValue).compactMap { $0.objectValue?["value"]?.wireNumber }
             return try #require(values.last) - (values.dropLast(90).last ?? 0)

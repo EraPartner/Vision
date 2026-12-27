@@ -91,9 +91,8 @@ struct PortfolioTxRow: Equatable, Sendable {
 /// `InvestmentWrites`. `getInvestment` is registered with the exposure reads (`Exposure.swift`).
 ///
 /// Bun's two 60 s in-memory response caches over these reads (`investmentsCache`,
-/// `bulkTxnCache`) port as the response caches of ADR-273: the TTL and the single-flight hold,
-/// and every write through the backend's single connection (the change stamp) replaces the
-/// TypeScript mutation funnels' synchronous clears.
+/// `bulkTxnCache`) port as the response caches of ADR-273: an answer stays until data or the
+/// day changes (ADR-302), which replaces the TypeScript mutation funnels' synchronous clears.
 enum InvestmentsArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
@@ -267,8 +266,8 @@ enum InvestmentsArea {
             // Keyed by the limit: a 500-row page and a 1,000-row page are different answers
             // (Astra report 9 #11).
             return Answer(try caches.investmentsList.resolve(
-                key: "list:\(options.limit.intValue)", ttlMs: 60_000,
-                nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
+                key: "list:\(options.limit.intValue)",
+                stamp: session.changeStamp()) {
                 try listUncached(session, options)
             }, links: true)
         }
@@ -369,8 +368,8 @@ enum InvestmentsArea {
             let key = "\(options.investmentIds.map { String($0.rawValue) }.joined(separator: ",")):\(options.type ?? "")"
                 + ":\(options.perInvestmentLimit):\(options.limit.map(String.init) ?? ""):\(options.offset)"
             return Answer(try caches.bulkTransactions.resolve(
-                key: key, ttlMs: 60_000,
-                nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
+                key: key,
+                stamp: session.changeStamp()) {
                 try bulkUncached(session, options)
             }, omitting: PortfolioTxRow.optionalFields, links: true)
         }

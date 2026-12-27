@@ -5,8 +5,8 @@ import VisionNativeCore
 /// canonical aggregation routes (ADR-010), each answering `{ data, meta }` inside the unified
 /// envelope, with `meta.source` as the TypeScript labelled the request (`mv` or `live`); every answer
 /// is computed from the ledger (ADR-297). The Bun caches over these reads (`bankBalancesResponseCache` and friends of
-/// `services/info/cache.ts`) port as the response caches of ADR-273: a hit needs its TTL unexpired
-/// and the write stamp unchanged, so an answer is reused only while the same data holds.
+/// `services/info/cache.ts`) port as the response caches of ADR-273: an answer stays until data or
+/// the day changes (ADR-302).
 enum AggregationsArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
@@ -469,8 +469,8 @@ enum AggregationsArea {
         }
         guard let caches else { return try build() }
         return try caches.bankBalances.resolve(
-            key: includeHistory ? target : "current:\(target)", ttlMs: 60_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            key: includeHistory ? target : "current:\(target)",
+            stamp: session.changeStamp(), build)
     }
 
     /// The `statement_balances` JSON: `[{ currency, balance, balance_date }]`, the balance a JSON

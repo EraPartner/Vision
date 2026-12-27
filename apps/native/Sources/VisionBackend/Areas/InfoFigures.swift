@@ -6,7 +6,7 @@ import VisionNativeCore
 /// and heatmap (`services/info/performanceHelpers.ts`, `calculations/portfolioMath.ts`), the
 /// net-worth series (`repositories/infoRepositoryNetWorth.ts`) and the net worth per account
 /// (`services/info/netWorthByAccount.ts`). The Bun response caches port as the response caches
-/// of ADR-273: a hit needs its TTL unexpired and the write stamp unchanged.
+/// of ADR-273: an answer stays until data or the day changes (ADR-302).
 enum InfoFiguresArea {
     static func number(_ value: Double) -> JSONValue { InfoArea.number(value) }
 
@@ -80,8 +80,8 @@ enum InfoFiguresArea {
         }
         guard let caches else { return try build() }
         return try caches.portfolioSummary.resolve(
-            key: all ? "all:\(target)" : target, ttlMs: 60_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            key: all ? "all:\(target)" : target,
+            stamp: session.changeStamp(), build)
     }
 
     // MARK: - GET /portfolio-performance
@@ -196,8 +196,8 @@ enum InfoFiguresArea {
         }
         guard let caches else { return try build() }
         return try caches.performance.resolve(
-            key: "\(target):\(period)", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            key: "\(target):\(period)",
+            stamp: session.changeStamp(), build)
     }
 
     /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary. A
@@ -353,8 +353,8 @@ enum InfoFiguresArea {
         let data: OpenAPI.NetWorthResponse
         if let caches {
             data = try caches.netWorth.resolve(
-                key: target, ttlMs: 300_000,
-                nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+                key: target,
+                stamp: session.changeStamp(), build)
         } else {
             data = try build()
         }

@@ -39,19 +39,53 @@ final class AppleHelperPool: Sendable {
         self.maxIdle = maxIdle
     }
 
+    /// The code and the lines of a helper's whole reply.
+    typealias Reply = (code: Int, body: String)
+
+    /// What a turn passes on while the helper still writes.
+    enum ReplyPart: Sendable, Equatable {
+        /// A line of the reply. An error line is not passed on: a kept session that fails is
+        /// replaced, and a turn that fails ends with its code.
+        case line(String)
+        /// The kept session failed after its first lines. A new session answers from the start, so
+        /// what was passed on before does not count.
+        case restart
+    }
+
     /// `answer` that ends with its task and after `timeoutMs`, like a request to Ollama: the helper
-    /// is ended, which ends the wait for its reply (A13-26).
+    /// is ended, which ends the wait for its reply (A13-26). `onPart` gets each line as the helper
+    /// writes it. Waiting for the helper blocks a thread, so it has one outside Swift's shared pool.
     func stoppableAnswer(
-        path: String, chat: String?, body: WireObject, timeoutMs: Int
-    ) async throws -> (code: Int, body: String) {
+        path: String, chat: String?, body: WireObject, timeoutMs: Int,
+        onPart: (ReplyPart) async throws -> Void = { _ in }
+    ) async throws -> Reply {
         let turn = Turn()
         let limit = DispatchWorkItem {
             turn.stop(OllamaError("The Apple model did not answer in time", code: "TIMEOUT"))
         }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(timeoutMs), execute: limit)
         defer { limit.cancel() }
+        let (parts, continuation) = AsyncThrowingStream<ReplyPart, any Error>.makeStream()
+        let finished = Mutex<Reply?>(nil)
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            do {
+                let reply = try answer(path: path, chat: chat, body: body, turn: turn) { continuation.yield($0) }
+                finished.withLock { $0 = reply }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
         return try await withTaskCancellationHandler {
-            try answer(path: path, chat: chat, body: body, turn: turn)
+            do {
+                for try await part in parts { try await onPart(part) }
+            } catch {
+                turn.stop(error)
+                throw error
+            }
+            // Without a reply the stream ended because the task was cancelled.
+            guard let reply = finished.withLock({ $0 }) else { throw CancellationError() }
+            return reply
         } onCancel: {
             turn.stop(CancellationError())
         }
@@ -75,12 +109,14 @@ final class AppleHelperPool: Sendable {
         }
 
         /// The helper's reply; throws when the turn is stopped before or during it.
-        fileprivate func answer(_ helper: AppleHelper, _ request: String) throws -> (code: Int, body: String)? {
+        fileprivate func answer(
+            _ helper: AppleHelper, _ request: String, onLine: (Data) -> Void
+        ) throws -> Reply? {
             let stopped = state.withLock { state in
                 state.helper = helper
                 return state.stopped
             }
-            let reply = stopped == nil ? helper.answer(request) : nil
+            let reply = stopped == nil ? helper.answer(request, onLine: onLine) : nil
             if let reason = state.withLock({ state in
                 state.helper = nil
                 return state.stopped
@@ -94,15 +130,25 @@ final class AppleHelperPool: Sendable {
 
     /// One turn: the reply lines and the exit code a helper started for this turn would give.
     /// A session that cannot continue, or fails to, is replaced by one that reads the request's
-    /// own messages.
+    /// own messages. `onPart` gets each line as the helper writes it.
     func answer(
-        path: String, chat: String?, body: WireObject, turn: Turn = Turn()
-    ) throws -> (code: Int, body: String) {
+        path: String, chat: String?, body: WireObject, turn: Turn = Turn(), onPart: (ReplyPart) -> Void = { _ in }
+    ) throws -> Reply {
+        var passedOn = false
+        func ask(_ helper: AppleHelper, _ request: String) throws -> Reply? {
+            if passedOn { onPart(.restart) }
+            passedOn = false
+            return try turn.answer(helper, request) { line in
+                guard WireValue.parse(line)?.objectValue?["error"] == nil else { return }
+                passedOn = true
+                onPart(.line(String(decoding: line, as: UTF8.self)))
+            }
+        }
         var helper: AppleHelper?
         if let kept = idle.withLock({ $0.helpers.removeValue(forKey: chat) }) {
             if kept.helper.path == path {
                 helper = kept.helper
-                if let next = kept.memory?.next(body), let reply = try turn.answer(kept.helper, next.request.jsonText),
+                if let next = kept.memory?.next(body), let reply = try ask(kept.helper, next.request.jsonText),
                     reply.code == 0
                 {
                     keep(kept.helper, chat: chat, memory: next.memory, reply: reply)
@@ -116,14 +162,14 @@ final class AppleHelperPool: Sendable {
         let request = (start?.request ?? AppleFoundationModel.fit(body)).jsonText
         if let helper {
             // A helper that ended while it was idle has said nothing: ask a new one.
-            if let reply = try turn.answer(helper, request) {
+            if let reply = try ask(helper, request) {
                 keep(helper, chat: chat, memory: start?.memory, reply: reply)
                 return reply
             }
             helper.stop()
         }
         let new = try AppleHelper(path: path)
-        guard let reply = try turn.answer(new, request) else {
+        guard let reply = try ask(new, request) else {
             new.stop()
             return (1, new.unfinishedReply)
         }
@@ -145,7 +191,7 @@ final class AppleHelperPool: Sendable {
     }
 
     private func keep(
-        _ helper: AppleHelper, chat: String?, memory: AppleChatMemory?, reply: (code: Int, body: String)
+        _ helper: AppleHelper, chat: String?, memory: AppleChatMemory?, reply: Reply
     ) {
         var memory = memory
         if reply.code == 0 { memory?.read(reply: reply.body) } else { memory = nil }
@@ -196,9 +242,9 @@ final class AppleHelper: Sendable {
     var isRunning: Bool { process.isRunning }
     var unfinishedReply: String { unfinished.withLock { $0 } }
 
-    /// Sends the request and reads its reply up to the `{"end":code}` line. Nil when the helper
-    /// ended first.
-    func answer(_ request: String) -> (code: Int, body: String)? {
+    /// Sends the request and reads its reply up to the `{"end":code}` line, with each line before
+    /// it to `onLine` as it comes. Nil when the helper ended first.
+    func answer(_ request: String, onLine: (Data) -> Void) -> AppleHelperPool.Reply? {
         guard process.isRunning, (try? input.fileHandleForWriting.write(contentsOf: Data((request + "\n").utf8))) != nil
         else { return nil }
         var buffer = Data()
@@ -214,6 +260,7 @@ final class AppleHelper: Sendable {
                 let line = buffer[buffer.startIndex...newline]
                 if let code = Self.endCode(line) { return (code, String(decoding: reply, as: UTF8.self)) }
                 reply.append(line)
+                onLine(line)
                 buffer.removeSubrange(buffer.startIndex...newline)
             }
         }

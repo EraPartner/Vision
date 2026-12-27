@@ -191,10 +191,10 @@ public final class BackendSession {
     /// `new Date()`: the wall clock in milliseconds.
     func currentInstant() -> SQLTimestamps.Instant { clock.wall() }
 
-    /// The write stamp of the response caches (ADR-273): this connection's identity and the
-    /// row count its statements have changed.
+    /// The stamp of the response caches (ADR-302): this connection's identity, the statements that
+    /// changed data on it, and today, which many answers count from.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.answerChanges, day: today())
     }
 
     /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops

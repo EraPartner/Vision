@@ -1007,8 +1007,10 @@ enum AnalysisFinancialDatasets {
     }
 
     /// `new Date().toISOString()`: the canonical instant cut to milliseconds.
-    static func nowISO(_ session: BackendSession) -> String {
-        let canonical = (try? SQLTimestamps.formatInstant(session.currentInstant())) ?? ""
+    static func nowISO(_ session: BackendSession) -> String { nowISO(session.clock.wall) }
+
+    static func nowISO(_ wall: () -> SQLTimestamps.Instant) -> String {
+        let canonical = (try? SQLTimestamps.formatInstant(wall())) ?? ""
         return SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
     }
 

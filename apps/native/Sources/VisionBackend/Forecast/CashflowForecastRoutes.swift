@@ -7,8 +7,9 @@ import VisionNativeCore
 /// overlay, `history_months`, the MC knobs, the optional walk-forward backtest and the
 /// optional category breakdown. The in-process payload memo does not port (ADR-270: the same
 /// inputs re-simulate; the corpus freezes the clock, so a memo would never hit anyway). The
-/// MC caches (`cashflow_forecast_mc`, `cashflow_forecast_mc_rolling`) do port: Bun's nightly
-/// `refreshCashflowForecastMc` job warms the same tables the routes read.
+/// month's stored forecast (`cashflow_forecast_mc`) does port: the nightly
+/// `refreshCashflowForecastMc` job warms the table the route reads. The rolling one is kept in
+/// memory only (ADR-302): storing it took as long as computing it.
 extension CashflowForecast {
     // MARK: - Options
 
@@ -51,15 +52,8 @@ extension CashflowForecast {
         var userId = "anonymous"
     }
 
-    static let defaultRollingMcPaths = 500
-    static let defaultRollingMcPercentiles: [Double] = [25, 75]
-
     static func isDefaultMcParams(_ paths: Int, _ percentiles: [Double]) -> Bool {
         paths == mcPaths && percentiles == mcPercentiles
-    }
-
-    static func isDefaultRollingMcParams(_ paths: Int, _ percentiles: [Double]) -> Bool {
-        paths == defaultRollingMcPaths && percentiles == defaultRollingMcPercentiles
     }
 
     /// `filterHash`: historyMonths and the transfer setting are part of the key, so a cached
@@ -556,7 +550,7 @@ extension CashflowForecast {
         var payload: WireObject
         if let caches {
             payload = try caches.forecastPayload.resolve(
-                key: memoKey, ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulate)
+                key: memoKey, stamp: nil, simulate)
         } else {
             payload = try simulate()
         }
@@ -688,7 +682,7 @@ extension CashflowForecast {
     static func computeRolling(
         _ session: BackendSession, options: RollingOptions, caches: BackendResponseCaches? = nil,
         simulations: ForecastSimulations = .inPlace
-    ) throws -> (payload: WireObject, source: String, computedAt: String?) {
+    ) throws -> WireObject {
         let todayIso = session.today()
         let all = try (-options.daysBack...options.daysForward).map { try CalendarDays.adding($0, to: todayIso) }
         let todayIndex = options.daysBack + 1
@@ -708,15 +702,6 @@ extension CashflowForecast {
         let (inputs, tally) = try loadRollingInputs(
             session, options: options, includeTransfers: includeTransfers, todayIso: todayIso)
         let accuracy = try latestAccuracy(session, userId: options.userId)
-        let stamp = "\(inputs.stamp)|\(accuracyText(accuracy))"
-
-        if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest,
-            let hit = try? cachedRollingPayload(
-                session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
-                daysForward: options.daysForward, hash: hash, stamp: stamp)
-        {
-            return (hit.payload, "cache", hit.computedAt)
-        }
 
         let seed = Double(ForecastRandom.hash(
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
@@ -739,8 +724,7 @@ extension CashflowForecast {
         let simulateEngine = { try simulations.result("engine|\(engineKey)", simulate) }
         let engine =
             try caches?.rollingForecastEngine.resolve(
-                key: engineKey, ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulateEngine)
-            ?? simulateEngine()
+                key: engineKey, stamp: nil, simulateEngine) ?? simulateEngine()
 
         var diagnostics: WireObject? = nil
         if options.includeBacktest {
@@ -773,16 +757,7 @@ extension CashflowForecast {
         payload["history_months"] = .number(Double(options.historyMonths))
         payload["include_planned"] = .bool(options.includePlanned)
         tally.fields(&payload)
-
-        if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest {
-            DiagnosticLog.shared.attempt("rolling forecast cache write") {
-                try writeRollingCache(
-                    session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
-                    daysForward: options.daysForward, hash: hash, stamp: stamp, mcPaths: options.mcPaths,
-                    payload: payload)
-            }
-        }
-        return (payload, "live", nil)
+        return payload
     }
 
     // MARK: - The category breakdown
@@ -1096,41 +1071,6 @@ extension CashflowForecast {
             """,
             [.text(userId), .text("\(month)-01"), .text(hash), .integer(Int64(mcPaths)),
              .text(stored(payload, stamp: stamp))])
-    }
-
-    /// `mcRollingCacheRepo.get` with `isFresh`.
-    static func cachedRollingPayload(
-        _ session: BackendSession, userId: String, todayIso: String, daysBack: Int, daysForward: Int,  // lint:allow raw-id the anonymous user id column, not an entity id
-        hash: String, stamp: String
-    ) throws -> (payload: WireObject, computedAt: String)? {
-        guard let row = try session.row(
-            """
-            SELECT payload, computed_at FROM cashflow_forecast_mc_rolling
-             WHERE user_id = ? AND today_iso = ts_date(?) AND days_back = ?
-               AND days_forward = ? AND filter_hash = ? LIMIT 1
-            """,
-            [.text(userId), .text(todayIso), .integer(Int64(daysBack)), .integer(Int64(daysForward)), .text(hash)])
-        else { return nil }
-        let instant = try row.instant("computed_at")
-        guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let payload = payload(ofStored: try row.text("payload"), stamp: stamp) else { return nil }
-        return (payload, try cachedComputedAt(row))
-    }
-
-    /// `mcRollingCacheRepo.upsert`.
-    static func writeRollingCache(
-        _ session: BackendSession, userId: String, todayIso: String, daysBack: Int,  // lint:allow raw-id the anonymous user id column, not an entity id
-        daysForward: Int, hash: String, stamp: String, mcPaths: Int, payload: WireObject
-    ) throws {
-        _ = try session.write(
-            """
-            INSERT INTO cashflow_forecast_mc_rolling (user_id, today_iso, days_back, days_forward, filter_hash, mc_paths, payload, computed_at)
-            VALUES (?, ts_date(?), ?, ?, ?, ?, vision_jsonb(?), now())
-            ON CONFLICT (user_id, today_iso, days_back, days_forward, filter_hash) DO UPDATE SET
-              mc_paths = excluded.mc_paths, payload = excluded.payload, computed_at = now()
-            """,
-            [.text(userId), .text(todayIso), .integer(Int64(daysBack)), .integer(Int64(daysForward)),
-             .text(hash), .integer(Int64(mcPaths)), .text(stored(payload, stamp: stamp))])
     }
 
     /// `getLatestAccuracyByMethod` for an arbitrary user.

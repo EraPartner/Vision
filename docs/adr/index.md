@@ -310,6 +310,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/301-exact-prices-and-stored-choices|ADR-301]] lets prices have 12 decimals and stores "no category", skipped loan installments, a closing sale, income in the snapshots and the import that made a holding (migration 0008).
 
+### 2026-12-27 · Cached answers follow the data and the day
+
+[[docs/adr/302-cached-answers-follow-the-data|ADR-302]] keeps a cached answer of the Swift backend until data changes or a new day starts, and no longer stores the rolling forecast in the database. It supersedes the time limits and the row count of ADR-273.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.
