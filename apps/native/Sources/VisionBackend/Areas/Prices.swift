@@ -253,7 +253,7 @@ enum PricesArea {
             guard !rows.isEmpty else { return 0 }
             _ = try session.rows(
                 """
-                UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
+                UPDATE investments SET current_price = vision_price(u.value ->> 'current_price'), \
                 price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
                 FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
                 """,
@@ -1149,7 +1149,7 @@ enum PricesArea {
         _ = try session.rows(
             """
             INSERT INTO asset_price_history (investment_id, price_date, close_price, source) \
-            SELECT ?, p.value ->> 'd', vision_numeric(p.value ->> 'p', 18, 6), ? \
+            SELECT ?, p.value ->> 'd', vision_price(p.value ->> 'p'), ? \
             FROM json_each(?) AS p WHERE true \
             ON CONFLICT (investment_id, price_date) DO UPDATE SET \
               close_price = excluded.close_price, source = excluded.source, \

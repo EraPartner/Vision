@@ -441,7 +441,7 @@ enum InsightsArea {
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            JOIN categories c ON c.id = COALESCE(t.category_id, r.default_category_id, pr.default_category_id)
+            JOIN categories c ON c.id = \(TransactionsArea.effectiveCategoryId)
             WHERE t.is_active = 1 AND dec_sign(t.amount) < 0
               \(includeTransfers ? "" : "AND t.is_transfer = 0")
               AND t.date >= add_months(today(), -7)

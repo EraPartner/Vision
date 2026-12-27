@@ -7,6 +7,16 @@ import Foundation
 /// Resources/Strings/<language>.json: a lookup through `Localizing` the catalog can
 /// always answer. Raw string keys stay only where a key is composed at run time.
 public enum NativeTextKey: String, Sendable, Hashable {
+    case addPortTxnClosesPositionHelp = "addPortTxn.closesPositionHelp"
+    case addPortTxnClosesPosition = "addPortTxn.closesPosition"
+    case plannedPageHistoryUnlink = "plannedPage.history.unlink"
+    case plannedPageUnlinkFailed = "plannedPage.unlinkFailed"
+    case plannedPageToastUnlinked = "plannedPage.toast.unlinked"
+    case portfolioHeroGainLeftOutOther = "portfolio.hero.gainLeftOut.other"
+    case portfolioHeroGainLeftOutOne = "portfolio.hero.gainLeftOut.one"
+    case portfolioHoldingGainUnavailableHint = "portfolio.holding.gainUnavailableHint"
+    case portfolioHoldingGainUnavailable = "portfolio.holding.gainUnavailable"
+    case accountsMergePreviewNewestBalance = "accounts.mergePreview.newestBalance"
     case taxProfileEditsLiveTitle = "tax.profile.editsLive.title"
     case taxProfileEditsLiveDesc = "tax.profile.editsLive.desc"
     case taxProfileCloseWithoutSaving = "tax.profile.closeWithoutSaving"
@@ -3063,6 +3073,8 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case reportTrendKeptInOne = "report.trend.keptInOne"
     case reportTrendKeptInOther = "report.trend.keptInOther"
     case reportWarningMissingPriceOne = "report.warning.missingPriceOne"
+    case reportWarningUnknownGainOne = "report.warning.unknownGainOne"
+    case reportWarningUnknownGainOther = "report.warning.unknownGainOther"
     case reportWarningMissingPriceOther = "report.warning.missingPriceOther"
     case reportWarningMissingRateOne = "report.warning.missingRateOne"
     case reportWarningMissingRateOther = "report.warning.missingRateOther"

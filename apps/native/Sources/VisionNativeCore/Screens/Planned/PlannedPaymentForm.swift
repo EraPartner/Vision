@@ -289,6 +289,10 @@ public final class PlannedPaymentFormModel: Identifiable {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         guard let first = dueDate.date(calendar: calendar) else { return nil }
+        // A plan that a short month moved keeps its own day until its date or its cadence changes.
+        let ownDay = initial.flatMap { plan in
+            dueDate.ymd == plan.dueDate && frequency == plan.frequency ? plan.wire.recurrenceDay : nil
+        }
         let step: (Calendar.Component, Int)
         switch frequency {
         case .daily: step = (.day, 1)
@@ -307,7 +311,10 @@ public final class PlannedPaymentFormModel: Identifiable {
         let paid = initial.map { $0.isExecuted && dueDate.ymd <= $0.dueDate } == true ? 1 : 0
         for index in paid..<(paid + min(4, remaining)) {
             guard let date = calendar.date(byAdding: step.0, value: step.1 * index, to: first) else { break }
-            let day = PlannedDay(date, calendar: calendar)
+            var day = PlannedDay(date, calendar: calendar)
+            if step.0 == .month, let ownDay, let length = calendar.range(of: .day, in: .month, for: date)?.count {
+                day = PlannedDay(year: day.year, month: day.month, day: min(ownDay, length))
+            }
             guard day.calendarDay != nil, endDate.map({ day.ymd <= $0.ymd }) ?? true else { break }
             result.append(day)
         }

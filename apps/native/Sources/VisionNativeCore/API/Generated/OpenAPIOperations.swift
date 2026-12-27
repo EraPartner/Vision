@@ -5,7 +5,7 @@ public import Foundation
 
 /// One struct per OpenAPI operationId the app calls; `operationIds` lists them.
 public enum OpenAPIOperations {
-    public static let operationIds = ["getExchangeRates", "refreshExchangeRates", "adminDatabaseStats", "adminProvidersHealth", "adminProviderProbe", "adminMetricsRequests", "adminListEndpoints", "getSetting", "getSettings", "researchListProviderKeys", "researchSetProviderKey", "researchClearProviderKey", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows", "adminMutateTableRows", "getPlannedTransactions", "createPlannedTransaction", "updatePlannedTransaction", "deletePlannedTransaction", "executePlannedTransaction", "getPlannedMatchSuggestions", "getRecurringPatterns", "getRecipients", "getRecipient", "getAccounts", "getCategoryTree", "createCategory", "getTags", "createTag", "getTransactions", "saveSetting", "getSupportedAdapters", "getCustomParsers", "createCustomParser", "updateCustomParser", "deleteCustomParser", "getImportBatches", "deleteImportBatch", "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch", "updateRecipient", "getInfoBanks", "exportTransactionsCsv", "exportTransactionsJson", "getTransaction", "createTransaction", "updateTransaction", "deleteTransaction", "bulkUpdateTransactions", "getTransactionAttachments", "downloadAttachment", "deleteAttachment", "bulkDeleteTransactions", "bulkExportTransactions", "bulkTagTransactions", "markTransfer", "createRecipient", "getSplitsByTransaction", "createSplit", "createSplitBatch", "createBulkSplits", "getSplitsOwed", "getSplitOwedByRecipient", "exportSplitsOwedCsv", "paySplit", "getSplitPayments", "settleSplit", "settleAllSplitsForRecipient", "deleteSplit", "createAccount", "updateAccount", "deleteAccount", "previewAccountPortfolioLots", "closeAccount", "mergeAccounts", "previewAccountMerge", "setAccountOpeningBalance", "reconcileAccount", "setAccountStatementBalance", "bulkRetagPortfolioTransactions", "getPortfolioSummary", "createCategoryNode", "updateCategoryNode", "deleteCategoryNode", "mergeCategoryNode", "deleteRecipient", "mergeRecipient", "unmergeRecipient", "getRecipientPatterns", "createRecipientPattern", "previewRecipientPattern", "updateRecipientPattern", "deleteRecipientPattern", "getMonthlySummary", "getAverageVsCurrent", "getBankBalances", "getNetWorth", "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy", "getTransactionCount", "getCategories", "getCategoryPivot", "getRecipientInsights", "getRecipientByYear", "getSankey", "getInsightsDigest", "dismissInsight", "getSavedCharts", "createSavedChart", "updateSavedChart", "deleteSavedChart", "getRecipientPivot", "getTagPivot", "computeBelgianTax", "getBelgianTaxOverview", "saveSettings", "getBelgianTaxDashboard", "getDeductionCandidates", "getInvestments", "createInvestment", "updateInvestment", "deleteInvestment", "getInvestment", "getInvestmentTransactions", "createInvestmentTransaction", "updatePortfolioTransaction", "deletePortfolioTransaction", "getPortfolioPerformance", "getPortfolioPerformanceByBroker", "getPortfolioExposure", "upsertPortfolioExposureSources", "getPortfolioExposureClassifications", "savePortfolioExposureClassifications", "refreshInvestmentPrices", "listInvestmentProviders", "getInvestmentPriceHistory", "getInvestmentSummary", "marketQuote", "marketNews", "marketChart", "computeRebalance", "computeCommitmentAwareCash", "getBulkPortfolioTransactions", "getPortfolioParsers", "createPortfolioParser", "updatePortfolioParser", "deletePortfolioParser", "getPortfolioImportBatches", "getPortfolioImportBatch", "deletePortfolioImportBatch", "previewPortfolioImportBatch", "portfolioImportRowInvestmentOverride", "portfolioImportRowsInvestmentOverride", "previewPortfolioImportReconciliation", "commitReviewedPortfolioImports", "commitPortfolioImportBatch", "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog", "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "evaluateAnalysisExtension", "listSavedAnalyses", "getSavedAnalysis", "createSavedAnalysis", "updateSavedAnalysis", "deleteSavedAnalysis", "runSavedAnalysis", "listSavedAnalysisVersions", "restoreSavedAnalysisVersion", "generateAnalysisProposal", "previewAnalysisProposal", "applyAnalysisProposal", "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor", "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications", "readAnalysisMonitorNotification", "listResearchDossiers", "researchSearch", "researchChart", "researchScorecard", "researchAnalyst", "researchNews", "marketSearch", "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem", "researchListMappings", "researchResolveMappings", "researchSaveMappings", "researchDeleteMapping", "researchAuditMappings", "researchPortfolioForecast", "researchMacroSearch", "researchMacroSeries", "createResearchDossier", "getResearchDossier", "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions", "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier", "listAiResearchDocuments", "getAiStatus", "getAiModels", "getAiModelFit", "warmAiModel", "releaseAiModel", "getAiConversations", "createAiConversation", "getAiConversation", "updateAiConversation", "deleteAiConversation", "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation", "resumeAiInvestigation", "cancelAiInvestigation", "deleteAiResearchDocument", "getInsightsCount", "getAccountTotals", "getNetWorthByAccount", "getPlannedTotals"]
+    public static let operationIds = ["getExchangeRates", "refreshExchangeRates", "adminDatabaseStats", "adminProvidersHealth", "adminProviderProbe", "adminMetricsRequests", "adminListEndpoints", "getSetting", "getSettings", "researchListProviderKeys", "researchSetProviderKey", "researchClearProviderKey", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows", "adminMutateTableRows", "getPlannedTransactions", "createPlannedTransaction", "updatePlannedTransaction", "deletePlannedTransaction", "executePlannedTransaction", "unlinkPlannedExecution", "getPlannedMatchSuggestions", "getRecurringPatterns", "getRecipients", "getRecipient", "getAccounts", "getCategoryTree", "createCategory", "getTags", "createTag", "getTransactions", "saveSetting", "getSupportedAdapters", "getCustomParsers", "createCustomParser", "updateCustomParser", "deleteCustomParser", "getImportBatches", "deleteImportBatch", "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch", "updateRecipient", "getInfoBanks", "exportTransactionsCsv", "exportTransactionsJson", "getTransaction", "createTransaction", "updateTransaction", "deleteTransaction", "bulkUpdateTransactions", "getTransactionAttachments", "downloadAttachment", "deleteAttachment", "bulkDeleteTransactions", "bulkExportTransactions", "bulkTagTransactions", "markTransfer", "createRecipient", "getSplitsByTransaction", "createSplit", "createSplitBatch", "createBulkSplits", "getSplitsOwed", "getSplitOwedByRecipient", "exportSplitsOwedCsv", "paySplit", "getSplitPayments", "settleSplit", "settleAllSplitsForRecipient", "deleteSplit", "createAccount", "updateAccount", "deleteAccount", "previewAccountPortfolioLots", "closeAccount", "mergeAccounts", "previewAccountMerge", "setAccountOpeningBalance", "reconcileAccount", "setAccountStatementBalance", "bulkRetagPortfolioTransactions", "getPortfolioSummary", "createCategoryNode", "updateCategoryNode", "deleteCategoryNode", "mergeCategoryNode", "deleteRecipient", "mergeRecipient", "unmergeRecipient", "getRecipientPatterns", "createRecipientPattern", "previewRecipientPattern", "updateRecipientPattern", "deleteRecipientPattern", "getMonthlySummary", "getAverageVsCurrent", "getBankBalances", "getNetWorth", "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy", "getTransactionCount", "getCategories", "getCategoryPivot", "getRecipientInsights", "getRecipientByYear", "getSankey", "getInsightsDigest", "dismissInsight", "getSavedCharts", "createSavedChart", "updateSavedChart", "deleteSavedChart", "getRecipientPivot", "getTagPivot", "computeBelgianTax", "getBelgianTaxOverview", "saveSettings", "getBelgianTaxDashboard", "getDeductionCandidates", "getInvestments", "createInvestment", "updateInvestment", "deleteInvestment", "getInvestment", "getInvestmentTransactions", "createInvestmentTransaction", "updatePortfolioTransaction", "deletePortfolioTransaction", "getPortfolioPerformance", "getPortfolioPerformanceByBroker", "getPortfolioExposure", "upsertPortfolioExposureSources", "getPortfolioExposureClassifications", "savePortfolioExposureClassifications", "refreshInvestmentPrices", "listInvestmentProviders", "getInvestmentPriceHistory", "getInvestmentSummary", "marketQuote", "marketNews", "marketChart", "computeRebalance", "computeCommitmentAwareCash", "getBulkPortfolioTransactions", "getPortfolioParsers", "createPortfolioParser", "updatePortfolioParser", "deletePortfolioParser", "getPortfolioImportBatches", "getPortfolioImportBatch", "deletePortfolioImportBatch", "previewPortfolioImportBatch", "portfolioImportRowInvestmentOverride", "portfolioImportRowsInvestmentOverride", "previewPortfolioImportReconciliation", "commitReviewedPortfolioImports", "commitPortfolioImportBatch", "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog", "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "evaluateAnalysisExtension", "listSavedAnalyses", "getSavedAnalysis", "createSavedAnalysis", "updateSavedAnalysis", "deleteSavedAnalysis", "runSavedAnalysis", "listSavedAnalysisVersions", "restoreSavedAnalysisVersion", "generateAnalysisProposal", "previewAnalysisProposal", "applyAnalysisProposal", "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor", "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications", "readAnalysisMonitorNotification", "listResearchDossiers", "researchSearch", "researchChart", "researchScorecard", "researchAnalyst", "researchNews", "marketSearch", "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem", "researchListMappings", "researchResolveMappings", "researchSaveMappings", "researchDeleteMapping", "researchAuditMappings", "researchPortfolioForecast", "researchMacroSearch", "researchMacroSeries", "createResearchDossier", "getResearchDossier", "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions", "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier", "listAiResearchDocuments", "getAiStatus", "getAiModels", "getAiModelFit", "warmAiModel", "releaseAiModel", "getAiConversations", "createAiConversation", "getAiConversation", "updateAiConversation", "deleteAiConversation", "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation", "resumeAiInvestigation", "cancelAiInvestigation", "deleteAiResearchDocument", "getInsightsCount", "getAccountTotals", "getNetWorthByAccount", "getPlannedTotals"]
 }
 
 extension OpenAPIOperations {
@@ -690,6 +690,25 @@ extension OpenAPIOperations {
                 case executionDate = "execution_date"
             }
         }
+    }
+
+    /// DELETE /api/planned-transactions/{id}/executions/{transaction_id}: Take back the link between a
+    /// planned payment and the transaction that paid it
+    public struct UnlinkPlannedExecution: APIOperation, Sendable {
+        public typealias Response = OpenAPI.PlannedTransaction
+        public static let operationId = "unlinkPlannedExecution"
+        public static let method = HTTPMethod.delete
+        public static let pathTemplate = "/api/planned-transactions/{id}/executions/{transaction_id}"
+
+        public var id: PlannedTransactionID
+        public var transactionId: TransactionID
+
+        public init(id: PlannedTransactionID, transactionId: TransactionID) {
+            self.id = id
+            self.transactionId = transactionId
+        }
+
+        public var path: String { "/api/planned-transactions/\(APIPath.segment(APIQuery.value(id)))/executions/\(APIPath.segment(APIQuery.value(transactionId)))" }
     }
 
     /// GET /api/planned-transactions/match-suggestions: List planned payments with likely-matching
@@ -2915,6 +2934,10 @@ extension OpenAPIOperations {
             /// Whether both accounts carry stamped balance histories with overlapping date ranges (the
             /// merge would clear the survivor's statement anchor)
             public let stampsInterleaved: Bool?
+            /// Whether both accounts carry stamped balance histories, overlapping or not (without an
+            /// overlap the merged account goes on from the newest one, and the other account's last
+            /// balance is no longer counted)
+            public let balancesOnBoth: Bool?
             /// Whether both accounts hold an opening balance in the same currency (only one is allowed per
             /// account and currency, so POST /merge would refuse with a 400 until one is removed)
             public let openingAnchorCollision: Bool?
@@ -2922,7 +2945,7 @@ extension OpenAPIOperations {
             /// while either count is above zero
             public let custodyHistory: CustodyHistory?
 
-            public init(into: Int? = nil, source: Int? = nil, reassigned: Reassigned? = nil, projectedBalance: Decimal? = nil, projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [BalancePartsItem]? = nil, projectedBalanceIncomplete: Bool? = nil, unconvertedCurrencies: [CurrencyCode]? = nil, stampsInterleaved: Bool? = nil, openingAnchorCollision: Bool? = nil, custodyHistory: CustodyHistory? = nil) {
+            public init(into: Int? = nil, source: Int? = nil, reassigned: Reassigned? = nil, projectedBalance: Decimal? = nil, projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [BalancePartsItem]? = nil, projectedBalanceIncomplete: Bool? = nil, unconvertedCurrencies: [CurrencyCode]? = nil, stampsInterleaved: Bool? = nil, balancesOnBoth: Bool? = nil, openingAnchorCollision: Bool? = nil, custodyHistory: CustodyHistory? = nil) {
                 self.into = into
                 self.source = source
                 self.reassigned = reassigned
@@ -2932,6 +2955,7 @@ extension OpenAPIOperations {
                 self.projectedBalanceIncomplete = projectedBalanceIncomplete
                 self.unconvertedCurrencies = unconvertedCurrencies
                 self.stampsInterleaved = stampsInterleaved
+                self.balancesOnBoth = balancesOnBoth
                 self.openingAnchorCollision = openingAnchorCollision
                 self.custodyHistory = custodyHistory
             }
@@ -2946,6 +2970,7 @@ extension OpenAPIOperations {
                 case projectedBalanceIncomplete = "projectedBalanceIncomplete"
                 case unconvertedCurrencies = "unconvertedCurrencies"
                 case stampsInterleaved = "stampsInterleaved"
+                case balancesOnBoth = "balancesOnBoth"
                 case openingAnchorCollision = "openingAnchorCollision"
                 case custodyHistory = "custodyHistory"
             }
@@ -5103,6 +5128,9 @@ extension OpenAPIOperations {
             public let pricePerUnit: Decimal?
             public let fees: Decimal?
             public let taxes: Decimal?
+            /// Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+            /// brought less than the money put in is a realised loss. Absent means false.
+            public let closesPosition: Bool?
             /// Only meaningful for dividend transactions
             public let dividendAmountConvention: DividendAmountConvention?
             public let currency: CurrencyCode?
@@ -5116,7 +5144,7 @@ extension OpenAPIOperations {
             /// applied by this operation all along — it was simply undocumented.
             public let accountId: AccountID?
 
-            public init(type: OpenAPI.PortfolioTxnType, date: CalendarDay, amount: Decimal? = nil, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, dividendAmountConvention: DividendAmountConvention? = nil, currency: CurrencyCode? = nil, note: String? = nil, isRecurring: Bool? = nil, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: CalendarDay? = nil, fxRateToEur: Decimal? = nil, accountId: AccountID? = nil) {
+            public init(type: OpenAPI.PortfolioTxnType, date: CalendarDay, amount: Decimal? = nil, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, closesPosition: Bool? = nil, dividendAmountConvention: DividendAmountConvention? = nil, currency: CurrencyCode? = nil, note: String? = nil, isRecurring: Bool? = nil, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: CalendarDay? = nil, fxRateToEur: Decimal? = nil, accountId: AccountID? = nil) {
                 self.type = type
                 self.date = date
                 self.amount = amount
@@ -5124,6 +5152,7 @@ extension OpenAPIOperations {
                 self.pricePerUnit = pricePerUnit
                 self.fees = fees
                 self.taxes = taxes
+                self.closesPosition = closesPosition
                 self.dividendAmountConvention = dividendAmountConvention
                 self.currency = currency
                 self.note = note
@@ -5142,6 +5171,7 @@ extension OpenAPIOperations {
                 case pricePerUnit = "price_per_unit"
                 case fees = "fees"
                 case taxes = "taxes"
+                case closesPosition = "closes_position"
                 case dividendAmountConvention = "dividend_amount_convention"
                 case currency = "currency"
                 case note = "note"
@@ -5203,6 +5233,9 @@ extension OpenAPIOperations {
             public let pricePerUnit: Decimal?
             public let fees: Decimal?
             public let taxes: Decimal?
+            /// Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+            /// brought less than the money put in is a realised loss. Absent means false.
+            public let closesPosition: Bool?
             /// Only meaningful for dividend transactions
             public let dividendAmountConvention: DividendAmountConvention?
             public let currency: CurrencyCode?
@@ -5216,7 +5249,7 @@ extension OpenAPIOperations {
             public let recurrenceInterval: OpenAPI.RecurrenceInterval?
             public let recurrenceEndDate: Nullable<CalendarDay>
 
-            public init(type: OpenAPI.PortfolioTxnType? = nil, date: CalendarDay? = nil, amount: Decimal? = nil, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, dividendAmountConvention: DividendAmountConvention? = nil, currency: CurrencyCode? = nil, fxRateToEur: Nullable<Decimal> = .absent, accountId: Nullable<AccountID> = .absent, note: Nullable<String> = .absent, isRecurring: Bool? = nil, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: Nullable<CalendarDay> = .absent) {
+            public init(type: OpenAPI.PortfolioTxnType? = nil, date: CalendarDay? = nil, amount: Decimal? = nil, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, closesPosition: Bool? = nil, dividendAmountConvention: DividendAmountConvention? = nil, currency: CurrencyCode? = nil, fxRateToEur: Nullable<Decimal> = .absent, accountId: Nullable<AccountID> = .absent, note: Nullable<String> = .absent, isRecurring: Bool? = nil, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: Nullable<CalendarDay> = .absent) {
                 self.type = type
                 self.date = date
                 self.amount = amount
@@ -5224,6 +5257,7 @@ extension OpenAPIOperations {
                 self.pricePerUnit = pricePerUnit
                 self.fees = fees
                 self.taxes = taxes
+                self.closesPosition = closesPosition
                 self.dividendAmountConvention = dividendAmountConvention
                 self.currency = currency
                 self.fxRateToEur = fxRateToEur
@@ -5242,6 +5276,7 @@ extension OpenAPIOperations {
                 case pricePerUnit = "price_per_unit"
                 case fees = "fees"
                 case taxes = "taxes"
+                case closesPosition = "closes_position"
                 case dividendAmountConvention = "dividend_amount_convention"
                 case currency = "currency"
                 case fxRateToEur = "fx_rate_to_eur"
@@ -5261,6 +5296,7 @@ extension OpenAPIOperations {
                 self.pricePerUnit = try container.decodeIfPresent(Decimal.self, forKey: .pricePerUnit)
                 self.fees = try container.decodeIfPresent(Decimal.self, forKey: .fees)
                 self.taxes = try container.decodeIfPresent(Decimal.self, forKey: .taxes)
+                self.closesPosition = try container.decodeIfPresent(Bool.self, forKey: .closesPosition)
                 self.dividendAmountConvention = try container.decodeIfPresent(DividendAmountConvention.self, forKey: .dividendAmountConvention)
                 self.currency = try container.decodeIfPresent(CurrencyCode.self, forKey: .currency)
                 self.fxRateToEur = try container.decodeNullable(Decimal.self, forKey: .fxRateToEur)
@@ -5280,6 +5316,7 @@ extension OpenAPIOperations {
                 try container.encodeIfPresent(pricePerUnit, forKey: .pricePerUnit)
                 try container.encodeIfPresent(fees, forKey: .fees)
                 try container.encodeIfPresent(taxes, forKey: .taxes)
+                try container.encodeIfPresent(closesPosition, forKey: .closesPosition)
                 try container.encodeIfPresent(dividendAmountConvention, forKey: .dividendAmountConvention)
                 try container.encodeIfPresent(currency, forKey: .currency)
                 try container.encodeNullable(fxRateToEur, forKey: .fxRateToEur)

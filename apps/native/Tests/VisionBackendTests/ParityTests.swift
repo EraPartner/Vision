@@ -787,8 +787,10 @@ import VisionNativeCore
         // the Express app the TypeScript backend scans (the recorder mounts one area's
         // router only), and the request metrics carry the middleware's wall-clock
         // latencies — so their Swift ports are covered by AdminMonitoringTests instead.
+        // Taking back a payment's link never existed in TypeScript: BugSweepOpenQuestionsTests.
         let corpusExemptIds: Set<String> = [
             "getAiModelFit", "adminDatabaseStats", "adminMetricsRequests", "adminListEndpoints",
+            "unlinkPlannedExecution",
         ]
         #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }

@@ -1751,6 +1751,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planned-transactions/{id}/executions/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back the link between a planned payment and the transaction that paid it
+         * @description The transaction stays. Without its newest payment the plan stands on that due date again; an older payment leaves the plan's date as it is. Swift backend only.
+         */
+        delete: operations["unlinkPlannedExecution"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/info/banks": {
         parameters: {
             query?: never;
@@ -6930,6 +6953,8 @@ export interface components {
             url?: string | null;
             is_recurring: boolean;
             recurrence_pattern?: string | null;
+            /** @description The day of the month a monthly series belongs on while a shorter month has moved its date (29 to 31); absent otherwise. */
+            recurrence_day?: number;
             /**
              * Format: date
              * @description Recurrence bound — the series completes once the next occurrence would fall past this date.
@@ -7303,6 +7328,8 @@ export interface components {
             price_per_unit?: number | null;
             fees?: number | null;
             taxes?: number | null;
+            /** @description Only for a sale of savings, a bond or property. The sale ended the holding, so what it brought less than the money put in is a realised loss. Absent means false. Swift backend only. */
+            closes_position?: boolean;
             /**
              * @description Whether a dividend transaction's amount is before or after withholding tax. Unknown for legacy or unclassified rows and ignored for non-dividend transactions.
              * @enum {string}
@@ -10361,6 +10388,8 @@ export interface operations {
                             unconvertedCurrencies?: string[];
                             /** @description Whether both accounts carry stamped balance histories with overlapping date ranges (the merge would clear the survivor's statement anchor) */
                             stampsInterleaved?: boolean;
+                            /** @description Whether both accounts carry stamped balance histories, overlapping or not (without an overlap the merged account goes on from the newest one, and the other account's last balance is no longer counted) */
+                            balancesOnBoth?: boolean;
                             /** @description Whether both accounts hold an opening balance in the same currency (only one is allowed per account and currency, so POST /merge would refuse with a 400 until one is removed) */
                             openingAnchorCollision?: boolean;
                             /** @description Imported custody history (asset adjustments and asset transfers) that references the source account. A merge cannot move it, so POST /merge refuses with a 400 while either count is above zero; undo the imports that created it first. Swift backend only. */
@@ -13026,6 +13055,45 @@ export interface operations {
             };
         };
     };
+    unlinkPlannedExecution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The planned payment without the link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["PlannedTransaction"];
+                    };
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The transaction is not linked to this planned payment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getInfoBanks: {
         parameters: {
             query?: never;
@@ -14205,6 +14273,8 @@ export interface operations {
                     price_per_unit?: number;
                     fees?: number;
                     taxes?: number;
+                    /** @description Only for a sale of savings, a bond or property. The sale ended the holding, so what it brought less than the money put in is a realised loss. Absent means false. Swift backend only. */
+                    closes_position?: boolean;
                     /**
                      * @description Only meaningful for dividend transactions
                      * @enum {string}
@@ -14430,6 +14500,8 @@ export interface operations {
                     price_per_unit?: number;
                     fees?: number;
                     taxes?: number;
+                    /** @description Only for a sale of savings, a bond or property. The sale ended the holding, so what it brought less than the money put in is a realised loss. Absent means false. Swift backend only. */
+                    closes_position?: boolean;
                     /**
                      * @description Only meaningful for dividend transactions
                      * @default unknown

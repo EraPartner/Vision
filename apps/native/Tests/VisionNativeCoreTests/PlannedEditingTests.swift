@@ -82,6 +82,18 @@ actor FakePlannedEditingService: PlannedEditingService {
             executionCount: 1, isActive: true, links: [])
     }
 
+    private(set) var unlinked: [String] = []
+
+    func unlinkPlannedPayment(id: PlannedTransactionID, transactionId: TransactionID) async throws
+        -> OpenAPI.PlannedTransaction
+    {
+        unlinked.append("\(id):\(transactionId)")
+        if writesFail { throw APIError.network("offline") }
+        return OpenAPI.PlannedTransaction(
+            id: id, plannedDate: "2026-10-14", memo: "Unlinked \(id)", amount: -950, currency: "EUR",
+            isRecurring: true, recurrencePattern: "monthly", isExecuted: false, executionCount: 0, isActive: true, links: [])
+    }
+
     func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
         suggestionCalls += 1
         if let suggestionGate { await suggestionGate.wait() }
@@ -425,6 +437,36 @@ enum EditingFixture {
         #expect(form.upcomingDates == [])
         form.maxOccurrences = "4"
         #expect(form.upcomingDates?.map(\.ymd) == ["2028-02-29", "2028-03-31"])
+    }
+
+    /// A plan of the 31st that stands on a short month keeps its day, until its date or cadence changes.
+    @Test func aPlanOnAShortMonthKeepsItsOwnDay() {
+        let form = EditingFixture.form(
+            PlannedFixture.payment(
+                OpenAPI.PlannedTransaction(
+                    id: 1, plannedDate: "2026-04-30", memo: "Rent", amount: -900, currency: "EUR", isRecurring: true,
+                    recurrencePattern: "monthly", recurrenceDay: 31, isExecuted: false, executionCount: 0,
+                    isActive: true, links: [])))
+        #expect(form.upcomingDates?.map(\.ymd) == ["2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31"])
+        form.dueDate = PlannedDay(year: 2026, month: 5, day: 30)
+        #expect(form.upcomingDates?.map(\.ymd) == ["2026-05-30", "2026-06-30", "2026-07-30", "2026-08-30"])
+    }
+
+    /// Unlinking puts the plan back on the date of the payment; a refused one leaves the row alone.
+    @Test func unlinkingAPaymentShowsThePlanAsDueAgain() async throws {
+        let editing = FakePlannedEditingService()
+        let model = PlannedFixture.model(
+            FakePlannedService(rows: [PlannedFixture.row(id: 1, date: "2026-11-14", recurring: true, executionCount: 1)]),
+            editing: editing)
+        await model.appear(showAll: false, defaultCurrency: "EUR")
+        await editing.failWrites(true)
+        await model.unlink(id: 1, name: "Rent", transactionId: 7)
+        #expect(model.notice?.key == "plannedPage.unlinkFailed" && model.payments[0].dueDate == "2026-11-14")
+        await editing.failWrites(false)
+        await model.unlink(id: 1, name: "Rent", transactionId: 7)
+        #expect(await editing.unlinked == ["1:7", "1:7"])
+        #expect(model.notice?.key == "plannedPage.toast.unlinked" && model.payments[0].dueDate == "2026-10-14")
+        #expect(!model.actionLoading)
     }
 
     @Test func aLoanPreviewsItsScheduleOnceItsTermsAreValid() throws {

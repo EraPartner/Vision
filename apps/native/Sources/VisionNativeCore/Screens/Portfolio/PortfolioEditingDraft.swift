@@ -59,7 +59,7 @@ public enum PortfolioAssetKinds {
         }
     }
     public static func tradeTypes(_ value: OpenAPI.AssetClass) -> [OpenAPI.PortfolioTxnType] {
-        if unitBased(value) { return [.buy, .sell, .gift, .dividend, .fee, .tax] }
+        if unitBased(value) { return [.buy, .sell, .gift, .split, .dividend, .fee, .tax] }
         if value == .realEstate { return [.buy, .sell, .rentIncome, .appreciation, .fee, .tax] }
         if fixedIncome(value) { return [.buy, .sell, .interest, .fee, .tax] }
         return [.buy, .sell, .fee, .tax]
@@ -356,6 +356,8 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
     public var taxes = ""
     public var dividendAmountConvention = OpenAPI.PortfolioTransaction.DividendAmountConvention.unknownValue
     public var fxRateToEur = ""
+    /// The sale ended the holding: without units, nothing else says that the rest was a loss.
+    public var closesPosition = false
     public var note = ""
     public var accountId: AccountID?
     public var brokerWasChosen = false
@@ -365,13 +367,16 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
     public let currency: CurrencyCode
     public var isEditing: Bool { transactionId != nil }
     public var isGift: Bool { type == .gift }
-    /// An imported split states the units held after it and no amount.
+    /// A split states the units held after it and no amount.
     public var isSplit: Bool { type == .split }
     public var isBuySell: Bool {
         PortfolioAssetKinds.unitBased(investment.assetClass) && [.buy, .sell].contains(type)
     }
     public var showUnits: Bool {
         PortfolioAssetKinds.unitBased(investment.assetClass) && [.buy, .sell, .gift].contains(type)
+    }
+    public var showClosesPosition: Bool {
+        type == .sell && !PortfolioAssetKinds.unitBased(investment.assetClass)
     }
     public var showFeesTaxes: Bool { [.buy, .sell, .dividend].contains(type) }
     public var showRecurring: Bool { [.buy, .sell, .dividend, .interest, .rentIncome].contains(type) }
@@ -393,6 +398,7 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         fees = LocaleNumber.editable(transaction.fees, format: settings.numberFormat)
         taxes = LocaleNumber.editable(transaction.taxes, format: settings.numberFormat)
         dividendAmountConvention = transaction.dividendAmountConvention
+        closesPosition = transaction.closesPosition ?? false
         fxRateToEur = LocaleNumber.editable(transaction.fxRateToEur, format: settings.numberFormat)
         openedDate = date
         openedRate = fxRateToEur
@@ -423,7 +429,7 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         // What a new trade's type hides is not sent: a value typed before the type changed would
         // be booked unseen (Astra report 12 #8). A saved trade's type is fixed, so what it stores
         // goes back as it was.
-        let sendsUnits = isEditing || showUnits
+        let sendsUnits = isEditing || showUnits || isSplit
         let sendsFeesTaxes = isEditing || showFeesTaxes || isGift
         let recurs = isRecurring && (isEditing || showRecurring)
         var fields: [String: PortfolioWriteValue] = ["date": .string(date), "is_recurring": .bool(recurs)]
@@ -431,7 +437,7 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
             fields["type"] = .string(type.rawValue)
             fields["currency"] = .string(currency.rawValue)
         }
-        let amount = !isEditing && isGift ? Decimal.zero : input.amount
+        let amount = !isEditing && (isGift || isSplit) ? Decimal.zero : input.amount
         if let amount { fields["amount"] = .number(amount) }
         if sendsUnits, let units = input.units { fields["units"] = .number(units) }
         if sendsUnits, let price = input.price { fields["price_per_unit"] = .number(price) }
@@ -465,6 +471,7 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         } else if isEditing {
             fields["account_id"] = .null
         }
+        if showClosesPosition { fields["closes_position"] = .bool(closesPosition) }
         if recurs { fields["recurrence_interval"] = .string(recurrenceInterval.rawValue) }
         if recurs && !recurrenceEndDate.isEmpty {
             fields["recurrence_end_date"] = .string(recurrenceEndDate)

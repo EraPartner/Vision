@@ -26,6 +26,7 @@ struct PortfolioTxRow: Equatable, Sendable {
     let importBatchId: Int64?
     let dividendAmountConvention: String
     let incomeRecognitionRole: String
+    let closesPosition: Bool
 
     init(_ row: SQLRow) throws {
         id = try row.integerId("id")
@@ -49,7 +50,11 @@ struct PortfolioTxRow: Equatable, Sendable {
         importBatchId = try row.optionalInt64("import_batch_id")
         dividendAmountConvention = try row.text("dividend_amount_convention")
         incomeRecognitionRole = try row.text("income_recognition_role")
+        closesPosition = try row.bool("closes_position")
     }
+
+    /// The fields the wire contract leaves out when they have no value.
+    static let optionalFields: Set<String> = ["closes_position"]
 
     /// The row as the screens hold it.
     var screenValue: PortfolioTransaction {
@@ -73,7 +78,8 @@ struct PortfolioTxRow: Equatable, Sendable {
                 // BIGINT as the decimal string `dbBigint` parses, which the client requires.
                 importBatchId: importBatchId.map { PortfolioImportBatchID(String($0)) },
                 createdAt: createdAt.text, updatedAt: updatedAt.text, incomeRecognitionRole: role,
-                dividendAmountConvention: .init(rawValue: dividendAmountConvention))
+                dividendAmountConvention: .init(rawValue: dividendAmountConvention),
+                closesPosition: closesPosition ? true : nil)
         }
     }
 }
@@ -348,7 +354,7 @@ enum InvestmentsArea {
             PortfolioPage(
                 items: try rows.map { try PortfolioTxRow($0).screenValue }, total: total,
                 limit: try options.limit.screenValue(), offset: try options.offset.screenValue()),
-            links: true)
+            omitting: PortfolioTxRow.optionalFields, links: true)
     }
 
     /// `getBulkTransactions`: the per-investment `ROW_NUMBER()` window over `json_each`-bound
@@ -366,9 +372,9 @@ enum InvestmentsArea {
                 key: key, ttlMs: 60_000,
                 nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
                 try bulkUncached(session, options)
-            }, links: true)
+            }, omitting: PortfolioTxRow.optionalFields, links: true)
         }
-        return Answer(try bulkUncached(session, options), links: true)
+        return Answer(try bulkUncached(session, options), omitting: PortfolioTxRow.optionalFields, links: true)
     }
 
     private static func bulkUncached(_ session: BackendSession, _ options: BulkOptions) throws

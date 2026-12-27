@@ -310,9 +310,10 @@ enum PortfolioImportOverridesArea {
                location, municipality, cadastral_income, municipality_tax_rate, notes,
                price_provider, price_provider_id, price_provider_url, price_provider_latest_url,
                price_provider_latest_path, price_provider_history_url, price_provider_history_path,
-               price_provider_history_ts_path, price_provider_history_price_path)
+               price_provider_history_ts_path, price_provider_history_price_path,
+               created_by_import_batch_id)
             VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'manual',
-                    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+                    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)
             RETURNING id, name, symbol, asset_class, currency, current_price, interest_rate,
                       maturity_date, location, municipality, cadastral_income,
                       municipality_tax_rate, notes, is_active, price_provider, price_provider_id,
@@ -326,6 +327,7 @@ enum PortfolioImportOverridesArea {
                 symbol.isEmpty ? .null : .text(symbol),
                 .text(assetClass),
                 .text(holdingCurrency),
+                .integer(Int64(batch)),
             ])
         else {
             throw RequiredValueError(

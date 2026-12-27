@@ -57,12 +57,15 @@ enum CashflowForecast {
         var currentActual: [DailyNet] = []
         var scheduledActual: [DailyNet] = []
         var plannedCurrent: [DailyNet] = []
+        /// The payments of the past that a plan in the overlay stands for (`PlannedHistory`).
+        var coveredByPlans: [DailyNet] = []
         var unconvertedCount = 0
         var unconvertedCurrencies: Set<String> = []
 
         /// The four series as a memo key.
         var key: String {
-            [history, currentActual, scheduledActual, plannedCurrent].map { series in
+            ([history, currentActual, scheduledActual, plannedCurrent]
+                + (coveredByPlans.isEmpty ? [] : [coveredByPlans])).map { series in
                 series.map { "\($0.date):\($0.net)" }.joined(separator: ",")
             }.joined(separator: "|")
         }

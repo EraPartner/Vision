@@ -5334,6 +5334,11 @@ components:
         recurrence_pattern:
           type: string
           nullable: true
+        recurrence_day:
+          type: integer
+          minimum: 29
+          maximum: 31
+          description: The day of the month a monthly series belongs on while a shorter month has moved its date (29 to 31); absent otherwise.
         recurrence_end_date:
           type: string
           format: date
@@ -6149,6 +6154,11 @@ components:
         taxes:
           type: number
           nullable: true
+        closes_position:
+          type: boolean
+          description: >-
+            Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+            brought less than the money put in is a realised loss. Absent means false. Swift backend only.
         dividend_amount_convention:
           type: string
           enum: [gross, net, unknown]
@@ -9625,6 +9635,9 @@ paths:
                           stampsInterleaved:
                             type: boolean
                             description: Whether both accounts carry stamped balance histories with overlapping date ranges (the merge would clear the survivor's statement anchor)
+                          balancesOnBoth:
+                            type: boolean
+                            description: Whether both accounts carry stamped balance histories, overlapping or not (without an overlap the merged account goes on from the newest one, and the other account's last balance is no longer counted)
                           openingAnchorCollision:
                             type: boolean
                             description: Whether both accounts hold an opening balance in the same currency (only one is allowed per account and currency, so POST /merge would refuse with a 400 until one is removed)
@@ -12365,6 +12378,43 @@ paths:
         "409":
           description: Completed plan, inactive ledger row, mismatched currency, or stale automatic occurrence; existing pairs remain replayable
 
+  /api/planned-transactions/{id}/executions/{transaction_id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+      - in: path
+        name: transaction_id
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    delete:
+      summary: Take back the link between a planned payment and the transaction that paid it
+      description: The transaction stays. Without its newest payment the plan stands on that due date again; an older payment leaves the plan's date as it is. Swift backend only.
+      operationId: unlinkPlannedExecution
+      tags: [PlannedTransactions]
+      responses:
+        "200":
+          description: The planned payment without the link
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlannedTransaction"
+        "400":
+          description: Invalid ID
+        "404":
+          description: The transaction is not linked to this planned payment
+
   # ─── Info ─────────────────────────────────────────────────────────────────────
   /api/info/banks:
     get:
@@ -13627,6 +13677,11 @@ paths:
                   type: number
                 taxes:
                   type: number
+                closes_position:
+                  type: boolean
+                  description: >-
+                    Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+                    brought less than the money put in is a realised loss. Absent means false. Swift backend only.
                 dividend_amount_convention:
                   type: string
                   enum: [gross, net, unknown]
@@ -13858,6 +13913,11 @@ paths:
                   type: number
                 taxes:
                   type: number
+                closes_position:
+                  type: boolean
+                  description: >-
+                    Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+                    brought less than the money put in is a realised loss. Absent means false. Swift backend only.
                 dividend_amount_convention:
                   type: string
                   enum: [gross, net, unknown]

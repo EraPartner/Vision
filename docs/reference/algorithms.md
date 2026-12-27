@@ -2,7 +2,7 @@
 title: Algorithms & Data Structures
 type: algorithm-doc
 status: active
-date: 2026-12-23
+date: 2026-12-26
 updated: 2026-12-23
 tags:
   [
@@ -579,6 +579,9 @@ totalReturn = Π(1 + monthlyReturn_i) - 1
 ```
 CAGR = (currentValue / investedCapital)^(1/years) - 1
 ```
+
+Deprecated TypeScript backend only. The Swift app solves the money-weighted yearly rate instead
+([[docs/adr/300-returns-that-follow-the-money|ADR-300]]).
 
 ### Related
 

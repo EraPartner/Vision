@@ -473,6 +473,7 @@ export interface Investments {
   asset_class: AssetClass;
   cadastral_income: Numeric | null;
   created_at: Generated<Timestamp>;
+  created_by_import_batch_id: Int8 | null;
   currency: Generated<CurrencyCode>;
   current_price: Numeric | null;
   id: Generated<InvestmentId>;
@@ -569,6 +570,7 @@ export interface PlannedTransactions {
   last_executed_date: Timestamp | null;
   loan_annual_interest_rate: Numeric | null;
   loan_first_payment_date: Timestamp | null;
+  loan_installments_before: Generated<number>;
   loan_payment_day: number | null;
   loan_principal: MoneyColumn | null;
   loan_regular_payment_amount: MoneyColumn | null;
@@ -781,6 +783,7 @@ export interface PortfolioPerformanceSnapshots {
   invested: Generated<MoneyColumn>;
   metals_invested: Generated<MoneyColumn>;
   metals_value: Generated<MoneyColumn>;
+  net_income: Generated<Numeric>;
   real_return_pct: Generated<Numeric>;
   return_pct: Generated<Numeric>;
   snapshot_date: Timestamp;
@@ -801,6 +804,7 @@ export interface PortfolioSnapshotAccounts {
 export interface PortfolioTransactions {
   account_id: AccountId | null;
   amount: MoneyColumn;
+  closes_position: Generated<boolean>;
   created_at: Generated<Timestamp>;
   currency: Generated<CurrencyCode>;
   date: Timestamp;
@@ -1051,6 +1055,7 @@ export interface Transactions {
   balance: MoneyColumn | null;
   bank_sequence: Numeric | null;
   category_id: CategoryId | null;
+  category_is_none: Generated<boolean>;
   comment: string | null;
   created_at: Generated<Timestamp | null>;
   currency: Generated<CurrencyCode>;

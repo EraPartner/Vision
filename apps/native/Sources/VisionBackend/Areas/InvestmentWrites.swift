@@ -175,6 +175,10 @@ enum InvestmentWrites {
             if value == .number(0) || value == .string("") { return .null }
             return try canonicalDecimal(value, precision, scale)
         }
+        func price(_ value: WireValue?) throws -> SQLValue {
+            if value == .number(0) || value == .string("") { return .null }
+            return try storedPrice(value)
+        }
         let maturity: SQLValue
         if fields["maturity_date"].isTruthy, case .string(let text)? = fields["maturity_date"] {
             maturity = .text(try session.time.dateInputText(text))
@@ -191,7 +195,7 @@ enum InvestmentWrites {
             ("symbol", try orNull(symbol)),
             ("asset_class", .text(assetClass)),
             ("currency", currency),
-            ("current_price", try blankOrZero(fields["current_price"], 18, 6)),
+            ("current_price", try price(fields["current_price"])),
             ("interest_rate", try blankOrZero(fields["interest_rate"], 8, 4)),
             ("maturity_date", maturity),
             ("location", try orNull(fields["location"])),
@@ -233,7 +237,7 @@ enum InvestmentWrites {
 
     /// `INVESTMENT_DECIMAL_COLUMNS`.
     static let decimalColumns: [String: (Int, Int)] = [
-        "current_price": (18, 6), "interest_rate": (8, 4), "cadastral_income": (12, 2),
+        "interest_rate": (8, 4), "cadastral_income": (12, 2),
         "municipality_tax_rate": (8, 4),
     ]
 
@@ -278,7 +282,10 @@ enum InvestmentWrites {
         var clauses: [String] = []
         var arguments: [SQLValue] = []
         for (column, value) in fields.entries where updatableColumns.contains(column) {
-            if let typmod = decimalColumns[column] {
+            if ["current_price"].contains(column) {
+                clauses.append("\(column) = vision_price(?)")
+                arguments.append(try SQLArguments.looseDecimal(value))
+            } else if let typmod = decimalColumns[column] {
                 clauses.append("\(column) = vision_numeric(?, \(typmod.0), \(typmod.1))")
                 arguments.append(try SQLArguments.looseDecimal(value))
             } else if column == "price_updated_at" {  // lint:allow string-literal-compare the column `investmentSetClause` reads with vision_ts
@@ -347,7 +354,7 @@ enum InvestmentWrites {
             let price = try PrecisionDecimal.from(try row.text("close_price"))
             if let value = converted(price, on: try row.text("day")) {
                 _ = try session.write(
-                    "UPDATE asset_price_history SET close_price = vision_numeric(?, 18, 6), updated_at = now()"
+                    "UPDATE asset_price_history SET close_price = vision_price(?), updated_at = now()"
                         + " WHERE id = ?", [value, close])
             } else {
                 _ = try session.write("DELETE FROM asset_price_history WHERE id = ?", [close])
@@ -357,7 +364,7 @@ enum InvestmentWrites {
             "SELECT current_price FROM investments WHERE id = ? AND current_price IS NOT NULL", [id])
         else { return true }
         _ = try session.write(
-            "UPDATE investments SET current_price = vision_numeric(?, 18, 6) WHERE id = ?",
+            "UPDATE investments SET current_price = vision_price(?) WHERE id = ?",
             [converted(try PrecisionDecimal.from(try price.text("current_price")), on: nil) ?? .null, id])
         return true
     }
@@ -403,6 +410,16 @@ enum InvestmentWrites {
     /// stores for it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: WireValue?) throws -> SQLValue {
         SQLiteRealText.textAffinity(try SQLArguments.loose(value))
+    }
+
+    /// A price as its column stores it (`vision_price`).
+    static func storedPrice(_ value: WireValue?) throws -> SQLValue {
+        switch value {
+        case .string(let text)?: return .text(try ExactDecimal.parse(text).storedPrice().description)
+        case .number(let number)?:
+            return .text(try ExactDecimal.parse(SQLArguments.wireText(number)).storedPrice().description)
+        case .null?, .bool?, .array?, .object?, nil: return try canonicalDecimal(value, 18, 6)
+        }
     }
 
     /// The write plugin's `canonicalDecimal` for a NUMERIC(p, s) column: a number prints as

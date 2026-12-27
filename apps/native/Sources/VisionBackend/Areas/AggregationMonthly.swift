@@ -235,7 +235,7 @@ extension AggregationsArea {
             t.amount,
             t.currency,
             t.date,
-            COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS effective_category_id
+            \(TransactionsArea.effectiveCategoryId) AS effective_category_id
           FROM transactions t
           LEFT JOIN recipients r ON t.recipient_id = r.id
           LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id

@@ -45,7 +45,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -68,11 +68,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -94,7 +96,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -117,12 +119,14 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 556.35,
-            "gold": 685.74
+            "stocks": 375.36,
+            "gold": 191.03,
+            "bonds": 675.7
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -143,7 +147,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -166,11 +170,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -194,7 +200,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -217,14 +223,15 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 399.58,
-            "stocks": 43.35,
-            "gold": 399.58,
-            "savings": 399.58
+            "stocks": 311.98,
+            "gold": 320.4,
+            "savings": 320.4,
+            "bonds": 289.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -246,7 +253,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 1380.09,
           "cashAccounts": [
@@ -269,11 +276,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1380.09
+            "stocks": 841.56,
+            "bonds": 538.53
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -297,7 +306,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -320,11 +329,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -412,7 +423,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -435,11 +446,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -461,7 +474,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -484,11 +497,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -513,7 +528,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -536,11 +551,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -562,7 +579,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 50,
           "cashAccounts": [
@@ -585,11 +602,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 50
+            "stocks": 30.49,
+            "bonds": 19.51
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -611,7 +630,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -634,11 +653,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -660,7 +681,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 0,
           "cashAccounts": [
@@ -685,7 +706,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -707,7 +729,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -730,11 +752,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -756,7 +780,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 1380.09,
           "cashAccounts": [
@@ -779,11 +803,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1380.09
+            "stocks": 841.56,
+            "bonds": 538.53
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -805,7 +831,7 @@
           "actualValues": {
             "stocks": 1425.79,
             "bonds": 5263.16,
-            "real_estate": 0
+            "real_estate": 263157.89
           },
           "availableCash": 1307.46,
           "cashAccounts": [
@@ -828,11 +854,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1307.46
+            "stocks": 797.27,
+            "bonds": 510.19
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -856,7 +884,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -879,11 +907,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 630.06,
+            "bonds": 612.03
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -923,7 +953,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -950,7 +980,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -992,7 +1023,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -1015,11 +1046,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -1041,7 +1074,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -1064,11 +1097,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -1094,7 +1129,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -1117,11 +1152,14 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "savings": 1242.09
+            "savings": 891.46,
+            "stocks": 120.65,
+            "bonds": 229.98
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -1812,7 +1850,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -1835,13 +1873,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 202.85,
-            "real_estate": 566.86,
-            "gold": 472.38
+            "stocks": 615.78,
+            "gold": 626.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -1863,7 +1901,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 1380.09,
           "cashAccounts": [
@@ -1886,11 +1924,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1380.09
+            "stocks": 841.56,
+            "bonds": 538.53
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -1914,7 +1954,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -1937,12 +1977,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 486.28,
-            "savings": 755.81
+            "stocks": 617.76,
+            "savings": 624.33
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -1987,7 +2028,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -2010,14 +2051,15 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 399.58,
-            "stocks": 43.35,
-            "gold": 399.58,
-            "savings": 399.58
+            "stocks": 311.98,
+            "gold": 320.4,
+            "savings": 320.4,
+            "bonds": 289.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -2073,7 +2115,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 1380.09,
           "cashAccounts": [
@@ -2101,7 +2143,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -2477,7 +2520,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -2504,7 +2547,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -2599,7 +2643,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -2622,12 +2666,14 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 556.35,
-            "gold": 685.74
+            "stocks": 375.36,
+            "gold": 191.03,
+            "bonds": 675.7
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -2849,7 +2895,7 @@
           "actualValues": {
             "stocks": 1173.64,
             "bonds": 4332.38,
-            "real_estate": 0
+            "real_estate": 216619.01
           },
           "availableCash": 1076.24,
           "cashAccounts": [
@@ -2872,12 +2918,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 1067.35,
-            "gold": 8.89
+            "real_estate": 774.63,
+            "gold": 301.61
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -2951,7 +2998,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -2979,7 +3026,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -3170,7 +3218,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -3193,11 +3241,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -3647,7 +3697,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 1380.09,
           "cashAccounts": [
@@ -3670,11 +3720,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "gold": 1380.09
+            "gold": 1125.93,
+            "bonds": 254.16
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -3982,7 +4034,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -4005,14 +4057,15 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 399.58,
-            "stocks": 43.35,
-            "gold": 399.58,
-            "savings": 399.58
+            "stocks": 311.98,
+            "gold": 320.4,
+            "savings": 320.4,
+            "bonds": 289.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -4036,7 +4089,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -4064,7 +4117,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -4149,7 +4203,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -4172,11 +4226,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -4320,7 +4376,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -4343,11 +4399,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "gold": 1242.09
+            "gold": 844.45,
+            "bonds": 397.64
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -4530,7 +4588,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -4553,12 +4611,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 486.28,
-            "gold": 755.81
+            "stocks": 617.76,
+            "gold": 624.33
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -5180,7 +5239,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -5203,14 +5262,15 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 399.58,
-            "stocks": 43.35,
-            "gold": 399.58,
-            "savings": 399.58
+            "stocks": 311.98,
+            "gold": 320.4,
+            "savings": 320.4,
+            "bonds": 289.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -5525,7 +5585,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -5552,7 +5612,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -5798,7 +5859,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -5821,12 +5882,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "gold": 7.52,
-            "stocks": 1234.57
+            "gold": 6.21,
+            "stocks": 1235.88
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -5850,7 +5912,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -5877,7 +5939,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -5905,7 +5968,7 @@
           "actualValues": {
             "stocks": 1505,
             "bonds": 5555.56,
-            "real_estate": 0
+            "real_estate": 277777.78
           },
           "availableCash": 100,
           "cashAccounts": [
@@ -5932,7 +5995,8 @@
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -6005,7 +6069,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -6028,14 +6092,15 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "real_estate": 399.58,
-            "stocks": 43.35,
-            "gold": 399.58,
-            "savings": 399.58
+            "stocks": 311.98,
+            "gold": 320.4,
+            "savings": 320.4,
+            "bonds": 289.31
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -6124,7 +6189,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -6147,12 +6212,14 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 653,
-            "gold": 589.09
+            "stocks": 502.71,
+            "gold": 254.7,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",
@@ -6644,7 +6711,7 @@
           "actualValues": {
             "stocks": 1354.5,
             "bonds": 5000,
-            "real_estate": 0
+            "real_estate": 250000
           },
           "availableCash": 1242.09,
           "cashAccounts": [
@@ -6667,11 +6734,13 @@
           ],
           "unconvertedCurrencies": [],
           "deployment": {
-            "stocks": 1242.09
+            "stocks": 757.41,
+            "bonds": 484.68
           },
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a property with a value and no transactions counts with that value; the old answer counted it as nothing."
     },
     {
       "operationId": "computeRebalance",

@@ -2,7 +2,7 @@
 title: Cash Flow Forecast
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-26
 updated: 2026-11-03
 last_modified: 2026-11-03
 tags: [feature, cash-flow, forecast, planning, aggregations, phase-6, phase-10, phase-c, phase-d, phase-e, phase-g, planned-transactions, statistical-forecasting, ensemble-methods, ensemble-v2, empirical-bayes, frontend-visualization, multi-method-forecast, diagnostics-sheet, accuracy-persistence, materialized-cache, nightly-job, category-breakdown, fallback-resilience]
@@ -63,7 +63,7 @@ Dashboard widget (`CashFlowForecastChart`) displays the 8-method forecast (7 bas
 - **Method toggles** — Per-method pill controls to show/hide individual forecasts on the chart
 - **Default visibility** — Shows one working forecast, preferring Ensemble (v2). Comparison controls are collapsed initially; all methods remain selectable. Method and rolling-window controls expose their selected state to assistive technology.
 - **MC confidence bands** — Dashed LineSeries rendering P10/P90 bands for parametric and block bootstrap methods (visible when those methods are toggled on)
-- **Planned transaction overlay** — Switch to include pending planned transactions in cumulative view (triggers refetch). In the Swift app every date of a repeating plan in the window counts, a loan brings its installment table, and the category and recipient exclusions apply to plans too ([[docs/features/plannedTransactions#Dates and amounts of a plan (Swift app, December 2026)|Dates and amounts of a plan]])
+- **Planned transaction overlay** — Switch to include pending planned transactions in cumulative view (triggers refetch). In the Swift app every date of a repeating plan in the window counts, a loan brings its installment table, and the category and recipient exclusions apply to plans too ([[docs/features/plannedTransactions#Dates and amounts of a plan (Swift app, December 2026)|Dates and amounts of a plan]]) With plans included, the past payments of a running plan leave the usual spending the methods learn from, so a bill counts once: its linked payments, and for each earlier date the payment to the same payee that the automatic matching would accept.
 - **Diagnostics panel** — Right-side sheet showing:
   - Backtest accuracy table (MAE/RMSE/MAPE per method, sorted by MAE with rank badge)
   - Per-method MAE sparkline for quick visual comparison

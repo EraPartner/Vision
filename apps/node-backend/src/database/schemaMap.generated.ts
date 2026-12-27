@@ -92,7 +92,7 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
   },
   asset_price_history: {
     decimals: {
-      close_price: [18, 6],
+      close_price: [24, 12],
     },
     dates: ["price_date"],
     timestamps: ["fetched_at", "updated_at"],
@@ -188,7 +188,7 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
   investments: {
     decimals: {
       cadastral_income: [12, 2],
-      current_price: [18, 6],
+      current_price: [24, 12],
       interest_rate: [8, 4],
       municipality_tax_rate: [8, 4],
     },
@@ -321,6 +321,7 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
       invested: [18, 6],
       metals_invested: [18, 6],
       metals_value: [18, 6],
+      net_income: [18, 6],
       real_return_pct: [10, 4],
       return_pct: [10, 4],
       stocks_etfs_invested: [18, 6],
@@ -347,7 +348,7 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
       taxes: [18, 4],
       units: [18, 8],
     },
-    booleans: ["is_recurring"],
+    booleans: ["closes_position", "is_recurring"],
     dates: ["date", "recurrence_end_date"],
     timestamps: ["created_at", "updated_at"],
     updatedAt: true,
@@ -448,7 +449,7 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
       balance: [18, 4],
       bank_sequence: [18, 0],
     },
-    booleans: ["is_active", "is_transfer"],
+    booleans: ["category_is_none", "is_active", "is_transfer"],
     dates: ["date"],
     timestamps: ["created_at", "updated_at"],
     updatedAt: true,
@@ -463,8 +464,8 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
   },
   watchlist: {
     decimals: {
-      added_price: [18, 6],
-      target_price: [18, 6],
+      added_price: [24, 12],
+      target_price: [24, 12],
     },
     timestamps: ["created_at", "updated_at"],
     updatedAt: true,

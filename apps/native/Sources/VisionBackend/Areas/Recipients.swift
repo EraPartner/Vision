@@ -834,7 +834,8 @@ enum RecipientsArea {
                      WHERE id IN (SELECT value FROM json_each(?2)) AND default_category_id IS NOT NULL
                      ORDER BY id LIMIT 1) AS first
              WHERE id = ?1 AND default_category_id IS NULL
-               AND NOT EXISTS (SELECT 1 FROM transactions WHERE category_id IS NULL AND recipient_id IN (\(kept)))
+               AND NOT EXISTS (SELECT 1 FROM transactions
+                                WHERE category_id IS NULL AND category_is_none = 0 AND recipient_id IN (\(kept)))
                AND NOT EXISTS (SELECT 1 FROM planned_transactions
                                 WHERE category_id IS NULL AND recipient_id IN (\(kept)))
             """, [primary.sqlValue, aliases])
@@ -847,11 +848,14 @@ enum RecipientsArea {
                AND (r.id IN (SELECT value FROM json_each(?2))
                     OR (r.default_category_id IS NULL AND pr.id IN (SELECT value FROM json_each(?2))))
             """
-        for table in ["transactions", "planned_transactions"] {
+        for (table, open) in [
+            ("transactions", "category_id IS NULL AND category_is_none = 0"),
+            ("planned_transactions", "category_id IS NULL"),
+        ] {
             try session.write(
                 """
                 UPDATE \(table) SET category_id = (\(previous)), updated_at = now()
-                 WHERE category_id IS NULL
+                 WHERE \(open)
                    AND recipient_id IN (SELECT id FROM recipients
                                          WHERE id IN (SELECT value FROM json_each(?2))
                                             OR primary_recipient_id IN (SELECT value FROM json_each(?2)))

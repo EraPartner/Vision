@@ -90,7 +90,7 @@ final class MaterializedViewRefresher: Sendable {
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+            LEFT JOIN categories c ON \(TransactionsArea.effectiveCategoryId) = c.id
             WHERE t.is_active = 1 AND t.is_transfer = 0
               AND t.date >= add_months(date_trunc('month', today()), -12)
             GROUP BY date_trunc('month', t.date), date_part('month', t.date), date_part('year', t.date),
@@ -111,7 +111,7 @@ final class MaterializedViewRefresher: Sendable {
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+            LEFT JOIN categories c ON \(TransactionsArea.effectiveCategoryId) = c.id
             WHERE t.is_active = 1 AND t.is_transfer = 0
             GROUP BY
               COALESCE(c.id, -1),

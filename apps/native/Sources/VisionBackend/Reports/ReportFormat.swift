@@ -158,16 +158,16 @@ enum ReportBlocks {
         ]
     }
 
-    /// Names the holdings of `breakdown` that have no price or exchange rate; empty when all do.
+    /// Names the holdings of `breakdown` that have no price or exchange rate, and those whose cost
+    /// and gain are unknown; empty when all have both.
     static func unvaluedNote(_ breakdown: [WireValue]) -> [NativeReportBlock] {
-        let names = breakdown.filter { $0["valuationUnavailable"].isTruthy }.map { NativeReportText.verbatim($0["name"].s) }
-        if names.isEmpty { return [] }
-        return [
-            incomplete(
-                .words(
-                    names.count == 1 ? .reportWarningMissingPriceOne : .reportWarningMissingPriceOther,
-                    ["names": .list(names, separator: ", ")]))
-        ]
+        func note(_ flag: String, one: NativeTextKey, other: NativeTextKey) -> [NativeReportBlock] {
+            let names = breakdown.filter { $0[flag].isTruthy }.map { NativeReportText.verbatim($0["name"].s) }
+            if names.isEmpty { return [] }
+            return [incomplete(.words(names.count == 1 ? one : other, ["names": .list(names, separator: ", ")]))]
+        }
+        return note("gainUnavailable", one: .reportWarningUnknownGainOne, other: .reportWarningUnknownGainOther)
+            + note("valuationUnavailable", one: .reportWarningMissingPriceOne, other: .reportWarningMissingPriceOther)
     }
 
     static func card(

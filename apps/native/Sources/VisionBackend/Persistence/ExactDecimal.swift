@@ -431,6 +431,15 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
         return rounded
     }
 
+    /// The stored form of a price (`vision_price`).
+    func storedPrice() throws -> ExactDecimal {
+        let short = try coerced(precision: 18, scale: 6)
+        let one = try ExactDecimal.parse("1")
+        guard Self.compare(absolute, one) < 0 else { return short }
+        let long = try coerced(precision: 24, scale: 12)
+        return Self.compare(short, long) == 0 ? short : long
+    }
+
     /// numeric::bigint: half away from zero; outside the int8 range raises 22003.
     public func integerValue() throws -> Int64 {
         guard let value = try rounded(toScale: 0).coefficient.int64Value else {

@@ -285,6 +285,12 @@ public final class PortfolioEditingModel {
         brokerHistoryLoading = false
     }
     @discardableResult public func saveEditor(strings: any Localizing) async -> Bool {
+        guard await storeEditor(strings: strings) else { return false }
+        // The reload waits for quotes and news. The next trade can be entered meanwhile (A20-4).
+        await onChanged?()
+        return true
+    }
+    private func storeEditor(strings: any Localizing) async -> Bool {
         guard !isSaving, !isMutating else { return false }
         isSaving = true
         error = nil
@@ -351,7 +357,6 @@ public final class PortfolioEditingModel {
             }
             presentation = nil
             invalidateBrokerHistory()
-            await onChanged?()
             return true
         } catch let value as PortfolioFormIssue {
             issue = value
@@ -433,6 +438,11 @@ public final class PortfolioEditingModel {
     }
     /// `failureKey` titles the error notice over the humanized detail; `nil` reports only `error`.
     private func mutation(key: String?, failureKey: String?, operation: () async throws -> Void) async -> Bool {
+        guard await store(key: key, failureKey: failureKey, operation: operation) else { return false }
+        await onChanged?()
+        return true
+    }
+    private func store(key: String?, failureKey: String?, operation: () async throws -> Void) async -> Bool {
         guard !isMutating, !isSaving else { return false }
         isMutating = true
         error = nil
@@ -441,7 +451,6 @@ public final class PortfolioEditingModel {
             try await operation()
             if let key { post(key) }
             invalidateBrokerHistory()
-            await onChanged?()
             return true
         } catch {
             let text = Self.message(error, strings: strings)

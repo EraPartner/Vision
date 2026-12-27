@@ -2,7 +2,7 @@
 title: SQLite SQL Dialect and Porting Rules
 type: reference
 status: active
-date: 2026-12-24
+date: 2026-12-26
 updated: 2026-12-24
 tags: [reference, database, sqlite, sql, decimal, migrations]
 description: How Vision stores PostgreSQL types in SQLite, which SQL functions every connection registers, and the rules for writing or porting SQL after ADR-263
@@ -104,6 +104,9 @@ Every write to a `DECIMAL_TEXT(p,s)` column must store canonical text for that s
   an overflow with SQLSTATE 22003, as a PostgreSQL assignment cast did.
 - Hand-written SQL wraps the value: `vision_numeric(?, 18, 2)` or
   `vision_numeric(dec_mul(price, quantity), 18, 6)`.
+- The price columns of `investments`, `asset_price_history` and `watchlist` are `DECIMAL_TEXT(24,12)`
+  since migration 0008. The Swift backend writes them with `vision_price(?)`: 6 decimals, or 12 for a
+  price below 1 that 6 cannot hold ([[docs/adr/301-exact-prices-and-stored-choices|ADR-301]]).
 
 ## Functions every connection registers
 

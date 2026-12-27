@@ -24,7 +24,7 @@ public enum PortedOperations {
         "exportTransactionsCsv", "exportTransactionsJson", "bulkExportTransactions",
         "getPlannedTransactions", "getPlannedTotals", "getPlannedMatchSuggestions",
         "createPlannedTransaction", "updatePlannedTransaction",
-        "executePlannedTransaction", "deletePlannedTransaction",
+        "executePlannedTransaction", "unlinkPlannedExecution", "deletePlannedTransaction",
         "getCustomParsers", "createCustomParser", "updateCustomParser", "deleteCustomParser",
         "getImportBatches", "deleteImportBatch",
         "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch",

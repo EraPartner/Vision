@@ -104,6 +104,20 @@ extension CashflowForecast {
         }
     }
 
+    /// The rows of `sql` that a running plan stands for, when the plans are part of the forecast:
+    /// they leave the training data, not the figures of the past.
+    private static func coveredDayRows(
+        _ session: BackendSession, includePlanned: Bool, from: String, through: String,
+        sql: (_ only: String) -> String
+    ) throws -> [DayRow] {
+        guard includePlanned else { return [] }
+        let covered = try PlannedHistory.transactions(session, from: from, through: through)
+        guard !covered.isEmpty else { return [] }
+        let ids = "[" + covered.map { String($0.rawValue) }.sorted().joined(separator: ",") + "]"
+        return try readDayRows(
+            session, sql("AND t.id IN (SELECT value FROM json_each(?))"), [.text(from), .text(through), .text(ids)])
+    }
+
     private static func convertDayRows(
         _ rows: [DayRow], with converter: AggregationsArea.RateConverter, tally: inout AggregationsArea.UnconvertedTally
     ) -> [DayRow] {
@@ -131,7 +145,7 @@ extension CashflowForecast {
     }
 
     private static func forecastInputs(
-        history: [DailyNet], current: [DailyNet], planned: [DailyNet], today: String,
+        history: [DailyNet], current: [DailyNet], planned: [DailyNet], covered: [DailyNet], today: String,
         tally: AggregationsArea.UnconvertedTally
     ) -> ForecastInputs {
         var inputs = ForecastInputs()
@@ -139,6 +153,7 @@ extension CashflowForecast {
         inputs.currentActual = current.filter { $0.date <= today }
         inputs.scheduledActual = current.filter { $0.date > today }
         inputs.plannedCurrent = planned
+        inputs.coveredByPlans = covered
         inputs.unconvertedCount = tally.count
         inputs.unconvertedCurrencies = tally.currencies
         return inputs
@@ -160,7 +175,7 @@ extension CashflowForecast {
             excludedRecipientIds: options.excludedRecipientIds)
         let plannedExcl = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: options.excludedCategoryIds,
-            excludedRecipientIds: options.excludedRecipientIds, alias: "pt")
+            excludedRecipientIds: options.excludedRecipientIds, table: .planned)
         let anchor: SQLValue = .text(monthAnchor)
 
         let historySql = """
@@ -204,6 +219,20 @@ extension CashflowForecast {
         let plannedRows = try plannedDayRows(
             session, from: monthAnchor, to: all.last ?? today, exclusions: plannedExcl)
         let plannedHistoryRows = try readDayRows(session, plannedHistorySql, [anchor, anchor])
+        let coveredRows = try coveredDayRows(
+            session, includePlanned: options.includePlanned, from: try Recurrence.addMonthsClamped(monthAnchor, -options.historyMonths), through: today
+        ) { only in
+            """
+            SELECT dec_sum(t.amount) AS amount, count(*) AS cnt, t.currency, t.date
+            FROM transactions t
+            \(excl.joins)
+            WHERE t.is_active = true
+              \(includeTransfers ? "" : "AND t.is_transfer = false")
+              AND t.date >= ? AND t.date <= ? \(only)
+              \(excl.whereClause)
+            GROUP BY t.date, t.currency
+            """
+        }
         // One set of rates for every read of the request (consolidated-95 #32).
         let converter = try AggregationsArea.RateConverter(
             session, target: options.targetCurrency,
@@ -212,8 +241,11 @@ extension CashflowForecast {
         let history = aggregateByDate(convertDayRows(historyRows, with: converter, tally: &tally))
         let current = aggregateByDate(convertDayRows(currentRows, with: converter, tally: &tally))
         let planned = aggregateByDate(convertDayRows(plannedRows, with: converter, tally: &tally))
+        // Read a second time on purpose, so its missing rates are already in the tally.
+        var ignored = AggregationsArea.UnconvertedTally()
+        let covered = aggregateByDate(convertDayRows(coveredRows, with: converter, tally: &ignored))
         _ = convertDayRows(plannedHistoryRows, with: converter, tally: &tally)
-        let inputs = forecastInputs(history: history, current: current, planned: planned, today: today, tally: tally)
+        let inputs = forecastInputs(history: history, current: current, planned: planned, covered: covered, today: today, tally: tally)
         return (inputs, tally)
     }
 
@@ -228,7 +260,7 @@ extension CashflowForecast {
             excludedRecipientIds: options.excludedRecipientIds)
         let plannedExcl = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: options.excludedCategoryIds,
-            excludedRecipientIds: options.excludedRecipientIds, alias: "pt")
+            excludedRecipientIds: options.excludedRecipientIds, table: .planned)
         let anchor: SQLValue = .text(todayIso)
 
         let historySql = """
@@ -259,6 +291,21 @@ extension CashflowForecast {
         let plannedRows = try plannedDayRows(
             session, from: CalendarDays.adding(1, to: todayIso),
             to: CalendarDays.adding(options.daysForward, to: todayIso), exclusions: plannedExcl)
+        let coveredRows = try coveredDayRows(
+            session, includePlanned: options.includePlanned, from: try Recurrence.addMonthsClamped(
+                CalendarDays.adding(-options.daysBack, to: todayIso), -options.historyMonths), through: todayIso
+        ) { only in
+            """
+            SELECT dec_sum(t.amount) AS amount, count(*) AS cnt, t.currency, t.date
+            FROM transactions t
+            \(excl.joins)
+            WHERE t.is_active = true
+              \(includeTransfers ? "" : "AND t.is_transfer = false")
+              AND t.date >= ? AND t.date <= ? \(only)
+              \(excl.whereClause)
+            GROUP BY t.date, t.currency
+            """
+        }
         // One set of rates for every read of the request (consolidated-95 #32).
         let converter = try AggregationsArea.RateConverter(
             session, target: options.targetCurrency,
@@ -267,7 +314,10 @@ extension CashflowForecast {
         let history = aggregateByDate(convertDayRows(historyRows, with: converter, tally: &tally))
         let current = aggregateByDate(convertDayRows(currentRows, with: converter, tally: &tally))
         let planned = aggregateByDate(convertDayRows(plannedRows, with: converter, tally: &tally))
-        let inputs = forecastInputs(history: history, current: current, planned: planned, today: todayIso, tally: tally)
+        // Read a second time on purpose, so its missing rates are already in the tally.
+        var ignored = AggregationsArea.UnconvertedTally()
+        let covered = aggregateByDate(convertDayRows(coveredRows, with: converter, tally: &ignored))
+        let inputs = forecastInputs(history: history, current: current, planned: planned, covered: covered, today: todayIso, tally: tally)
         return (inputs, tally)
     }
 
@@ -278,12 +328,22 @@ extension CashflowForecast {
     private static func runEngine(
         history: [DailyNet], currentActual: [DailyNet], scheduledActual: [DailyNet],
         plannedCurrent: [DailyNet], all: [String], future: [String], todayIndex: Int,
-        includePlanned: Bool, mcPaths: Int, mcPercentiles: [Double], seed: Double,
+        coveredByPlans: [DailyNet], includePlanned: Bool, mcPaths: Int, mcPercentiles: [Double], seed: Double,
         accuracy: [ForecastEnsemble.Accuracy]
     ) throws -> EngineOutput {
         let todayIso = todayIndex > 0 ? all[todayIndex - 1] : ""
-        let trainHistory = try ForecastCalendar.densify(
+        // The payments a plan stands for come back through the overlay, so they leave the training
+        // data here; the past days keep them.
+        var trainHistory = try ForecastCalendar.densify(
             history + currentActual.filter { $0.date <= todayIso }, through: todayIso.isEmpty ? nil : todayIso)
+        if !coveredByPlans.isEmpty {
+            let covered = Dictionary(coveredByPlans.map { ($0.date, $0.net) }, uniquingKeysWith: +)
+            trainHistory = trainHistory.map { day in
+                guard let net = covered[day.date] else { return day }
+                // Rounded, so that a day with only that bill is a day with nothing.
+                return DailyNet(date: day.date, net: ((day.net - net) * 1e6).rounded() / 1e6)
+            }
+        }
 
         var actualByDate: [String: Double] = [:]
         for row in currentActual { actualByDate[row.date, default: 0] += row.net }
@@ -481,7 +541,8 @@ extension CashflowForecast {
             history: inputs.history, currentActual: inputs.currentActual,
             scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
             all: all, future: effectiveFuture, todayIndex: effectiveTodayDay,
-            includePlanned: options.includePlanned, mcPaths: options.mcPaths,
+            coveredByPlans: inputs.coveredByPlans, includePlanned: options.includePlanned,
+            mcPaths: options.mcPaths,
             mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
 
         var diagnostics: WireObject? = nil
@@ -636,7 +697,8 @@ extension CashflowForecast {
                 history: inputs.history, currentActual: inputs.currentActual,
                 scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
                 all: all, future: future, todayIndex: todayIndex,
-                includePlanned: options.includePlanned, mcPaths: options.mcPaths,
+                coveredByPlans: inputs.coveredByPlans, includePlanned: options.includePlanned,
+                mcPaths: options.mcPaths,
                 mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
         }
         // The key covers every argument; the seed comes from the user, the day, the window and
@@ -717,6 +779,13 @@ extension CashflowForecast {
             excludedRecipientIds: options.excludedRecipientIds)
         let anchor: SQLValue = .text(all.first ?? session.today())
 
+        let monthStart = all.first ?? session.today()
+        let covered = options.includePlanned
+            ? try PlannedHistory.transactions(
+                session, from: Recurrence.addMonthsClamped(monthStart, -options.historyMonths), through: session.today())
+            : []
+        let coveredIds = "[" + covered.map { String($0.rawValue) }.sorted().joined(separator: ",") + "]"
+
         func categoryRows(_ rangeSql: String, _ args: [SQLValue]) throws -> [CategoryDayRow] {
             try session.rows(
                 """
@@ -724,7 +793,7 @@ extension CashflowForecast {
                   dec_sum(t.amount) AS amount,
                   t.currency,
                   t.date,
-                  COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS category_id,
+                  \(TransactionsArea.effectiveCategoryId) AS category_id,
                   COALESCE(cat.general, 'Uncategorized') AS general,
                   COALESCE(cat.detail, 'Uncategorized') AS detail,
                   COALESCE(cat.path_name, 'Uncategorized') AS path_name
@@ -732,13 +801,13 @@ extension CashflowForecast {
                   LEFT JOIN recipients r ON t.recipient_id = r.id
                   LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
                   LEFT JOIN categories cat
-                    ON cat.id = COALESCE(t.category_id, r.default_category_id, pr.default_category_id)
+                    ON cat.id = \(TransactionsArea.effectiveCategoryId)
                 WHERE t.is_active = true
                   \(includeTransfers ? "" : "AND t.is_transfer = false")
                   \(rangeSql)
                   \(excl.whereClause)
                 GROUP BY t.date, t.currency,
-                         COALESCE(t.category_id, r.default_category_id, pr.default_category_id),
+                         \(TransactionsArea.effectiveCategoryId),
                          cat.general, cat.detail, cat.path_name
                 """, args).map { row in
                 CategoryDayRow(
@@ -765,8 +834,9 @@ extension CashflowForecast {
         }
 
         let storedHistory = try categoryRows(
-            "AND t.date >= add_months(date_trunc('month', ?), -\(options.historyMonths))\n  AND t.date < date_trunc('month', ?)",
-            [anchor, anchor])
+            "AND t.date >= add_months(date_trunc('month', ?), -\(options.historyMonths))\n  AND t.date < date_trunc('month', ?)"
+                + "\n  AND t.id NOT IN (SELECT value FROM json_each(?))",
+            [anchor, anchor, .text(coveredIds)])
         let storedCurrent = try categoryRows(
             "AND t.date >= date_trunc('month', ?)\n  AND t.date <= month_end(?)", [anchor, anchor])
         let converter = try AggregationsArea.RateConverter(

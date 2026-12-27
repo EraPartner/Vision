@@ -274,15 +274,19 @@ import VisionNativeCore
         #expect(counts == [2])
     }
 
-    /// Audit-102 #11: moving the date onto the last installment does not let one payment settle the loan.
-    @Test func oneExecutionCannotSettleATwelveMonthLoan() async throws {
+    /// Audit-102 #11: one payment does not settle a twelve-month loan. Only a date the user moved
+    /// onto the last installment says that the earlier ones are paid (ADR-301).
+    @Test(arguments: [false, true]) func oneExecutionCannotSettleATwelveMonthLoan(moved: Bool) async throws {
         let live = try Live([R4.recipients, R4.account(1), R4.transaction(id: 101, date: "2026-12-31", amount: "-101")])
         let plan = try R4.createdId(try await live.send(.post, "/api/planned-transactions", R4.loanBody(term: 12)).1)
-        let (moved, _) = try await live.send(
-            .patch, "/api/planned-transactions/\(plan)", #"{"planned_date":"2026-12-31"}"#)
-        #expect(moved == 200)
+        if moved {
+            let (status, _) = try await live.send(
+                .patch, "/api/planned-transactions/\(plan)", #"{"planned_date":"2026-12-31"}"#)
+            #expect(status == 200)
+        }
         #expect(try await R4.execute(live, plan, transaction: 101, on: "2026-12-31") == 200)
-        #expect(try await live.count("SELECT is_executed AS n FROM planned_transactions WHERE id = \(plan)") == 0)
+        let settled = try await live.count("SELECT is_executed AS n FROM planned_transactions WHERE id = \(plan)")
+        #expect(settled == (moved ? 1 : 0))
     }
 
     /// Audit-102 #12: an amount edit cannot turn a loan payment into income.
