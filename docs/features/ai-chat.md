@@ -2,9 +2,9 @@
 title: Feature - AI Chat
 type: feature
 status: active
-date: 2026-12-27
-updated: 2026-12-27
-last_modified: 2026-12-27
+date: 2026-12-24
+updated: 2026-11-03
+last_modified: 2026-11-03
 tags:
   [
     feature,
@@ -47,7 +47,7 @@ related_code:
 # Feature: AI Chat
 
 > [!tip] Bounded chat and configured Ollama
-> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
+> [Open the journey](../flow-visualizer.html#ai-chat). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
 
 > [!abstract] Overview
 > Natural-language chat uses the configured Ollama endpoint, which defaults to local on desktop.

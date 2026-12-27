@@ -27,9 +27,8 @@ until a switch-over ADR. CI's `swift` job builds and tests it on macOS when Swif
 in-process library with no HTTP server: the generated client sends ported operations to Swift
 handlers and the rest to the bundled Bun backend, over the same SQLite file and contracts.
 [[docs/adr/272-swift-app-drops-bun|ADR-272]] completes it: the Swift app ships no Bun and runs every
-operation, the migrations and the database-file operations in-process.
-[[docs/adr/287-archive-the-javascript-code|ADR-287]] then archives the Electron app and all
-TypeScript code in Git history, so the Swift app is the only app in the repository.
+operation, the migrations and the database-file operations in-process. Electron keeps the
+TypeScript backend; both are deprecated (fixes only), and new behaviour is Swift-only.
 
 ## Database decision
 
@@ -329,10 +328,6 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 ### 2026-12-24 · An import flushes the disk once
 
 [[docs/adr/293-one-disk-flush-per-import|ADR-293]] lets the Swift backend commit an import step by step and flush the disk once at its end, before the request is answered. It narrows the connection settings of ADR-263 and ADR-270.
-
-### 2026-12-23 · The JavaScript and TypeScript code is archived
-
-[[docs/adr/287-archive-the-javascript-code|ADR-287]] moves the Electron app, React frontend, Express backend and Bun tooling out of the tree, CI and releases into Git history. It lists what existed only there and how to bring it back, and carries out the later-removal clause of ADR-272 decision 7.
 
 ### 2026-12-23 · Merged and closed accounts keep their past
 

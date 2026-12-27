@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Shared macOS install helpers for install-native.sh.
+# Shared macOS install helpers for install.sh and install-demo.sh.
 # Source this file after REPO_PATH is set:
 #   source "$REPO_PATH/scripts/lib/mac-install.sh"
 #
 # These factor out the built-app candidate scan and the copy/de-quarantine
-# install block of the standard and Demo variants.
+# install block shared by the production and synthetic native applications.
 
 # Echo the first existing candidate .app path to stdout; return 1 if none exist.
 # Usage: APP_SRC="$(find_built_app "cand1" "cand2" ...)" || { echo ERROR; exit 1; }

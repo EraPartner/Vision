@@ -771,9 +771,8 @@ equal the main senders and preload subscriptions.
 
 ## Inventory authority
 
-`openapi.yaml` owns versioned HTTP method/path pairs. No script compares
-it with the tables above any more: the check, and the Electron channel test described below, are
-archived ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Update both in the same change.
+`openapi.yaml` owns versioned HTTP method/path pairs. Run `bun run check-endpoint-matrix`
+to compare every declared operation with the tables above and check `api_operation_count`.
 Health routes and Electron channels are separate contracts and are not added to an HTTP total.
 The native `ipc-contract.test.ts` compares the shared invoke/event definitions with registrations,
 senders and preload wrappers. These executable inventories replace manually summed resource totals.
