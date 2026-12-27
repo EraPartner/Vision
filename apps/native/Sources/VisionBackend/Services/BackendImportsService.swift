@@ -241,7 +241,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func allAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -293,12 +293,5 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             || TransactionBulkArea.count(result, "recipientsRemoved") > 0
         LedgerFollowUps.afterImportRollback(session, changed: changed, views: views)
         return result
-    }
-
-    private static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data.objectValue?["items"] else {
-            throw DomainError.internal("the accounts page lost its shape")
-        }
-        return items
     }
 }

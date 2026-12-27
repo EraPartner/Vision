@@ -94,7 +94,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -171,7 +171,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
             }
-            guard InvestmentWrites.isTruthy(fields["name"]), InvestmentWrites.isTruthy(fields["asset_class"]) else {
+            guard fields["name"].isTruthy, fields["asset_class"].isTruthy else {
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
@@ -294,7 +294,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioEditingAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -490,17 +490,10 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     // MARK: - The seam's helpers
 
-    private static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data.objectValue?["items"] else {
-            throw DomainError.internal("the accounts page lost its shape")
-        }
-        return items
-    }
-
     /// `GET /api/settings/:key`, as the widget and plan readers see it.
     private func readTaxWidgets(key: String) async throws -> OpenAPI.Setting {
         try await run { session in
-            try SettingsArea.get(session, key: key).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.record(session, key: key)
         }
     }
 
@@ -509,13 +502,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> OpenAPI.Setting
     {
         try await run { session in
-            try SettingsArea.checkWriteKey(key)
-            let body = OpenAPIOperations.SaveSetting.Body(
-                value: value, expected: try OpenAPI.SettingBaseline(json: expected))
-            let (value, baseline) = try SettingsArea.putBody(WireValue(try JSONValue(encoding: body)))
-            let validated = try SettingsArea.validate(key: key, value: value)
-            return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.save(session, key: key, value: value, expected: expected)
         }
     }
 

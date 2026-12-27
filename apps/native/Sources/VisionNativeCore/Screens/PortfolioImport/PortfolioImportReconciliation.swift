@@ -258,10 +258,6 @@ private enum ImportProof {
         guard let result = value?.stringValue else { throw failure() }
         return result
     }
-    static func optionalString(_ value: TaxValue?) throws -> String? {
-        guard let value else { return nil }
-        return try string(value)
-    }
     static func nullableString(_ value: TaxValue?) throws -> String? {
         guard let value, value != .null else { return nil }
         return try string(value)

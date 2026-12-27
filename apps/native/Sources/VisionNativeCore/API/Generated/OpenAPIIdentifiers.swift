@@ -99,10 +99,6 @@ public typealias PortfolioTransactionID = IntIdentifier<PortfolioTransactionIDTa
 public enum RecipientIDTag: IdentifierTag {}
 public typealias RecipientID = IntIdentifier<RecipientIDTag>
 
-/// The id of a RecipientBankAccount (an integer on the wire).
-public enum RecipientBankAccountIDTag: IdentifierTag {}
-public typealias RecipientBankAccountID = IntIdentifier<RecipientBankAccountIDTag>
-
 /// The id of a RecipientGroup (an integer on the wire).
 public enum RecipientGroupIDTag: IdentifierTag {}
 public typealias RecipientGroupID = IntIdentifier<RecipientGroupIDTag>

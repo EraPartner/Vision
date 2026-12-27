@@ -10,22 +10,10 @@ import Foundation
 enum Warmup {
     // MARK: Policy reading
 
-    /// `Boolean(source)`: a policy switch reads through JavaScript truthiness, so a
-    /// non-boolean `1`/`0` (as the corpus pins) still decides.
-    private static func truthy(_ value: WireValue?) -> Bool {
-        switch value {
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return number != 0 && !number.isNaN
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
-        default: return false
-        }
-    }
-
     /// `policy.sources[key]` through `Boolean()`.
     static func source(_ policy: WireObject, _ key: String) -> Bool {
         guard case .object(let sources)? = policy["sources"] else { return false }
-        return truthy(sources[key])
+        return sources[key].isTruthy
     }
 
     /// `policy.priceRefresh` as the Settings string it is.
@@ -45,18 +33,18 @@ enum Warmup {
         else { return false }
         switch provider {
         case "custom":  // lint:allow string-literal-compare the custom provider's URL rule
-            return truthy(investment["price_provider_latest_url"])
-                || truthy(investment["price_provider_url"])
-                || truthy(investment["price_provider_history_url"])
+            return investment["price_provider_latest_url"].isTruthy
+                || investment["price_provider_url"].isTruthy
+                || investment["price_provider_history_url"].isTruthy
         case "yahoo":  // lint:allow string-literal-compare the Yahoo provider's symbol rule
-            return truthy(investment["price_provider_id"]) || truthy(investment["symbol"])
+            return investment["price_provider_id"].isTruthy || investment["symbol"].isTruthy
         case "kinesis":  // lint:allow string-literal-compare the Kinesis provider's asset rule
-            if truthy(investment["price_provider_id"]) { return true }
-            let fallback = truthy(investment["name"]) ? investment["name"] : investment["symbol"]
+            if investment["price_provider_id"].isTruthy { return true }
+            let fallback = investment["name"].isTruthy ? investment["name"] : investment["symbol"]
             let assetName = TextWhitespace.trim(fallback?.stringValue ?? "").lowercased()
             return !assetName.isEmpty && PriceProviders.kinesisAssets[assetName] != nil
         default:
-            return truthy(investment["price_provider_id"])
+            return investment["price_provider_id"].isTruthy
         }
     }
 

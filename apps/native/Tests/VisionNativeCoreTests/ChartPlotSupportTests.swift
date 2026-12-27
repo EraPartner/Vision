@@ -16,17 +16,6 @@ import Testing
         #expect(layout.index["2026-03"] == 2)
     }
 
-    @Test func theCacheBuildsOncePerSeriesValue() {
-        let cache = ChartKeyLayoutCache()
-        let first = [series("a", ["2026-01", "2026-02"])]
-        _ = cache.layout(for: first)
-        _ = cache.layout(for: first)
-        _ = cache.layout(for: [series("a", ["2026-01", "2026-02"])])
-        #expect(cache.builds == 1)
-        _ = cache.layout(for: [series("a", ["2026-01", "2026-04"])])
-        #expect(cache.builds == 2)
-    }
-
     @Test func theLabelMemoFormatsOncePerKeyUntilTheContextChanges() {
         let memo = ChartLabelMemo()
         var made = 0

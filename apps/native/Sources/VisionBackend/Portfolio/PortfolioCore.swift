@@ -90,14 +90,6 @@ enum PortfolioCore {
             case .null: return .zero
             }
         }
-
-        /// `isNonZeroNumber` of `lib/numeric.ts`.
-        var isNonZeroNumber: Bool {
-            if case .number(let value) = self {
-                return value.isFinite && value != 0
-            }
-            return false
-        }
     }
 
     /// One row the engines replay: a stored transaction or a custody leg.
@@ -198,12 +190,6 @@ enum PortfolioCore {
 
     struct BasisOptions: Sendable {
         var defaultFxMultiplier: Numeric? = .number(1)
-    }
-
-    struct Args: Sendable {
-        var inv: Investment
-        var txns: [Txn]
-        var opts: Options = Options()
     }
 
     // MARK: JS-shaped helpers

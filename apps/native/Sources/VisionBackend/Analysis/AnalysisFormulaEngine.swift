@@ -127,7 +127,7 @@ enum AnalysisFormulaEngine {
         var seen: [WireValue] = []
         for formula in formulas {
             let identity = formula[Key.identifier]
-            guard let identity, FormulaSemantics.truthy(identity), isIdentifier(identity.wireString) else {
+            guard let identity, identity.isTruthy, isIdentifier(identity.wireString) else {
                 throw AnalysisFormulaError(.invalidFormula, "Every formula needs a stable identifier")
             }
             let name = identity.wireString
@@ -318,7 +318,7 @@ enum AnalysisFormulaEngine {
         /// `row[unit.currencyColumn || "currency"]`.
         private func currencyCell(_ unit: FormulaUnit, _ row: WireObject) -> WireValue? {
             let column = unit[.currencyColumn]
-            return row[FormulaSemantics.truthy(column) ? column?.wireString ?? Key.currency : Key.currency]
+            return row[column.isTruthy ? column?.wireString ?? Key.currency : Key.currency]
         }
 
         /// `inferFormulaUnit(ast, context)` over `rows`: the request's rows when a formula's
@@ -372,7 +372,7 @@ enum AnalysisFormulaEngine {
                     .standardDeviation, .variance:
                     let result = function == .sumIf ? unit(3) : unit(0)
                     if function.isAggregate, let result, result.has(.kind, FormulaUnit.Kind.money),
-                        !FormulaSemantics.truthy(result[.currency]), !FormulaSemantics.truthy(result[.currencyColumn])
+                        !result[.currency].isTruthy, !result[.currencyColumn].isTruthy
                     {
                         throw AnalysisFormulaError(
                             .currencyProvenanceRequired,
@@ -403,8 +403,8 @@ enum AnalysisFormulaEngine {
             if let known = unit(named: identifier) { return known }
             guard var unit = FormulaUnit.normalized(column(identifier)?[Key.unit], assumptions: request.assumptions)
             else { return nil }
-            if unit.has(.kind, FormulaUnit.Kind.money), !FormulaSemantics.truthy(unit[.currency]) {
-                let currencies = rows.map { currencyCell(unit, $0) }.filter(FormulaSemantics.truthy)
+            if unit.has(.kind, FormulaUnit.Kind.money), !unit[.currency].isTruthy {
+                let currencies = rows.map { currencyCell(unit, $0) }.filter(\.isTruthy)
                 if FormulaSemantics.distinctCount(currencies) == 1, let currency = currencies.first {
                     unit[.currencyColumn] = nil
                     unit[.currencyParameterId] = nil
@@ -412,8 +412,8 @@ enum AnalysisFormulaEngine {
                     return unit
                 }
             }
-            if unit.has(.kind, FormulaUnit.Kind.quantity), !FormulaSemantics.truthy(unit[.instrumentColumn]),
-                !FormulaSemantics.truthy(unit[.instrumentId]),
+            if unit.has(.kind, FormulaUnit.Kind.quantity), !unit[.instrumentColumn].isTruthy,
+                !unit[.instrumentId].isTruthy,
                 rows.contains(where: { ($0[Key.investment] ?? .null) != .null })
             {
                 unit[.instrumentColumn] = .string(Key.investment)
@@ -442,7 +442,7 @@ enum AnalysisFormulaEngine {
                         .missingContributor, "Money aggregate withheld because a contributing value is missing")
                 }
                 let declared = unit[.currency]
-                let values = entries.map { FormulaSemantics.truthy(declared) ? declared : currencyCell(unit, $0.row) }
+                let values = entries.map { declared.isTruthy ? declared : currencyCell(unit, $0.row) }
                 if !values.allSatisfy(FormulaSemantics.isCurrencyCode) {
                     throw AnalysisFormulaError(.currencyProvenanceRequired, "Every money contributor needs a known currency")
                 }
@@ -458,7 +458,7 @@ enum AnalysisFormulaEngine {
             if unit.has(.kind, FormulaUnit.Kind.quantity) {
                 let instrument = unit[.instrumentId]
                 let column = unit[.instrumentColumn]
-                if !FormulaSemantics.truthy(column), !FormulaSemantics.truthy(instrument) {
+                if !column.isTruthy, !instrument.isTruthy {
                     throw AnalysisFormulaError(
                         .instrumentProvenanceRequired, "Quantity aggregate needs a known instrument or instrument column")
                 }
@@ -469,7 +469,7 @@ enum AnalysisFormulaEngine {
                 // `instrumentId ?? (instrumentColumn ? row[instrumentColumn] : undefined)`
                 let values = entries.map { entry -> WireValue? in
                     if let instrument, instrument != .null { return instrument }
-                    guard let column, FormulaSemantics.truthy(column) else { return nil }
+                    guard let column, column.isTruthy else { return nil }
                     return entry.row[column.wireString]
                 }
                 if values.contains(where: { ($0 ?? .null) == .null }) || FormulaSemantics.distinctCount(values) > 1 {
@@ -514,7 +514,7 @@ enum AnalysisFormulaEngine {
             // The column's declared unit as the request stated it; only an object has fields.
             if let declared = column(key)?[Key.unit]?.objectValue {
                 if let currencyColumn = declared[FormulaUnit.Field.currencyColumn.rawValue],
-                    FormulaSemantics.truthy(currencyColumn),
+                    currencyColumn.isTruthy,
                     !FormulaSemantics.isCurrencyCode(row[currencyColumn.wireString])
                 {
                     throw AnalysisFormulaError(
@@ -522,7 +522,7 @@ enum AnalysisFormulaEngine {
                         "Column \(key) needs its source currency column \(currencyColumn.wireString)")
                 }
                 if let instrumentColumn = declared[FormulaUnit.Field.instrumentColumn.rawValue],
-                    FormulaSemantics.truthy(instrumentColumn),
+                    instrumentColumn.isTruthy,
                     (row[instrumentColumn.wireString] ?? .null) == .null
                 {
                     throw AnalysisFormulaError(
@@ -835,7 +835,7 @@ enum AnalysisFormulaEngine {
             shared = SharedAggregates()
             do {
                 let inferred = try inferUnit(formula.expression, rows: request.rows)
-                let declared = FormulaSemantics.truthy(formula.declaredUnit) ? formula.declaredUnit : nil
+                let declared = formula.declaredUnit.isTruthy ? formula.declaredUnit : nil
                 if let declared, let inferred,
                     !FormulaUnit.sameDimension(
                         FormulaUnit.normalized(declared, assumptions: request.assumptions), inferred)

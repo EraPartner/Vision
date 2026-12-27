@@ -38,8 +38,8 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     public func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws
         -> NativeSettingsRecord
     {
-        let valueJSON = try Self.toWireValue(value)
-        let baseline = SettingsArea.Expectation(try Self.toWireValue(expected))
+        let valueJSON = WireValue(value)
+        let baseline = SettingsArea.Expectation(WireValue(expected))
             ?? SettingsArea.Expectation.absent
         let record = try await call { session -> NativeSettingsRecord in
             try SettingsArea.checkWriteKey(key.rawValue)
@@ -95,10 +95,5 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
 
     static func taxValue(_ value: WireValue) throws -> TaxValue {
         try JSONDecoder().decode(TaxValue.self, from: Data(value.jsonText.utf8))
-    }
-
-    /// A screen's tax value as the area stores it.
-    static func toWireValue(_ value: TaxValue) throws -> WireValue {
-        WireValue(value)
     }
 }
