@@ -59,6 +59,18 @@ struct NetworkPolicyFetcherTests {
         #expect(base.urls.withLock { $0 } == ["https://www.ecb.europa.eu/x", "http://127.0.0.1:3002/health"])
     }
 
+    /// The privacy settings allow an AI server on this Mac whatever they say of the internet, so
+    /// that server must not send a question on.
+    @Test func redirectsStayOnTheirSideOfThisMac() {
+        func follows(_ from: String, _ to: String) -> Bool {
+            URLSessionProviderFetcher.followsRedirect(from: URL(string: from), to: URL(string: to))
+        }
+        #expect(follows("https://query1.finance.yahoo.com/a", "https://finance.yahoo.com/b"))
+        #expect(follows("http://127.0.0.1:11434/api/chat", "http://localhost:11434/api/chat"))
+        #expect(!follows("http://127.0.0.1:11434/api/chat", "https://ai.example.com/api/chat"))
+        #expect(!follows("https://prices.example.com/a", "http://127.0.0.1:11434/api/tags"))
+    }
+
     final class CountingOllama: OllamaFetching {
         let urls = Mutex<[String]>([])
         func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {

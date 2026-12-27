@@ -52,6 +52,25 @@ struct NativeShellIntentIntegrationTests {
         await model.settingsSettled()
     }
 
+    /// Finder, a link or a shortcut may ask for something while the lock screen is up (ADR-285).
+    @Test func whatIsAskedOfALockedWindowWaitsForTheUnlock() async {
+        let model = makeModel(loaded: true, documentReady: true)
+        var isLocked = true
+        model.isWindowLocked = { isLocked }
+        let csv = file()
+        #expect(model.openImportFile(csv))
+        #expect(model.acceptNativeMenuAction(.navigate("/accounts")))
+        model.nativeIntentReadinessDidChange()
+        #expect(model.link.path == "/planned" && model.imports.file == nil)
+        isLocked = false
+        model.nativeIntentReadinessDidChange()
+        #expect(model.link.path == "/accounts")
+        model.navigate(to: "/import")
+        model.nativeIntentConsumerDidBecomeReady(for: .importExport)
+        #expect(model.imports.file == csv)
+        await model.settingsSettled()
+    }
+
     @Test func coldTransactionSurvivesRebuildAndOldGraphCannotConsumeOrOverwriteHistory() async {
         let session = NativeShellIntentCoordinator()
         let first = makeModel(

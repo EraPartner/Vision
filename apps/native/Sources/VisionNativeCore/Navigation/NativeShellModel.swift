@@ -171,6 +171,9 @@ public final class NativeShellModel: Sendable {
     @ObservationIgnored public var onSettingsPresentation: @MainActor (Bool) -> Void = { _ in }
     /// Files dropped on the window go where File › Open… sends them.
     @ObservationIgnored public var openFiles: @MainActor ([URL]) -> Void = { _ in }
+    /// Whether the lock screen covers the window (ADR-285). What Finder, a link, Spotlight or a
+    /// shortcut asks for then waits; the host calls `nativeIntentReadinessDidChange()` on unlock.
+    @ObservationIgnored public var isWindowLocked: @MainActor () -> Bool = { false }
     /// Work the user may have turned away from ended.
     @ObservationIgnored public var didFinishWork: @MainActor (FinishedWork) -> Void = { _ in }
     /// What macOS keeps about the app, for Settings; `nil` without a host app.
@@ -720,7 +723,7 @@ public final class NativeShellModel: Sendable {
             document: nativeDocumentState == .ready,
             settings: settingsLoaded && (nativeSettings?.isLoaded ?? true),
             onboarding: (onboarding?.isLoaded ?? true) && onboarding?.isPresented != true,
-            acceptingInput: !isReloadingGraph && nativeSettings?.isSuspendedForRestore != true)
+            acceptingInput: !isReloadingGraph && nativeSettings?.isSuspendedForRestore != true && !isWindowLocked())
     }
 
     private func enqueueNativeIntent(_ intent: NativeShellIntentCoordinator.Intent) -> Bool {
@@ -1180,8 +1183,8 @@ public final class NativeShellModel: Sendable {
         // Before `settings`, whose change redraws the amounts.
         BalancePrivacy.setHidden(next.hideBalances)
         settings = next
-        // The shell's own requests (update checks, logos, news thumbnails) read this switch.
-        NetworkAccess.shared.setOffline(next.network.offlineMode)
+        // The shell's own requests (update checks, logos, news thumbnails) read these switches.
+        NetworkAccess.shared.apply(next.network)
         settingsLoaded = true
         initialSettingsLoadFailed = false
         settingsRevision &+= 1

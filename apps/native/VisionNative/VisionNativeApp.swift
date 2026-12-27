@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // What the last launch, a crash or a forced quit left behind.
         HandedOutFiles.clear()
+        BackupFiles.clearLeftovers()
         shell.start()
         shell.readFocusFilter()
         // Off unless the VisionPerfRun default is set: one UserDefaults read.

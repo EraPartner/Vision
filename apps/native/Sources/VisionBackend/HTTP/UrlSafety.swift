@@ -23,9 +23,16 @@ enum URLSafety {
         return octets
     }
 
+    /// Only digits, and no leading zero. The system reads `0177` as octal 127, so an address with
+    /// such a part would be checked as one host and reached as another.
+    private static func isPlainOctet(_ part: Substring) -> Bool {
+        part.utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+            && (part.utf8.count == 1 || part.utf8.first != UInt8(ascii: "0"))
+    }
+
     /// `isBlockedIpv4` — unparseable fails closed.
     static func isBlockedIPv4(_ ip: String) -> Bool {
-        guard let o = ipv4Octets(ip) else { return true }
+        guard let o = ipv4Octets(ip), ip.split(separator: ".").allSatisfy(isPlainOctet) else { return true }
         let a = o[0]
         let b = o[1]
         if a == 0 { return true }
@@ -35,6 +42,7 @@ enum URLSafety {
         if a == 172 && (16...31).contains(b) { return true }
         if a == 192 && b == 168 { return true }
         if a == 100 && (64...127).contains(b) { return true }
+        if a >= 224 { return true }  // multicast, reserved and broadcast
         return false
     }
 
@@ -64,6 +72,14 @@ enum URLSafety {
         if head && bytes[10] == 0xff && bytes[11] == 0xff {
             return isBlockedIPv4("\(bytes[12]).\(bytes[13]).\(bytes[14]).\(bytes[15])")
         }
+        // 64:ff9b::/96 NAT64 and 2002::/16 6to4 also carry an IPv4 address, which decides.
+        if bytes[0..<12].elementsEqual([0x00, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0]) {
+            return isBlockedIPv4("\(bytes[12]).\(bytes[13]).\(bytes[14]).\(bytes[15])")
+        }
+        if bytes[0] == 0x20 && bytes[1] == 0x02 {
+            return isBlockedIPv4("\(bytes[2]).\(bytes[3]).\(bytes[4]).\(bytes[5])")
+        }
+        if bytes[0] == 0xff { return true }  // ff00::/8 multicast
         if bytes[0] & 0xfe == 0xfc { return true }  // fc00::/7 ULA
         if bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80 { return true }  // fe80::/10 link-local
         return false

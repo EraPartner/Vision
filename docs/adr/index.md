@@ -318,6 +318,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/303-no-counted-exceptions-in-the-swift-lint|ADR-303]] brings the ten counted rules of the Swift lint from 2,577 hits to none and makes them strict. It extends ADR-290.
 
+[[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.

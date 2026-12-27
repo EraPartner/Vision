@@ -66,12 +66,12 @@ final class PreparedImageStore {
         return store(decoded.image, key: entryKey)
     }
 
-    /// Fetches a remote image (as `AsyncImage` does, through the shared session) and decodes it.
+    /// Fetches a remote image (as `AsyncImage` does) and decodes it.
     func image(url: URL, pixels: Int) async throws -> NSImage {
         let key = url.absoluteString
         if let image = cached(key: key, pixels: Self.clamp(pixels)) { return image }
-        // Offline mode (Settings › Privacy): news thumbnails stay unloaded.
-        let (data, _) = try await NetworkAccess.shared.data(for: URLRequest(url: url))
+        // Offline mode or prices and research off (Settings › Privacy): news thumbnails stay unloaded.
+        let (data, _) = try await NetworkAccess.shared.marketImage(for: URLRequest(url: url))
         try Task.checkCancellation()
         guard let image = await image(key: key, data: data, pixels: pixels) else {
             throw CocoaError(.fileReadCorruptFile)

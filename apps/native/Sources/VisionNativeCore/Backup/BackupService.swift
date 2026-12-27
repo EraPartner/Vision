@@ -394,7 +394,7 @@ public actor BackupService: Sendable {
         // Read before the backend stops: a stored passphrase the Keychain will not hand over
         // fails the backup instead of writing it unencrypted.
         let secret = try await encryptingPassphrase()
-        let work = try BackupFiles.makeTemporaryDirectory(prefix: "vision_bak_", in: context.temporaryDirectory)
+        let work = try BackupFiles.makeTemporaryDirectory(prefix: BackupFiles.backupPrefix, in: context.temporaryDirectory)
         defer { BackupFiles.remove(work) }
         let databasePath = PathUtilities.join(work, BackupBundle.databaseMember)
         let attachments = PathUtilities.join(work, "attachments")
@@ -608,7 +608,7 @@ public actor BackupService: Sendable {
         if EncryptedBackupFile.isEncrypted(filePath) {
             let secrets = try await restorePassphrases(requested)
             let directory = try BackupFiles.makeTemporaryDirectory(
-                prefix: "vision_restore_", in: context.temporaryDirectory)
+                prefix: BackupFiles.restorePrefix, in: context.temporaryDirectory)
             temporary = directory
             let destination = PathUtilities.join(
                 directory,

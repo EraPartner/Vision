@@ -101,6 +101,48 @@ import VisionNativeCore
         }
     }
 
+    /// A small file can name one large sheet hundreds of times. Reading it stops at the cell limit.
+    @Test func aSheetNamedManyTimesCountsEveryTime() throws {
+        func bytes(_ value: Int, _ width: Int) -> [UInt8] { (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        func record(_ type: Int, _ data: [UInt8]) -> [UInt8] { bytes(type, 2) + bytes(data.count, 2) + data }
+        let end = record(0x000A, [])
+        func start(_ kind: Int) -> [UInt8] { record(0x0809, bytes(0x0600, 2) + bytes(kind, 2)) }
+        // 2,000 cells in one sheet, named 251 times: 502,000 cells.
+        let cells = (0..<2000).flatMap { record(0x027E, bytes($0, 2) + bytes(0, 2) + bytes(0, 2) + bytes(6, 4)) }
+        let names = 251
+        let position = start(5).count + names * record(0x0085, bytes(0, 8) + [65]).count + end.count
+        let name = record(0x0085, bytes(position, 4) + [0, 0, 1, 0, 65])
+        var stream = start(5) + (0..<names).flatMap { _ in name } + end + start(0x10) + cells + end
+        let sectors = (stream.count + 511) / 512
+        stream += [UInt8](repeating: 0, count: sectors * 512 - stream.count)
+        // Sector 0 is the allocation table, sector 1 the directory, and the stream follows.
+        try #require(sectors + 2 <= 128)
+        let free = 0xFFFF_FFFF
+        let chainEnd = 0xFFFF_FFFE
+        var header = [UInt8](repeating: 0, count: 512)
+        header.replaceSubrange(0..<8, with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        header.replaceSubrange(26..<34, with: bytes(3, 2) + bytes(0xFFFE, 2) + bytes(9, 2) + bytes(6, 2))
+        header.replaceSubrange(48..<52, with: bytes(1, 4))
+        header.replaceSubrange(60..<64, with: bytes(chainEnd, 4))
+        header.replaceSubrange(68..<72, with: bytes(chainEnd, 4))
+        header.replaceSubrange(76..<512, with: bytes(0, 4) + [UInt8](repeating: 0xFF, count: 432))
+        let table = (0..<128).flatMap { sector -> [UInt8] in
+            let isLast = sector < 2 || sector == sectors + 1
+            return bytes(sector > sectors + 1 ? free : isLast ? chainEnd : sector + 1, 4)
+        }
+        func entry(_ name: String, child: Int, start: Int, size: Int) -> [UInt8] {
+            let text = name.utf16.flatMap { bytes(Int($0), 2) }
+            return text + [UInt8](repeating: 0, count: 64 - text.count) + bytes(text.count + 2, 2) + bytes(0, 2)
+                + bytes(free, 4) + bytes(free, 4) + bytes(child, 4) + [UInt8](repeating: 0, count: 36)
+                + bytes(start, 4) + bytes(size, 4) + bytes(0, 4)
+        }
+        let directory = entry("Root Entry", child: 1, start: chainEnd, size: 0)
+            + entry("Workbook", child: free, start: 2, size: stream.count) + [UInt8](repeating: 0, count: 256)
+        #expect(throws: StatementWorkbook.TooManyCells.self) {
+            try StatementWorkbook.read(header + table + directory + stream)
+        }
+    }
+
     /// A cut or altered file is refused or read; it never stops the app.
     @Test func damagedFilesAreRefusedWithoutATrap() throws {
         let original = try Self.file("both sheets biff8")

@@ -2,8 +2,8 @@
 title: Input Validation
 type: security
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-27
+updated: 2026-12-27
 tags:
   [
     security,
@@ -815,6 +815,14 @@ Non-`http`/`https` schemes (e.g. `file:`, `gopher:`, `data:`) are always rejecte
 - `assertPublicHttpUrl` is called with full DNS resolution (`resolveDns: true`) before each fetch and again for every redirect hop (`redirect: 'manual'`).
 - Response bodies are capped at **5 MB** to prevent memory exhaustion from a malicious server.
 - This is the defense-in-depth layer that catches DNS-rebinding attacks and redirect chains to private hosts.
+
+### In the Swift app
+
+`apps/native/Sources/VisionBackend/HTTP/UrlSafety.swift` holds the same guard. It also refuses dotted
+addresses with a leading zero, multicast and reserved addresses, and NAT64 and 6to4 addresses that
+carry a blocked IPv4 address. The 5 MB cap applies while the answer arrives. It covers custom price
+addresses only: Yahoo, ECB and the other fixed sources are read without a cap
+([[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]]).
 
 ### Residual Risk
 
