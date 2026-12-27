@@ -14,13 +14,13 @@ enum ForecastRoutesArea {
         _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
     ) {
         backend.serve(OpenAPIOperations.GetCashflowForecastMethods.self) { request in
-            try await database.run { session in
-                try ForecastRoutesArea.methods(session, request: request, caches: caches)
+            try await ForecastSimulations.run({ try await database.run($0) }) { session, simulations in
+                try ForecastRoutesArea.methods(session, request: request, caches: caches, simulations: simulations)
             }
         }
         backend.serve(OpenAPIOperations.GetCashflowForecastRolling.self) { request in
-            try await database.run { session in
-                try ForecastRoutesArea.rolling(session, request: request, caches: caches)
+            try await ForecastSimulations.run({ try await database.run($0) }) { session, simulations in
+                try ForecastRoutesArea.rolling(session, request: request, caches: caches, simulations: simulations)
             }
         }
         backend.serve(OpenAPIOperations.GetCashflowForecastAccuracy.self) { request in
@@ -30,28 +30,32 @@ enum ForecastRoutesArea {
 
     /// `forecastMethodsQuery`.
     static func methods(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> HandlerResult {
         var issues: [String] = []
         let options = try monthOptions(request, issues: &issues, includeBacktestDefault: true)
         var month = options
         month.includeBreakdown = AggregationsArea.boolean(request, "include_breakdown", default: false)
         try AggregationsArea.queryIssues(issues)
-        return try methods(session, options: month, caches: caches)
+        return try methods(session, options: month, caches: caches, simulations: simulations)
     }
 
     /// The methods forecast over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
     static func methods(
-        _ session: BackendSession, options: CashflowForecast.MonthOptions, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, options: CashflowForecast.MonthOptions, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> HandlerResult {
-        let (payload, source, computedAt) = try CashflowForecast.computeMonth(session, options: options, caches: caches)
+        let (payload, source, computedAt) = try CashflowForecast.computeMonth(
+            session, options: options, caches: caches, simulations: simulations)
         return try AggregationsArea.envelope(session, document: payload, source: source, computedAt: computedAt)
     }
 
     /// `forecastRollingQuery`.
     static func rolling(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> HandlerResult {
         var issues: [String] = []
         let options = try monthOptions(request, issues: &issues, includeBacktestDefault: false)
@@ -73,16 +77,17 @@ enum ForecastRoutesArea {
             mcPercentiles: options.mcPercentiles,
             includeBacktest: options.includeBacktest,
             userId: options.userId)
-        return try rolling(session, options: rollingOptions, caches: caches)
+        return try rolling(session, options: rollingOptions, caches: caches, simulations: simulations)
     }
 
     /// The rolling forecast over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
     static func rolling(
-        _ session: BackendSession, options: CashflowForecast.RollingOptions, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, options: CashflowForecast.RollingOptions, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> HandlerResult {
         let (payload, source, computedAt) = try CashflowForecast.computeRolling(
-            session, options: options, caches: caches)
+            session, options: options, caches: caches, simulations: simulations)
         return try AggregationsArea.envelope(session, document: payload, source: source, computedAt: computedAt)
     }
 

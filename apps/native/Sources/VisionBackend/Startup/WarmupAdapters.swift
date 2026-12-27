@@ -330,9 +330,7 @@ public enum WarmupAdapters {
                     database: database, service: priceService, now: now).failed
             },
             refreshCashflowForecastMc: {
-                let failed = try await database.run { session in
-                    try CashflowForecast.refreshNightlyMc(session).failed
-                }
+                let failed = try await CashflowForecast.refreshNightlyMc(database).failed
                 await warmHomeForecast(database: database, caches: caches)
                 return failed
             })
@@ -384,11 +382,12 @@ public enum WarmupAdapters {
             // The first run stores the backtest's accuracy, which is an input of the forecast. The
             // second run is the one Home finds; it costs nothing when the accuracy stayed the same.
             for _ in 0..<2 {
-                try await database.run { session in
+                try await ForecastSimulations.run({ try await database.run($0) }) { session, simulations in
                     let currency = CurrencyCode(rawValue: try AiToolSupport.displayCurrency(nil, session)) ?? .eur
                     let options = BackendHomeService.monthOptions(
                         currency: currency, exclusions: exclusions, options: InsightForecastOptions())
-                    _ = try ForecastRoutesArea.methods(session, options: options, caches: caches)
+                    _ = try ForecastRoutesArea.methods(
+                        session, options: options, caches: caches, simulations: simulations)
                 }
             }
         } catch {

@@ -1025,9 +1025,10 @@ exclusions, planned overlay, `history_months`, the MC knobs, `include_backtest`,
 `include_breakdown` with the reconciled category breakdown), the rolling window with its
 `walkForwardBacktestRolling`, and the accuracy history grouped per method. The MC caches
 (`cashflow_forecast_mc`, `cashflow_forecast_mc_rolling`) port with their 6-hour freshness
-window; the in-process payload memo does not. The nightly `refreshCashflowForecastMc` job stays
-on the Bun side (`startup/warmup.ts`): it warms the same `cashflow_forecast_mc` table the Swift
-route reads, and Bun's caches only reuse what the same data gives again. The corpora are
+window, and the in-process payload memo skips a repeated simulation
+([[docs/adr/273-swift-backend-response-caches|ADR-273]]). The simulation and the backtest need no
+database, so `ForecastSimulations` runs them between two reads of the request and other reads go
+on meanwhile. The nightly refresh and the warmup of Home's forecast do the same. The corpora are
 `aggregations` (39 steps over a two-currency ledger with a missing CHF rate) and `forecast`
 (14 steps: the methods route's live and cache-hit answers, its validation 400s, the rolling
 window from the 10-day axis to the 60+20-day one, the rolling cache-hit pair and the

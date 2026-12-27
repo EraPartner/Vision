@@ -41,14 +41,64 @@ extension AggregationsArea {
     /// schema pins that shape), so they are safe to inline.
     static func recipientInsightsData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
-        startDate: String?, endDate: String?
+        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
     ) throws -> Tallied<StatisticsRecipientInsights> {
+        let filter = recipientFilter(
+            excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds,
+            startDate: startDate, endDate: endDate)
+        if let caches {
+            return try recipientStatistics(session, target: target, filter: filter, caches: caches).insights
+        }
+        return try recipientInsights(session, of: convertedRecipientSpending(session, target: target, filter: filter))
+    }
+
+    /// The payees' daily spending in the target currency, and what had no rate.
+    private typealias RecipientSpending = (rows: [ConvertibleRow], tally: UnconvertedTally)
+
+    /// The two payee answers of the Statistics screen, which asks for both at once.
+    struct RecipientStatistics: Sendable {
+        let insights: Tallied<StatisticsRecipientInsights>
+        let years: Tallied<StatisticsRecipientYears>
+        let computedAt: String
+    }
+
+    /// Both answers from one read of the ledger, kept until the next write.
+    private static func recipientStatistics(
+        _ session: BackendSession, target: String, filter: String, caches: BackendResponseCaches
+    ) throws -> RecipientStatistics {
+        // The month-over-month card depends on the day.
+        try caches.recipientStatistics.resolve(
+            key: "\(target)|\(session.today())|\(filter)", ttlMs: 300_000,
+            nowMs: session.currentInstant().ms, stamp: session.changeStamp()
+        ) {
+            let spending = try convertedRecipientSpending(session, target: target, filter: filter)
+            return RecipientStatistics(
+                insights: try recipientInsights(session, of: spending), years: try recipientYears(of: spending),
+                computedAt: try computedAt(session))
+        }
+    }
+
+    private static func recipientFilter(
+        excludedCategoryIds: [Int], excludedRecipientIds: [Int], startDate: String?, endDate: String?
+    ) -> String {
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
-        let rows = try dailyRecipientSpending(
-            session, filter: "\(excl.whereClause) \(dateRangeClause(startDate, endDate))")
+        return "\(excl.whereClause) \(dateRangeClause(startDate, endDate))"
+    }
+
+    private static func convertedRecipientSpending(
+        _ session: BackendSession, target: String, filter: String
+    ) throws -> RecipientSpending {
+        let rows = try dailyRecipientSpending(session, filter: filter)
         var tally = UnconvertedTally()
         let converted = try convert(session, rows: rows, target: target, tally: &tally)
+        return (converted, tally)
+    }
+
+    private static func recipientInsights(
+        _ session: BackendSession, of spending: RecipientSpending
+    ) throws -> Tallied<StatisticsRecipientInsights> {
+        var tally = spending.tally
 
         // The month-over-month card: like-for-like windows, capped at the same day-of-month.
         // Both windows are days of the rows grouped above (consolidated-95 #53).
@@ -62,7 +112,7 @@ extension AggregationsArea {
 
         var topMerchants: [StatisticsRecipientInsights.Merchant] = []
         var monthOverMonth: [StatisticsRecipientInsights.Change] = []
-        for run in periodRuns(converted, periodLength: 0) {
+        for run in periodRuns(spending.rows, periodLength: 0) {
             var spend = 0.0
             var current = 0.0
             var previous = 0.0
@@ -144,43 +194,40 @@ extension AggregationsArea {
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
     ) throws -> Enveloped<StatisticsRecipientYears> {
-        let build = { () throws -> Enveloped<StatisticsRecipientYears> in
-
-            let excl = ExclusionClauses.build(
-                excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
-            let rows = try dailyRecipientSpending(
-                session, filter: "\(excl.whereClause) \(dateRangeClause(startDate, endDate))")
-            var tally = UnconvertedTally()
-            let converted = try convert(session, rows: rows, target: target, tally: &tally)
-
-            var byYear: [Substring: [StatisticsRecipientYears.Merchant]] = [:]
-            for run in periodRuns(converted, periodLength: 4) {
-                var spend = 0.0
-                var count = 0
-                for row in run.rows {
-                    guard let eur = row.amountEur else { continue }
-                    spend = try PrecisionDecimal(spend).plus(PrecisionDecimal(abs(eur))).toNumber
-                    count += row.count
-                }
-                guard count > 0, let name = run.rows.first?.label else { continue }
-                byYear[run.period, default: []].append(
-                    .init(
-                        recipientId: RecipientID(run.entityId), name: name,
-                        totalSpend: try ScreenValue.decimal(roundMoney(spend)), transactionCount: count))
-            }
-            var recipientsByYear: [String: [StatisticsRecipientYears.Merchant]] = [:]
-            for (year, recipients) in byYear {
-                recipientsByYear[String(year)] = Array(
-                    PortfolioSummaryResponse.stableSorted(recipients) { $0.totalSpend > $1.totalSpend }.prefix(20))
-            }
-            let years = Tallied(value: StatisticsRecipientYears(recipientsByYear: recipientsByYear), tally: tally)
-            return try envelope(session, years.value, data: years.json)
+        let filter = recipientFilter(
+            excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds,
+            startDate: startDate, endDate: endDate)
+        if let caches {
+            let statistics = try recipientStatistics(session, target: target, filter: filter, caches: caches)
+            return try envelope(
+                session, statistics.years.value, computedAt: statistics.computedAt, data: statistics.years.json)
         }
-        guard let caches else { return try build() }
-        return try caches.recipientYears.resolve(
-            key: "rby|\(target)|r:\(statsKeyPart(excludedRecipientIds))|c:\(statsKeyPart(excludedCategoryIds))"
-            + "|s:\(startDate ?? "")|e:\(endDate ?? "")", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+        let years = try recipientYears(of: convertedRecipientSpending(session, target: target, filter: filter))
+        return try envelope(session, years.value, data: years.json)
+    }
+
+    private static func recipientYears(of spending: RecipientSpending) throws -> Tallied<StatisticsRecipientYears> {
+        var byYear: [Substring: [StatisticsRecipientYears.Merchant]] = [:]
+        for run in periodRuns(spending.rows, periodLength: 4) {
+            var spend = 0.0
+            var count = 0
+            for row in run.rows {
+                guard let eur = row.amountEur else { continue }
+                spend = try PrecisionDecimal(spend).plus(PrecisionDecimal(abs(eur))).toNumber
+                count += row.count
+            }
+            guard count > 0, let name = run.rows.first?.label else { continue }
+            byYear[run.period, default: []].append(
+                .init(
+                    recipientId: RecipientID(run.entityId), name: name,
+                    totalSpend: try ScreenValue.decimal(roundMoney(spend)), transactionCount: count))
+        }
+        var recipientsByYear: [String: [StatisticsRecipientYears.Merchant]] = [:]
+        for (year, recipients) in byYear {
+            recipientsByYear[String(year)] = Array(
+                PortfolioSummaryResponse.stableSorted(recipients) { $0.totalSpend > $1.totalSpend }.prefix(20))
+        }
+        return Tallied(value: StatisticsRecipientYears(recipientsByYear: recipientsByYear), tally: spending.tally)
     }
 
     // MARK: - The period pivots

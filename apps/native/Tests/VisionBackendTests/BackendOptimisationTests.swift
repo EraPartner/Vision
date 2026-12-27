@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import VisionNativeCore
 
@@ -19,18 +20,66 @@ import VisionNativeCore
 
     // MARK: - The prepared forecast
 
+    private static let forecastSeed =
+        [R4.recipients, R4.account(1)]
+        + (0..<150).map { day in
+            R4.transaction(id: day + 1, date: ForecastTestDays.day(day), amount: day % 7 == 0 ? "210" : "-\(10 + day % 13)")
+        }
+
+    /// A forecast whose simulation runs between two reads is the one a single read works out, also
+    /// when a row arrives during the simulation.
+    @Test(arguments: [false, true])
+    func theForecastSimulatesBetweenItsReads(aRowArrives: Bool) async throws {
+        let database = try Self.database(Self.forecastSeed, today: ForecastTestDays.day(149))
+        let reads = Mutex(0)
+        let month = CashflowForecast.MonthOptions(historyMonths: 12)
+        let rolling = CashflowForecast.RollingOptions(historyMonths: 12, includeBacktest: true)
+        let caches = BackendResponseCaches()
+        let read: @Sendable (@Sendable (BackendSession) throws -> [WireObject]) async throws -> [WireObject] = { body in
+            defer { reads.withLock { $0 += 1 } }
+            if aRowArrives, reads.withLock({ $0 == 1 }) {
+                let row = R4.transaction(id: 900, date: ForecastTestDays.day(148), amount: "-75")
+                _ = try await database.run { session in try session.write(row, []) }
+            }
+            return try await database.read(body)
+        }
+        let shown = try await ForecastSimulations.run(read) { session, simulations in
+            [
+                try CashflowForecast.computeMonth(session, options: month, caches: caches, simulations: simulations).payload,
+                try CashflowForecast.computeRolling(
+                    session, options: rolling, caches: caches, simulations: simulations).payload,
+            ]
+        }
+        #expect(reads.withLock { $0 } > 1)
+        let single = try await database.run { session in
+            [
+                try CashflowForecast.computeMonth(session, options: month).payload,
+                try CashflowForecast.computeRolling(session, options: rolling).payload,
+            ]
+        }
+        #expect(shown == single)
+    }
+
+    /// A simulation stopped with its request leaves nothing behind.
+    @Test func aCancelledForecastStops() async throws {
+        let database = try Self.database(Self.forecastSeed, today: ForecastTestDays.day(149))
+        let caches = BackendResponseCaches()
+        let home = BackendHomeService(database: database, caches: caches)
+        let request = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await home.homeForecast(
+                currency: .eur, exclusions: InsightExclusions(), options: InsightForecastOptions())
+        }
+        await #expect(throws: CancellationError.self) { try await request.value }
+        #expect(caches.forecastPayload.storedKeys.isEmpty)
+    }
+
     /// Consolidated-95 #33: after the warmup, Home's opening forecast is read from memory, and it
     /// is the one Home works out itself.
     @Test func theWarmupPreparesTheForecastHomeOpensWith() async throws {
-        let seed =
-            [R4.recipients, R4.account(1)]
-            + (0..<150).map { day in
-                R4.transaction(
-                    id: day + 1, date: ForecastTestDays.day(day), amount: day % 7 == 0 ? "210" : "-\(10 + day % 13)")
-            }
         let today = ForecastTestDays.day(149)
         let caches = BackendResponseCaches()
-        let database = try Self.database(seed, today: today)
+        let database = try Self.database(Self.forecastSeed, today: today)
         await WarmupAdapters.warmHomeForecast(database: database, caches: caches)
         let prepared = caches.forecastPayload.storedKeys
         #expect(!prepared.isEmpty)
@@ -368,6 +417,39 @@ import VisionNativeCore
                 allTime: false, accountIds: [1])
         }
         #expect(data.months.map(\.transactionCount) == [1, 0, 0, 0, 1, 1])
+    }
+
+    /// The Statistics screen's two payee answers share one read, and a new row reaches both.
+    @Test func thePayeeAnswersShareOneReadUntilAWrite() async throws {
+        let rows = [("2025-05-02", "-40"), ("2026-02-03", "-10"), ("2026-03-04", "-25")]
+        let database = try Self.database(
+            [R4.recipients, R4.account(1)]
+                + rows.enumerated().map { R4.transaction(id: $0.offset + 1, date: $0.element.0, amount: $0.element.1) },
+            today: "2026-03-15")
+        try await database.run { session in
+            let caches = BackendResponseCaches()
+            func answers(
+                _ caches: BackendResponseCaches?
+            ) throws -> (insights: StatisticsRecipientInsights, years: StatisticsRecipientYears) {
+                (
+                    try AggregationsArea.recipientInsightsData(
+                        session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil,
+                        endDate: nil, caches: caches).value,
+                    try AggregationsArea.recipientByYear(
+                        session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil,
+                        endDate: nil, caches: caches).value.data
+                )
+            }
+            for write in [nil, R4.transaction(id: 9, date: "2025-06-01", amount: "-100")] {
+                if let write { _ = try session.write(write, []) }
+                let shared = try answers(caches)
+                let separate = try answers(nil)
+                #expect(shared == separate)
+                #expect(shared.insights.topMerchants.first?.totalSpend == (write == nil ? 75 : 175))
+                #expect(shared.years.recipientsByYear["2025"]?.first?.totalSpend == (write == nil ? 40 : 140))
+            }
+            #expect(caches.recipientStatistics.storedKeys.count == 1)
+        }
     }
 
     /// Consolidated-95 #53: the month comparison reads the same days as before: this month so far
