@@ -2,22 +2,32 @@ import Darwin
 public import Foundation
 import Security
 
-/// A backup or restore failure with the message Electron's `Error` carries. The bridge
-/// reports it as `String(err)`, that is `"Error: <message>"`.
+/// A failed backup or restore: a message for the interface and what to do about it.
 public struct BackupFailure: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
+    /// What the interface does about it, apart from showing the message.
+    public enum Reason: Sendable {
+        case passphraseRequired
+        case passphraseInvalid
+        /// A backup that a newer Vision wrote.
+        case newerVersion
+        case other
+    }
+
+    public let reason: Reason
     public let message: String
 
-    public init(_ message: String) {
+    public init(_ message: String, reason: Reason = .other) {
         self.message = message
+        self.reason = reason
+    }
+
+    /// Any error of the work below as the failure of the whole backup or restore.
+    public init(wrapping error: any Error) {
+        self = error as? BackupFailure ?? BackupFailure(backupErrorMessage(error))
     }
 
     public var errorDescription: String? { message }
     public var description: String { message }
-}
-
-/// `String(err)` for the `error` field of a `{ success: false, error }` result.
-public func backupErrorString(_ error: any Error) -> String {
-    "Error: \(backupErrorMessage(error))"
 }
 
 /// `err.message`.
@@ -115,7 +125,7 @@ public enum BackupFiles {
 
     public static func openForReading(_ path: String) throws -> FileHandle {
         guard let handle = FileHandle(forReadingAtPath: path) else {
-            throw BackupFailure("ENOENT: no such file or directory, open '\(path)'")
+            throw BackupFailure("The file \(PathUtilities.basename(path)) is missing or can't be read.")
         }
         return handle
     }

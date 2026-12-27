@@ -131,10 +131,10 @@ public enum BackupPassphrase {
     /// The environment passphrase, which wins over the stored one.
     public static let environmentKey = "VISION_BACKUP_PASSPHRASE"
     public static let unavailableMessage = "OS secure storage is not available on this device."
-    /// `ERR_PASSPHRASE_REQUIRED` and `ERR_INVALID_PASSPHRASE`: the renderer matches these
-    /// to reopen its passphrase prompt.
-    public static let required = "PASSPHRASE_REQUIRED"
-    public static let invalid = "INVALID_PASSPHRASE"
+    /// The two failures after which the restore asks for the passphrase again.
+    public static let required = BackupFailure(
+        "The backup is encrypted and needs its passphrase.", reason: .passphraseRequired)
+    public static let invalid = BackupFailure("The passphrase does not open the backup.", reason: .passphraseInvalid)
 
     /// `getBackupPassphrase`: the environment value, else the stored one, else `nil`.
     public static func resolve(environment: [String: String], store: (any PassphraseStore)?) -> String? {
@@ -172,7 +172,7 @@ public enum BackupPassphrase {
                 try store.delete()
                 return PassphraseUpdateResult(success: true, available: true)
             } catch {
-                return PassphraseUpdateResult(success: false, available: true, error: backupErrorString(error))
+                return PassphraseUpdateResult(success: false, available: true, error: backupErrorMessage(error))
             }
         }
         guard let store else { return PassphraseUpdateResult(success: false, available: false, error: unavailableMessage) }
@@ -180,8 +180,7 @@ public enum BackupPassphrase {
             try store.write(passphrase)
             return PassphraseUpdateResult(success: true, available: true)
         } catch {
-            // Electron: the store exists but the write failed, `String(err)`.
-            return PassphraseUpdateResult(success: false, available: true, error: backupErrorString(error))
+            return PassphraseUpdateResult(success: false, available: true, error: backupErrorMessage(error))
         }
     }
 }
@@ -283,8 +282,6 @@ public enum EncryptedBackupFile {
     public static let format = EncryptedFile.Format(
         retiredV1Magic: magicV1,
         v2Magic: magicV2,
-        requiredError: BackupPassphrase.required,
-        invalidError: BackupPassphrase.invalid,
         invalidHeaderMessage: "Invalid encrypted backup header.",
         unsupportedFormatMessage: "Backup is not in a supported encrypted format.")
 

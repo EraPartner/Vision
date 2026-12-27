@@ -46,7 +46,6 @@ struct NativeOnboardingRestoreView: View {
             }
             .padding(16)
             .visionCardBackground()
-            // The web `useConfirmDialog` AlertDialog (default, non-destructive variant).
             .sheet(isPresented: $confirming) {
                 NativeSettingsConfirmSheet(
                     title: strings.t(.settingsRestoreConfirmTitle),
@@ -54,7 +53,6 @@ struct NativeOnboardingRestoreView: View {
                     detail: confirmedFile.map { URL(fileURLWithPath: $0).lastPathComponent },
                     confirmLabel: strings.t(.settingsRestoreConfirmButton),
                     cancelLabel: strings.t(.settingsRestoreCancelButton),
-                    destructive: false,
                     onConfirm: {
                         confirming = false
                         Task {

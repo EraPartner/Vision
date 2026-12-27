@@ -21,8 +21,6 @@ import Observation
     public var requestDashboardArrival: (@MainActor () -> Void)?
     public var didMutateCategories: (@MainActor () async -> Void)?
     public var didMutateImports: (@MainActor () async -> Void)?
-    /// Acknowledges completion and clears v1 draft through fresh restored-database/storage authority.
-    public var completeAfterRestore: (@MainActor () async throws -> Void)?
     @ObservationIgnored private let service: any NativeOnboardingService
     @ObservationIgnored private let desktop: any NativeSettingsDesktopService
     @ObservationIgnored private let persistence: NativeSettingsPersistence
@@ -46,7 +44,6 @@ import Observation
         self.persistence = persistence
         self.store = store
         restore = NativeSettingsBackupModel(service: desktop)
-        restore.didRestore = { [weak self] in await self?.completedRestore() }
     }
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
@@ -304,18 +301,6 @@ import Observation
         } else {
             await finish(path: "/", dashboardArrival: true)
         }
-    }
-    private func completedRestore() async {
-        let scope = visit
-        guard isPresented else { return }
-        do {
-            guard let completeAfterRestore else { throw DomainError.notReady }
-            try await completeAfterRestore()
-            guard scope == visit else { return }
-            isPresented = false
-            visit = UUID()
-            didComplete?()
-        } catch { if scope == visit { show(.error, "onboarding.persist.failed") } }
     }
     /// Ordinary reload waits accepted ACK/callback/draft tails while their writers are still open.
     /// A database restore uses retirement instead and must not wait here after pausing writers.

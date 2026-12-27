@@ -41,8 +41,7 @@ import Testing
     @Test func theBackupStateMatchesTheRegistryAndRestoreUsesJavaScriptStrings() async throws {
         try await withStorage(["vision_theme": "dark", "fx-status-banner-dismissed-at": "5", "legacy.unknown": "kept"]) {
             storage, _ in
-            let json = try await storage.backupStateJSON()
-            #expect(try JSONValue.parse(Data(json.utf8)) == .object(["keys": .object(["vision_theme": .string("dark")])]))
+            #expect(await storage.backupState() == .object(["keys": .object(["vision_theme": .string("dark")])]))
             let restored = await storage.restore(
                 .object([
                     "keys": .object([

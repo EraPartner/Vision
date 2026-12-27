@@ -21,21 +21,16 @@ public enum EncryptedFile {
         /// Magic of the retired v1 format, refused by name.
         public let retiredV1Magic: [UInt8]
         public let v2Magic: [UInt8]
-        public let requiredError: String
-        public let invalidError: String
         public let invalidHeaderMessage: String
         public let unsupportedFormatMessage: String
         public let retiredFormatMessage: String
 
         public init(
-            retiredV1Magic: [UInt8], v2Magic: [UInt8], requiredError: String, invalidError: String,
-            invalidHeaderMessage: String, unsupportedFormatMessage: String,
+            retiredV1Magic: [UInt8], v2Magic: [UInt8], invalidHeaderMessage: String, unsupportedFormatMessage: String,
             retiredFormatMessage: String = EncryptedFile.retiredV1Message
         ) {
             self.retiredV1Magic = retiredV1Magic
             self.v2Magic = v2Magic
-            self.requiredError = requiredError
-            self.invalidError = invalidError
             self.invalidHeaderMessage = invalidHeaderMessage
             self.unsupportedFormatMessage = unsupportedFormatMessage
             self.retiredFormatMessage = retiredFormatMessage
@@ -96,11 +91,11 @@ public enum EncryptedFile {
 
     /// `decryptFile`: the v2 (GCM) format only; the retired v1 magic is refused by name.
     /// Plaintext is streamed to `destination` and removed again when authentication fails,
-    /// which reports `invalidError`.
+    /// which reports `BackupPassphrase.invalid`.
     public static func decrypt(
         encryptedPath: String, destinationPath: String, passphrase: String?, format: Format
     ) throws {
-        guard let passphrase, !passphrase.isEmpty else { throw BackupFailure(format.requiredError) }
+        guard let passphrase, !passphrase.isEmpty else { throw BackupPassphrase.required }
         let input = try BackupFiles.openForReading(encryptedPath)
         defer { try? input.close() }
         let magic = try BackupFiles.read(
@@ -121,7 +116,7 @@ public enum EncryptedFile {
             input, at: size - UInt64(v2TagBytes), count: v2TagBytes, message: format.invalidHeaderMessage)
         let salt = Array(header[format.v2Magic.count..<(format.v2Magic.count + v2SaltBytes)])
         let nonce = Array(header[(format.v2Magic.count + v2SaltBytes)...])
-        guard var key = try deriveKeyV2(passphrase, salt: salt) else { throw BackupFailure(format.requiredError) }
+        guard var key = try deriveKeyV2(passphrase, salt: salt) else { throw BackupPassphrase.required }
         defer { key.withUnsafeMutableBufferPointer { $0.update(repeating: 0) } }
         let stream = try AESGCMStream(key: key, nonce: nonce, encrypting: false)
         var remaining = size - UInt64(headerLength + v2TagBytes)
@@ -135,7 +130,7 @@ public enum EncryptedFile {
                 remaining -= UInt64(chunk.count)
                 try output.write(contentsOf: try stream.process([UInt8](chunk)))
             }
-            guard constantTimeEqual(stream.tag(), tag) else { throw BackupFailure(format.invalidError) }
+            guard constantTimeEqual(stream.tag(), tag) else { throw BackupPassphrase.invalid }
         } catch {
             BackupFiles.remove(destinationPath)
             throw error

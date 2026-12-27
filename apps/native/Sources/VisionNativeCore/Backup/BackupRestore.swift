@@ -33,14 +33,14 @@ public protocol BackupRuntime: Sendable {
 
 /// Schema checks and the restore transaction of `restore.ts` and `native-transport.ts`.
 public enum BackupRestore {
-    /// `assertBackupSchemaCompatible`: refuses a backup from a newer schema with the marker
-    /// the screens turn into an "update Vision" message. Restore verification enforces the
-    /// same rule on the database itself.
+    /// Refuses a backup from a newer schema. Restore verification enforces the same rule on the
+    /// database itself.
     public static func assertSchemaCompatible(_ candidate: Int, current: Int, noun: String = "backup") throws {
         guard current > 0, candidate > current else { return }
         throw BackupFailure(
-            "BUNDLE_SCHEMA_NEWER: This \(noun) was created on schema version \(candidate) "
-                + "but this Vision install is at \(current). Update Vision to a newer version and retry.")
+            "This \(noun) was created on schema version \(candidate) "
+                + "but this Vision install is at \(current). Update Vision to a newer version and retry.",
+            reason: .newerVersion)
     }
 
     /// `metadataSchemaVersion`: metadata.json is untrusted, so only a positive integer

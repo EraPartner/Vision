@@ -79,7 +79,7 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Research/Res
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Research/ResearchMarketCatalog.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Research/ResearchMarketLookupModel.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Research/ResearchWatchlistPresentation.swift	1
-string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsDesktopService.swift	7
+string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsDesktopService.swift	4
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Shared/FormInput.swift	4
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxDeductionsData.swift	10
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxProfileDraft.swift	4
@@ -200,7 +200,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Research/Resea
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/ResearchCharts/ResearchChartBuilderModel.swift	8
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/ResearchForecast/ResearchForecastModel.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsAboutModel.swift	1
-fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsBackupModel.swift	3
+fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsBackupModel.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Shared/PickerData.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Shared/ScreenRead.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/ShellNotifications/ShellFXStatusModel.swift	4
@@ -216,8 +216,8 @@ fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSetting
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsAIReadFlights.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsModel.swift	6
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsService.swift	1
-fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/NativeLocalStateSession.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/NativeNoticeCenter.swift	1
+fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/ShellLocalState.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountDetailView.swift	7
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountDialogs.swift	12
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountsView.swift	1
@@ -714,7 +714,7 @@ public-sendable	apps/native/Sources/VisionNativeCore/Screens/ResearchForecast/Re
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/ResearchForecast/ResearchForecastService.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsAboutModel.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsBackupModel.swift	1
-public-sendable	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsDesktopService.swift	3
+public-sendable	apps/native/Sources/VisionNativeCore/Screens/Settings/NativeSettingsDesktopService.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/Shared/ChartLinePlot.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/Shared/ChartPlotSupport.swift	6
 public-sendable	apps/native/Sources/VisionNativeCore/Screens/Shared/ChartRangeCompare.swift	1
@@ -755,11 +755,12 @@ public-sendable	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsServ
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/ApplicationMenu.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/BackupSettings.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/CSVHandoff.swift	1
-public-sendable	apps/native/Sources/VisionNativeCore/Shell/NativeLocalStateSession.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/NativeNoticeCenter.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/NativeUpdates.swift	3
+public-sendable	apps/native/Sources/VisionNativeCore/Shell/RestoreCoordinator.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/ShellAppearance.swift	4
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/ShellLinks.swift	1
+public-sendable	apps/native/Sources/VisionNativeCore/Shell/ShellLocalState.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/UserPresence.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Shell/WindowFrame.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/AccountDetailView.swift	1

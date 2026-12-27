@@ -359,8 +359,8 @@ A version 1 file (the settings under the web app's `localStorage` names) is read
 `LegacyLocalStateCodec` and rewritten as version 2 on the next change; an earlier app version
 then refuses the version 2 file rather than replacing it. The portfolio import checkpoints and the
 dashboard-arrival flag are session values that stay in memory. `NativeShellStorage` answers the
-shell's reads and writes, `NativeLocalStateSession` fences accepted writes so a restore can drain
-them, and a file that cannot be read is never replaced by an empty one. A missing file is an empty
+shell's reads and writes, each set of screens reaches it through its own `ShellLocalState`, which holds
+new writes while a restore or a reload runs, and a file that cannot be read is never replaced by an empty one. A missing file is an empty
 store.
 
 `LegacyLocalStateCodec` is the only place the legacy key names live: it is the backup bundle's
@@ -422,8 +422,8 @@ suggestions, Electron's traffic-light position and JavaScript `alert`/`confirm` 
 `BackupService` in `Sources/VisionNativeCore/Backup/` follows `packaging/electron/backup/`
 (`bundle.ts`, `crypto.ts`, `restore.ts`) and the backup handlers of `main.ts`, uses no third-party
 package and has no AppKit dependency. Native Settings > Backup calls it through
-`NativeSettingsDesktopService`. The app target adds only the folder and file pickers (`NSOpenPanel`)
-and the restore confirmation (`NSAlert`, Cancel as the default button).
+`NativeSettingsDesktopService`. The app target adds only the folder and file pickers (`NSOpenPanel`).
+A backup returns a `BackupReceipt` and a restore a `RestoredBackup`; both throw `BackupFailure`.
 
 ### Format compatibility
 
@@ -477,18 +477,16 @@ removes older ones, and `.partial` leftovers, only when they are more than 10 mi
 
 ### Restore
 
-Encryption checks and restores accept only a path the restore picker returned
-(`RestorePathAllowList`, Electron's `ALLOWED_RESTORE_PATHS`) with a `.visionbak`,
-`.visionbak.enc`, `.sqlite3` or `.enc` extension; the picker offers a "Vision Backup" and an
-"All Files" filter. After the confirmation, the bundle is decrypted and extracted into a private
+A restore accepts a `.visionbak`, `.visionbak.enc`, `.sqlite3` or `.enc` file (`RestorableFile`); the
+picker offers a "Vision Backup" and an "All Files" filter. After the confirmation, the bundle is decrypted and extracted into a private
 temporary directory. A bundle without `db.sqlite3` that declares an older format is refused with
 `BACKUP_FORMAT_UNSUPPORTED`. `metadata.json` is untrusted: only a positive integer
 `schemaVersion` and a well-formed `databaseSha256` become restore expectations. A bundle whose
-schema version is newer than the payload's newest migration is refused with
-`BUNDLE_SCHEMA_NEWER`; an older one restores and the backend migrates it at start. A bare file
+schema version is newer than the payload's newest migration is refused
+(`BackupFailure.Reason.newerVersion`); an older one restores and the backend migrates it at start. A bare file
 must be a SQLite database (`BACKUP_UNRECOGNIZED` otherwise), and its header `user_version` gets
 the same check. Only one restore runs at a time, and a backup run and the quit-time backup are
-refused while it runs. Then, as in `restoreNativeBundle`:
+refused while it runs. Then the screens pause (`willReplace`), and as in `restoreNativeBundle`:
 
 1. The database switches in as the next generation (see
    [[docs/architecture/native-app#Database generation switch|Database generation switch]]); the
@@ -496,12 +494,11 @@ refused while it runs. Then, as in `restoreNativeBundle`:
 2. The attachment tree is copied next to the live one, verified by fingerprint and swapped in;
    the previous tree is kept and the token persisted as `pendingAttachmentSwitch`.
 3. The backend starts and must pass `/health/detailed`; then the database switch is finalized.
-4. Removing the previous attachment tree is cleanup; a failure there is a warning.
+4. Removing the previous attachment tree is cleanup; a failure there is a warning in the log.
 
 A failure before step 3 completes rolls back the attachments, then the database, then starts the
-backend again without waiting for it (unless the database switch could not be recovered). Errors keep Electron's
-`"Error: <message>"` form, so native Settings reopens the passphrase prompt on
-`PASSPHRASE_REQUIRED` and `INVALID_PASSPHRASE`.
+backend again without waiting for it (unless the database switch could not be recovered). A failure whose
+`reason` is `passphraseRequired` or `passphraseInvalid` makes the screen ask for the passphrase again.
 
 Coordinated recovery and quiescent backups follow
 [[docs/adr/207-coordinated-native-recovery|ADR-207: Coordinated native recovery]]. The attachment
@@ -519,12 +516,12 @@ backup runs, and quit waits for a running backup or restore. A backend that surv
 fails the stop. The Swift app has no update installer (see "In-app updater"), so the
 update-installer changes do not apply. The runtime manifest is already verified off the main thread with streamed hashes.
 
-A confirmed restore is a lifecycle boundary for the native shell. `ShellController` suspends the
-Settings drafts and writers, drains accepted local-state and API writes, stops chat and import
-streams, then lets `BackupService` switch the database. On success the old graph is retired and
-rebuilt with fresh models, API session and writers, and the restored `frontend-state.json` strings
-are applied to the raw-state store; on failure or cancel the same session resumes. Onboarding
-restore uses the same path.
+`RestoreCoordinator` runs a restore as one sequence
+([[docs/adr/299-a-restore-is-one-sequence|ADR-299]]). `ShellController` implements `RestorableScreens`:
+pause (the Settings drafts and writers and the accepted local writes finish, chat and import streams
+stop), resume the same screens after a failure, or replace them. After the switch the coordinator applies
+the restored `frontend-state.json` strings, ends the onboarding when the restore started there, and has
+the screens replaced; the message about the restore appears on the new ones.
 
 ### Pre-migration backup
 
@@ -3099,10 +3096,9 @@ native chrome.
 
 Backup and About call `NativeSettingsDesktopService`, which `ShellController` implements over
 `BackupService`: directory and file pickers, encrypted bundle, passphrase, restore and the services
-setting; there is no update check. `captureFrontendState` reads the backup bundle's local-state
-subset from the raw-state store (without file bytes), and restore applies the captured strings
-without clearing omitted keys. Confirmed
-restore remains a lifecycle boundary. `NativeSettingsModel.suspendForRestore()` holds the latest
+setting; there is no update check. A backup carries the local-state subset of the raw-state store
+(`NativeShellStorage.backupState`, without file bytes), and a restore applies those strings without
+clearing omitted keys. `NativeSettingsModel.suspendForRestore()` holds the latest
 debounced drafts, retires late reads, and waits for Main-accepted requests and writer queues before
 the database switch. A failed/cancelled restore resumes those drafts with the same opaque baselines
 and sticky failed lanes; it does not reread/rebase them. Successful reload retires callbacks and old
@@ -3114,23 +3110,16 @@ running, and switches the file. After the switch every service that was built fo
 the old file refuses its calls (`DatabaseEpoch`, [[docs/adr/286-one-path-through-the-native-backend|ADR-286]]),
 so a late answer cannot reach the restored database or a new screen. A failed restore puts the same
 file back and the same services go on. A cancelled operation does not assert that its write rolled
-back. The same restore path serves native Settings and native onboarding. A UUID owns each entered
-fence, so an overlapping operation cannot resume or retire another operation's session. A successful
-restore marks the old graph for retirement; native reload and the restore reload share one
-generation-checked rebuild task. Fresh models, services and preference writers replace the old graph
-once.
+back. The same path serves native Settings and native onboarding. Fresh models, services and
+preference writers replace the old screens once, in `ShellController.replaceScreens`, which a reload
+uses too.
 
-Startup rechecks the document state, model identity and generation between each awaited stage
-(`ShellController.startNativeDocument`). Reconstructed graphs preserve their route without
-constructor I/O; seeded detail and Settings/report presentation activate after readiness and
-settings. Accepted restore keeps its existing mounted wizard/Backup view alive while the graph is
-rebuilt. Rebuilt graphs also hold their input/reload gate until checked startup, so input cannot
-reopen a view while the fresh native graph is still starting.
-
-Native-owned restore tracks fresh local-state writes and fresh-database onboarding completion in
-separate sessions. Its delayed reload drains actual callback/transport completion, including a callback
-arriving after the caller's timeout, before retiring those sessions and reconstructing the graph.
-About's ordinary restart uses the same accepted-action drains and leave confirmation as Reload.
+The start of new screens is one task that the next replacement cancels (`ShellController.startScreens`).
+Reconstructed screens preserve their route without constructor I/O; seeded detail and Settings/report
+presentation activate after readiness and settings. The old screens stay on show, without input, until
+the new ones take their place. A late callback of old screens holds a `ShellLocalState` that has ended, so
+it reads and writes nothing. About's ordinary restart uses the same accepted-action drains and leave
+confirmation as Reload.
 
 AI Settings reconnect/focus handling rechecks each paused lane before forcing its read. An overlapping
 resume can claim a later lane while another callback awaits an earlier lane; the earlier callback's
@@ -3158,7 +3147,7 @@ navigation and native shortcuts help. Inline answers are native ([[docs/adr/211-
 arithmetic and `<amount> <cur> [in|to|naar <cur>]` conversion, and `NativePaletteRates` serves the
 exchange rates from `exchangeRates()` through a shared 10-minute cache. `NativeShellNotificationsModel`
 owns the global FX state, Home upcoming-payment reminders and backup reminder. Their dismissal state
-uses the app-lifetime local-state queue, which drains accepted writes before restore.
+goes through `ShellLocalState`, which lets accepted writes finish before a restore.
 
 `NativeOverlayFocusReturn.swift` captures a weak route-window opener before the shared sheet
 presents and restores it after final dismissal. Graph, underlying route, window ownership and

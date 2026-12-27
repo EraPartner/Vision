@@ -2,8 +2,8 @@ public import Foundation
 
 /// The shell's storage operations over `NativeShellStateStore`: the typed settings, the backup
 /// snapshot and its restore, the legacy theme, chart layouts and the per-device dismissals and
-/// import checkpoints that components address by name. The shell keeps its admission,
-/// generation and restore fences around these calls.
+/// import checkpoints that components address by name. The screens reach it through
+/// `ShellLocalState`, which pauses around a restore.
 public struct NativeShellStorage: Sendable {
     public let store: NativeShellStateStore
 
@@ -32,13 +32,9 @@ public struct NativeShellStorage: Sendable {
 
     // MARK: Backup
 
-    /// The JSON text of `{ keys }` over `LegacyLocalStateCodec.backupKeys`, as the backup bundle
-    /// carries it.
-    public func backupStateJSON() async throws -> String {
-        let snapshot = await store.backupSnapshot()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return String(decoding: try encoder.encode(snapshot), as: UTF8.self)
+    /// `{ keys }` over `LegacyLocalStateCodec.backupKeys`, as the backup bundle carries it.
+    public func backupState() async -> JSONValue {
+        .object(["keys": .object(await store.backupSnapshot().keys.mapValues(JSONValue.string))])
     }
 
     /// A restored backup's `Object.entries(state.keys)` stored as `String(value)`; omitted keys

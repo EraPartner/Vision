@@ -304,6 +304,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/298-one-error-for-the-screens|ADR-298]] gives every screen of the Swift app one error type that says its own text, logs what Vision's own code got wrong, and drops the "outcome uncertain" states: a failed write changed nothing and can be tried again.
 
+[[docs/adr/299-a-restore-is-one-sequence|ADR-299]] runs a restore from the chosen file to the new screens in one tested function in core; the window only pauses, resumes and replaces its screens.
+
 ### 2026-12-23 · The JavaScript and TypeScript code is archived
 
 [[docs/adr/287-archive-the-javascript-code|ADR-287]] moves the Electron app, React frontend, Express backend and Bun tooling out of the tree, CI and releases into Git history. It lists what existed only there and how to bring it back, and carries out the later-removal clause of ADR-272 decision 7.

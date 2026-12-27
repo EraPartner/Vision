@@ -166,7 +166,7 @@ actor FakeBackupRuntime: BackupRuntime {
     }
 }
 
-private struct ServiceFixture {
+struct BackupServiceFixture {
     let directory: String
     let runtime: FakeBackupRuntime
     let settings: FakeBackupSettings
@@ -211,7 +211,7 @@ private struct ServiceFixture {
 
 @Suite struct BackupServiceTests {
     @Test func quitReceiptSurvivesRelaunchAndDetectsSameSizeChangesAndMissingFiles() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let destination = fixture.backups
         let outcome = await fixture.service.runQuitBackup(
@@ -235,7 +235,9 @@ private struct ServiceFixture {
             Issue.record("Expected original bundle to match")
             return
         }
-        _ = await reopened.runBackup(destination: destination, frontendStateJson: nil)
+        await #expect(throws: BackupFailure.self) {
+            _ = try await reopened.runBackup(destination: destination, localState: nil)
+        }
         let failed = await reopened.backupHistory(directory: destination)
         #expect(failed.failure != nil)
         #expect(failed.file == file)
@@ -249,18 +251,15 @@ private struct ServiceFixture {
     }
 
     @Test func writesAPlainBundleWithAWarningWithoutAPassphrase() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
-        let result = await fixture.service.runBackup(
-            destination: fixture.backups, frontendStateJson: "{\"keys\":{\"vision.language\":\"nl\"}}")
+        let localState: JSONValue = .object(["keys": .object(["vision.language": .string("nl")])])
+        let result = try await fixture.service.runBackup(destination: fixture.backups, localState: localState)
         let deviceId = try await fixture.service.deviceId()
         let expected = fixture.backups + "/vision_backup_\(deviceId)_2025-10-09_08-53-20.visionbak"
         #expect(
             result
-                == .object([
-                    "success": .bool(true), "file": .string(expected), "encrypted": .bool(false),
-                    "cleanupRemoved": .int(0), "warning": .string("Backup encryption skipped: no passphrase configured."),
-                ]))
+                == BackupReceipt(file: expected, warning: "Backup encryption skipped: no passphrase configured."))
         let stored = await fixture.settings.currentSettings()
         #expect(stored["backupDeviceId"] == .string(deviceId))
 
@@ -271,19 +270,18 @@ private struct ServiceFixture {
         #expect(try readBytes(opened.databasePath) == backupDatabase())
         #expect(opened.metadata["appVersion"] == .string("2.0.0"))
         #expect(opened.metadata["deviceId"] == .string(deviceId))
-        #expect(opened.frontendState == .object(["keys": .object(["vision.language": .string("nl")])]))
+        #expect(opened.frontendState == localState)
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: fixture.directory + "/tmp")
         #expect(leftovers.isEmpty)
     }
 
     @Test func anEncryptedBackupRestoresWithTheEnvironmentPassphrase() async throws {
-        let fixture = try ServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
+        let fixture = try BackupServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
         defer { fixture.remove() }
-        let result = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: "{\"keys\":{}}")
-        #expect(result["success"] == .bool(true))
-        #expect(result["encrypted"] == .bool(true))
-        #expect(result["warning"] == nil)
-        let file = try #require(result["file"]?.stringValue)
+        let localState: JSONValue = .object(["keys": .object([:])])
+        let result = try await fixture.service.runBackup(destination: fixture.backups, localState: localState)
+        #expect(result.encrypted && result.warning == nil)
+        let file = result.file
         #expect(file.hasSuffix(".visionbak.enc"))
         let encrypted = await fixture.service.isEncrypted(file)
         #expect(encrypted)
@@ -291,12 +289,8 @@ private struct ServiceFixture {
         #expect(receipt.file?.encrypted == true)
         #expect(receipt.file?.bytes == BackupFiles.size(file))
 
-        let restored = await fixture.service.restore(path: file, passphrase: nil, confirm: { true })
-        #expect(
-            restored
-                == .object([
-                    "success": .bool(true), "file": .string(file), "frontendState": .object(["keys": .object([:])]),
-                ]))
+        let restored = try await fixture.service.restore(path: file, passphrase: nil, willReplace: {})
+        #expect(restored == RestoredBackup(file: file, localState: localState))
         let calls = await fixture.runtime.calls
         #expect(
             calls == [
@@ -309,72 +303,73 @@ private struct ServiceFixture {
         let attachments = await fixture.runtime.restoredAttachments
         #expect(attachments == ["tx-1/receipt.txt"])
 
-        let wrong = await fixture.service.restore(path: file, passphrase: "not it", confirm: { true })
-        #expect(wrong == .object(["success": .bool(false), "error": .string("Error: INVALID_PASSPHRASE")]))
+        // A wrong passphrase ends before anything is asked to stand still for the change.
+        let replaced = StringBox()
+        await #expect(throws: BackupPassphrase.invalid) {
+            _ = try await fixture.service.restore(
+                path: file, passphrase: "not it", willReplace: { replaced.append("replace") })
+        }
+        #expect(replaced.values.isEmpty)
     }
 
     @Test func anEncryptedBundleWithoutAnyPassphraseNeedsOne() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let path = try BackupFixture.path()
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        #expect(result == .object(["success": .bool(false), "error": .string("Error: PASSPHRASE_REQUIRED")]))
+        await #expect(throws: BackupPassphrase.required) {
+            _ = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
     @Test func theVision102FixtureIsRefusedByItsFormat() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let path = try BackupFixture.path()
         // The fixture decrypts, but a format 1 bundle holds a PostgreSQL dump (ADR-263/265).
-        let result = await fixture.service.restore(path: path, passphrase: BackupFixture.passphrase, confirm: { true })
-        #expect(
-            result
-                == .object([
-                    "success": .bool(false),
-                    "error": .string(
-                        "Error: This backup uses backup format 1, which this version of Vision cannot restore."),
-                ]))
+        await #expect(
+            throws: BackupFailure("This backup uses backup format 1, which this version of Vision cannot restore.")
+        ) {
+            _ = try await fixture.service.restore(
+                path: path, passphrase: BackupFixture.passphrase, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
     @Test func aBundleFromANewerSchemaIsRefused() async throws {
-        let fixture = try ServiceFixture(runtime: FakeBackupRuntime(version: 4, packaged: 4))
+        let fixture = try BackupServiceFixture(runtime: FakeBackupRuntime(version: 4, packaged: 4))
         defer { fixture.remove() }
-        let backup = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        let file = try #require(backup["file"]?.stringValue)
+        let file = try await fixture.service.runBackup(destination: fixture.backups, localState: nil).file
 
-        let older = try ServiceFixture(runtime: FakeBackupRuntime(packaged: 3))
+        let older = try BackupServiceFixture(runtime: FakeBackupRuntime(packaged: 3))
         defer { older.remove() }
-        let result = await older.service.restore(path: file, passphrase: nil, confirm: { true })
-        #expect(
-            result
-                == .object([
-                    "success": .bool(false),
-                    "error": .string(
-                        "Error: BUNDLE_SCHEMA_NEWER: This bundle was created on schema version 4 but this Vision install is at 3. Update Vision to a newer version and retry."
-                    ),
-                ]))
+        await #expect(
+            throws: BackupFailure(
+                "This bundle was created on schema version 4 but this Vision install is at 3. Update Vision to a newer version and retry.",
+                reason: .newerVersion)
+        ) {
+            _ = try await older.service.restore(path: file, passphrase: nil, willReplace: {})
+        }
         let calls = await older.runtime.calls
         #expect(calls.isEmpty)
 
         // An older bundle restores and the backend migrates it on start.
-        let newer = try ServiceFixture(runtime: FakeBackupRuntime(packaged: 5))
+        let newer = try BackupServiceFixture(runtime: FakeBackupRuntime(packaged: 5))
         defer { newer.remove() }
-        let migrated = await newer.service.restore(path: file, passphrase: nil, confirm: { true })
-        #expect(migrated["success"] == .bool(true))
+        _ = try await newer.service.restore(path: file, passphrase: nil, willReplace: {})
+        #expect(await newer.runtime.restoredDatabase == backupDatabase(4))
     }
 
     @Test func aBackendThatDoesNotStartRollsBackBothSwitches() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
-        let backup = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        let file = try #require(backup["file"]?.stringValue)
+        let file = try await fixture.service.runBackup(destination: fixture.backups, localState: nil).file
         await fixture.runtime.failStarts(after: 0)
-        let result = await fixture.service.restore(path: file, passphrase: nil, confirm: { true })
-        #expect(result == .object(["success": .bool(false), "error": .string("Error: backend did not become ready")]))
+        await #expect(throws: BackupFailure("backend did not become ready")) {
+            _ = try await fixture.service.restore(path: file, passphrase: nil, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(
             Array(calls.dropFirst(4)) == [
@@ -385,21 +380,21 @@ private struct ServiceFixture {
     }
 
     @Test func aBareSqliteDatabaseRestoresWithoutMetadataExpectations() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let path = fixture.directory + "/vision.sqlite3"
         try writeBytes(path, backupDatabase(2))
         let encrypted = await fixture.service.isEncrypted(path)
         #expect(!encrypted)
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        #expect(result == .object(["success": .bool(true), "file": .string(path)]))
+        let result = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        #expect(result == RestoredBackup(file: path))
         let calls = await fixture.runtime.calls
         #expect(calls == ["activate:-", "start", "finalizeDatabase"])
         #expect(await fixture.runtime.restoredDatabase == backupDatabase(2))
     }
 
     @Test func anEncryptedBareDatabaseIsDecryptedFirst() async throws {
-        let fixture = try ServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
+        let fixture = try BackupServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
         defer { fixture.remove() }
         let plain = fixture.directory + "/plain.sqlite3"
         try writeBytes(plain, backupDatabase())
@@ -407,83 +402,76 @@ private struct ServiceFixture {
         try EncryptedFile.encryptV2(
             source: plain, destination: path, passphrase: "env secret", magic: EncryptedBackupFile.magicV2)
         #expect(await fixture.service.isEncrypted(path))
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        #expect(result == .object(["success": .bool(true), "file": .string(path)]))
+        let result = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        #expect(result == RestoredBackup(file: path))
         #expect(await fixture.runtime.restoredDatabase == backupDatabase())
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: fixture.directory + "/tmp")
         #expect(leftovers.isEmpty)
     }
 
     @Test func aFileThatIsNotADatabaseIsUnrecognized() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
-        let path = fixture.directory + "/legacy.sql"
+        let path = fixture.directory + "/legacy.sqlite3"
         try writeBytes(path, Array("CREATE TABLE public.notes (id int);\n".utf8))
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        #expect(
-            result
-                == .object([
-                    "success": .bool(false),
-                    "error": .string(
-                        "Error: This file is not a Vision backup. Choose a .visionbak backup or a Vision SQLite database file."
-                    ),
-                ]))
+        await #expect(
+            throws: BackupFailure(
+                "This file is not a Vision backup. Choose a .visionbak backup or a Vision SQLite database file.")
+        ) {
+            _ = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
     @Test func aBareDatabaseFromANewerSchemaIsRefused() async throws {
-        let fixture = try ServiceFixture(runtime: FakeBackupRuntime(packaged: 3))
+        let fixture = try BackupServiceFixture(runtime: FakeBackupRuntime(packaged: 3))
         defer { fixture.remove() }
         let path = fixture.directory + "/vision.sqlite3"
         try writeBytes(path, backupDatabase(4))
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        let error = try #require(result["error"]?.stringValue)
-        #expect(error.hasPrefix("Error: BUNDLE_SCHEMA_NEWER: This backup was created on schema version 4"))
+        let error = await #expect(throws: BackupFailure.self) {
+            _ = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        }
+        #expect(error?.reason == .newerVersion)
+        #expect(error?.message.hasPrefix("This backup was created on schema version 4") == true)
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
     @Test func aRetiredV1LegacyBackupIsRefusedByName() async throws {
-        let fixture = try ServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
+        let fixture = try BackupServiceFixture(environment: ["VISION_BACKUP_PASSPHRASE": "env secret"])
         defer { fixture.remove() }
         let path = fixture.directory + "/old.sqlite3.enc"
         try writeBytes(path, Array("VISIONENC1".utf8) + [UInt8](repeating: 0x5A, count: 32))
-        let result = await fixture.service.restore(path: path, passphrase: nil, confirm: { true })
-        #expect(
-            result
-                == .object([
-                    "success": .bool(false),
-                    "error": .string("Error: \(EncryptedFile.retiredV1Message)"),
-                ]))
+        await #expect(throws: BackupFailure(EncryptedFile.retiredV1Message)) {
+            _ = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
-    @Test func missingFilesAndCancelledConfirmationsDoNothing() async throws {
-        let fixture = try ServiceFixture()
+    @Test func missingFilesAndOtherKindsOfFileDoNothing() async throws {
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
-        let missing = await fixture.service.restore(
-            path: fixture.directory + "/none.visionbak", passphrase: nil, confirm: { true })
-        #expect(missing == .object(["success": .bool(false), "error": .string("Backup file not found")]))
+        await #expect(throws: BackupFailure("Backup file not found")) {
+            _ = try await fixture.service.restore(
+                path: fixture.directory + "/none.visionbak", passphrase: nil, willReplace: {})
+        }
         let path = fixture.directory + "/legacy.sql"
         try writeBytes(path, Array("SELECT 1;\n".utf8))
-        let cancelled = await fixture.service.restore(path: path, passphrase: nil, confirm: { false })
-        #expect(cancelled == .object(["success": .bool(false), "error": .string("Restore cancelled by user")]))
+        await #expect(throws: BackupFailure("Unsupported backup file extension")) {
+            _ = try await fixture.service.restore(path: path, passphrase: nil, willReplace: {})
+        }
         let calls = await fixture.runtime.calls
         #expect(calls.isEmpty)
     }
 
     @Test func backupsNeedTheRuntime() async throws {
-        let fixture = try ServiceFixture(runtimeAvailable: false)
+        let fixture = try BackupServiceFixture(runtimeAvailable: false)
         defer { fixture.remove() }
-        let result = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        #expect(
-            result
-                == .object([
-                    "success": .bool(false),
-                    "error": .string("Error: Vision backup and restore require the native runtime"),
-                ]))
+        await #expect(throws: BackupFailure("Vision backup and restore require the native runtime")) {
+            _ = try await fixture.service.runBackup(destination: fixture.backups, localState: nil)
+        }
     }
 
     @Test func oneBackupRunsAtATimeAndTheQuitBackupWaitsForIt() async throws {
@@ -491,15 +479,16 @@ private struct ServiceFixture {
         let entered = Latch()
         let release = Latch()
         await runtime.holdSnapshot(entered: entered, release: release)
-        let fixture = try ServiceFixture(runtime: runtime)
+        let fixture = try BackupServiceFixture(runtime: runtime)
         defer { fixture.remove() }
         let service = fixture.service
         let destination = fixture.backups
 
-        let first = Task { await service.runBackup(destination: destination, frontendStateJson: nil) }
+        let first = Task { try await service.runBackup(destination: destination, localState: nil) }
         await entered.wait()
-        let second = await service.runBackup(destination: destination, frontendStateJson: nil)
-        #expect(second == .object(["success": .bool(false), "error": .string("A backup is already in progress")]))
+        await #expect(throws: BackupFailure("A backup is already in progress")) {
+            _ = try await service.runBackup(destination: destination, localState: nil)
+        }
 
         let quit = Task {
             await service.runQuitBackup(stored: BackupSettingsValue(backupDir: destination, backupOnQuit: true))
@@ -511,15 +500,34 @@ private struct ServiceFixture {
         }
         #expect(log.lines.contains { $0.contains("quit: waiting") })
         release.open()
-        let firstResult = await first.value
+        _ = try await first.value
         _ = await quit.value
-        #expect(firstResult["success"] == .bool(true))
         let calls = await runtime.calls
         #expect(calls.filter { $0 == "snapshot" }.count == 1)
     }
 
+    @Test func aPreUpdateBackupTakesItsTurnAndLeavesNoHistory() async throws {
+        let runtime = FakeBackupRuntime()
+        let entered = Latch()
+        let release = Latch()
+        await runtime.holdSnapshot(entered: entered, release: release)
+        let fixture = try BackupServiceFixture(runtime: runtime)
+        defer { fixture.remove() }
+        let service = fixture.service
+        let destination = fixture.backups
+        let update = Task { try await service.runPreUpdateBackup(destination: destination) }
+        await entered.wait()
+        await #expect(throws: BackupFailure("A backup is already in progress")) {
+            _ = try await service.runBackup(destination: destination, localState: nil)
+        }
+        release.open()
+        try await update.value
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination).count == 1)
+        #expect(await service.backupHistory(directory: destination).file == nil)
+    }
+
     @Test func theQuitBackupFollowsTheEffectiveSettings() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let disabled = await fixture.service.runQuitBackup(
             stored: BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: false))
@@ -537,7 +545,7 @@ private struct ServiceFixture {
     }
 
     @Test func thePassphraseChannelsUseTheStore() async throws {
-        let fixture = try ServiceFixture()
+        let fixture = try BackupServiceFixture()
         defer { fixture.remove() }
         let initial = await fixture.service.encryptionStatus()
         #expect(initial == PassphraseStatus(hasEnvPassphrase: false, hasStoredPassphrase: false, secureStorageAvailable: true))
@@ -591,33 +599,32 @@ private struct ServiceFixture {
 
     @Test func backupsWaitForARunningRestore() async throws {
         let runtime = FakeBackupRuntime()
-        let fixture = try ServiceFixture(runtime: runtime)
+        let fixture = try BackupServiceFixture(runtime: runtime)
         defer { fixture.remove() }
-        let backup = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        let file = try #require(backup["file"]?.stringValue)
+        let file = try await fixture.service.runBackup(destination: fixture.backups, localState: nil).file
 
         let entered = Latch()
         let release = Latch()
         await runtime.holdRestore(entered: entered, release: release)
         let service = fixture.service
-        let restore = Task { await service.restore(path: file, passphrase: nil, confirm: { true }) }
+        let restore = Task { try await service.restore(path: file, passphrase: nil, willReplace: {}) }
         await entered.wait()
 
-        let refused = await service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        #expect(refused == .object(["success": .bool(false), "error": .string("A restore is in progress")]))
-        let second = await service.restore(path: file, passphrase: nil, confirm: { true })
-        #expect(second == .object(["success": .bool(false), "error": .string("A restore is already in progress")]))
+        await #expect(throws: BackupFailure("A restore is in progress")) {
+            _ = try await service.runBackup(destination: fixture.backups, localState: nil)
+        }
+        await #expect(throws: BackupFailure("A restore is already in progress")) {
+            _ = try await service.restore(path: file, passphrase: nil, willReplace: {})
+        }
         await service.runQuitBackup(
             stored: BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true))
         #expect(fixture.log.lines.contains { $0.contains("a restore is in progress; skipping the quit backup") })
 
         release.open()
-        let restored = await restore.value
-        #expect(restored["success"] == .bool(true))
+        _ = try await restore.value
         let calls = await runtime.calls
         #expect(calls.filter { $0 == "snapshot" }.count == 1)
-        let after = await service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        #expect(after["success"] == .bool(true))
+        _ = try await service.runBackup(destination: fixture.backups, localState: nil)
     }
 }
 
@@ -627,7 +634,7 @@ private struct ServiceFixture {
     @Test func theAppHooksSurroundTheQuiescentCapture() async throws {
         let runtime = FakeBackupRuntime()
         let events = StringBox()
-        let fixture = try ServiceFixture(
+        let fixture = try BackupServiceFixture(
             runtime: runtime,
             maintenance: BackupMaintenanceHooks(
                 willBeginSnapshot: {
@@ -639,8 +646,7 @@ private struct ServiceFixture {
                     events.append("end:\(count)")
                 }))
         defer { fixture.remove() }
-        let result = await fixture.service.runBackup(destination: fixture.backups, frontendStateJson: nil)
-        #expect(result["success"] == .bool(true))
+        _ = try await fixture.service.runBackup(destination: fixture.backups, localState: nil)
         #expect(events.values == ["begin:0", "end:4"])
         let calls = await runtime.calls
         #expect(calls == ["stop", "snapshot", "export", "start"])
@@ -651,29 +657,21 @@ private struct ServiceFixture {
         let entered = Latch()
         let release = Latch()
         await runtime.holdSnapshot(entered: entered, release: release)
-        let fixture = try ServiceFixture(runtime: runtime)
+        let fixture = try BackupServiceFixture(runtime: runtime)
         defer { fixture.remove() }
         let service = fixture.service
         let destination = fixture.backups
-        let path = fixture.directory + "/legacy.sql"
-        try writeBytes(path, Array("SELECT 1;\n".utf8))
+        let path = fixture.directory + "/vision.sqlite3"
+        try writeBytes(path, backupDatabase())
 
-        let backup = Task { await service.runBackup(destination: destination, frontendStateJson: nil) }
+        let backup = Task { try await service.runBackup(destination: destination, localState: nil) }
         await entered.wait()
-        let asked = StringBox()
-        let refused = await service.restore(
-            path: path, passphrase: nil,
-            confirm: {
-                asked.append("confirm")
-                return true
-            })
-        #expect(
-            refused
-                == .object([
-                    "success": .bool(false),
-                    "error": .string("A native backup, restore or update is already in progress"),
-                ]))
-        #expect(asked.values.isEmpty)
+        let replaced = StringBox()
+        await #expect(throws: BackupFailure("A native backup, restore or update is already in progress")) {
+            _ = try await service.restore(
+                path: path, passphrase: nil, willReplace: { replaced.append("replace") })
+        }
+        #expect(replaced.values.isEmpty)
 
         // The quit waits for the running snapshot before the services stop.
         let waited = WaitFlag(false)
@@ -684,9 +682,8 @@ private struct ServiceFixture {
         try await Task.sleep(for: .milliseconds(50))
         #expect(!waited.current)
         release.open()
-        let result = await backup.value
+        _ = try await backup.value
         await quit.value
-        #expect(result["success"] == .bool(true))
         #expect(waited.current)
         let calls = await runtime.calls
         #expect(!calls.contains { $0.hasPrefix("activate") })
@@ -694,7 +691,7 @@ private struct ServiceFixture {
 
     @Test func theQuitWaitsForARunningRestore() async throws {
         let runtime = FakeBackupRuntime()
-        let fixture = try ServiceFixture(runtime: runtime)
+        let fixture = try BackupServiceFixture(runtime: runtime)
         defer { fixture.remove() }
         let path = fixture.directory + "/vision.sqlite3"
         try writeBytes(path, backupDatabase())
@@ -702,7 +699,7 @@ private struct ServiceFixture {
         let release = Latch()
         await runtime.holdRestore(entered: entered, release: release)
         let service = fixture.service
-        let restore = Task { await service.restore(path: path, passphrase: nil, confirm: { true }) }
+        let restore = Task { try await service.restore(path: path, passphrase: nil, willReplace: {}) }
         await entered.wait()
 
         let waited = WaitFlag(false)
@@ -713,9 +710,8 @@ private struct ServiceFixture {
         try await Task.sleep(for: .milliseconds(50))
         #expect(!waited.current)
         release.open()
-        let restored = await restore.value
+        _ = try await restore.value
         await quit.value
-        #expect(restored["success"] == .bool(true))
         #expect(waited.current)
         // Nothing running: the wait returns at once.
         await service.waitForMaintenance()

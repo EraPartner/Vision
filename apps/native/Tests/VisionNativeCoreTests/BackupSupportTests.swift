@@ -68,11 +68,11 @@ final class StringBox: @unchecked Sendable {
         #expect(BackupPassphrase.set("", store: store) == PassphraseUpdateResult(success: true, available: true))
         #expect(store.stored == nil)
 
-        // Electron: a store that exists but fails reports `available: true` and `String(err)`.
+        // Electron: a store that exists but fails reports `available: true` and the reason.
         let failing = BackupPassphrase.set("phrase", store: InMemoryPassphraseStore(failsWrites: true))
         #expect(!failing.success)
         #expect(failing.available)
-        #expect(failing.error?.hasPrefix("Error: Keychain: ") == true)
+        #expect(failing.error?.hasPrefix("Keychain: ") == true)
         let missing = BackupPassphrase.set("phrase", store: nil)
         #expect(missing == PassphraseUpdateResult(success: false, available: false, error: BackupPassphrase.unavailableMessage))
         #expect(
@@ -172,7 +172,8 @@ final class StringBox: @unchecked Sendable {
         try BackupRestore.assertSchemaCompatible(4, current: 0)
         #expect(
             throws: BackupFailure(
-                "BUNDLE_SCHEMA_NEWER: This bundle was created on schema version 4 but this Vision install is at 3. Update Vision to a newer version and retry."
+                "This bundle was created on schema version 4 but this Vision install is at 3. Update Vision to a newer version and retry.",
+                reason: .newerVersion
             )
         ) {
             try BackupRestore.assertSchemaCompatible(4, current: 3, noun: "bundle")
@@ -193,29 +194,13 @@ final class StringBox: @unchecked Sendable {
         #expect(BackupRestore.metadataSchemaVersion([:]) == nil)
     }
 
-    @Test func theAllowListResolvesPaths() {
-        var allowList = RestorePathAllowList()
-        let resolved = allowList.add("/Users/a/Backups/../Backups/x.visionbak")
-        #expect(resolved == "/Users/a/Backups/x.visionbak")
-        #expect(allowList.contains("/Users/a/Backups/x.visionbak"))
-        #expect(!allowList.contains("/Users/a/Backups/y.visionbak"))
-    }
-
-    @Test func onlyAPickedAbsolutePathPasses() {
-        var allowList = RestorePathAllowList()
-        allowList.add("/Users/a/Backups/x.visionbak")
-        #expect(allowList.pickedPath("/Users/a/Backups/../Backups/x.visionbak") == "/Users/a/Backups/x.visionbak")
-        #expect(allowList.pickedPath("/etc/passwd") == nil)
-        #expect(allowList.pickedPath("x.visionbak") == nil)
-    }
-
     @Test func restoreExtensionsAreTheBackupFormats() {
         for name in ["a.visionbak", "a.VISIONBAK.ENC", "a.enc", "a.sqlite3", "a.sqlite3.enc"] {
-            #expect(RestorePathAllowList.hasAllowedExtension("/b/" + name), Comment(rawValue: name))
+            #expect(RestorableFile.hasKnownExtension("/b/" + name), Comment(rawValue: name))
         }
         // A plain SQL dump belongs to the database server Vision no longer runs.
         for name in ["a.txt", "a.sql"] {
-            #expect(!RestorePathAllowList.hasAllowedExtension("/b/" + name), Comment(rawValue: name))
+            #expect(!RestorableFile.hasKnownExtension("/b/" + name), Comment(rawValue: name))
         }
     }
 }

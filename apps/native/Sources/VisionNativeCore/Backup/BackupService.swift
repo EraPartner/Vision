@@ -34,42 +34,15 @@ public struct BackupContext: Sendable {
     }
 }
 
-/// Paths the restore file picker returned (`ALLOWED_RESTORE_PATHS`): `backup:is-encrypted`
-/// and `backup:restore` accept no other path.
-public struct RestorePathAllowList: Sendable {
-    private var paths: Set<String> = []
+/// The files a restore reads, by name; `BackupService.restore` then looks at the content.
+public enum RestorableFile: Sendable {
+    /// Any case; the restore picker offers the same ones.
+    public static let extensions = ["visionbak.enc", "visionbak", "sqlite3", "enc"]
 
-    public init() {}
-
-    /// Adds a picked path and returns it resolved (`path.resolve`).
-    @discardableResult
-    public mutating func add(_ path: String) -> String {
-        let resolved = PathUtilities.normalize(path)
-        paths.insert(resolved)
-        return resolved
-    }
-
-    public func contains(_ resolvedPath: String) -> Bool {
-        paths.contains(resolvedPath)
-    }
-
-    /// `pickedRestorePath` in `runtime/ipc-schemas.ts`: the resolved path when `path` is
-    /// absolute and the restore picker returned it, otherwise `nil`. The native screens hold the
-    /// picked path in the app process, but the host still refuses any other path.
-    public func pickedPath(_ path: String) -> String? {
-        guard path.hasPrefix("/") else { return nil }
-        let resolved = PathUtilities.normalize(path)
-        return contains(resolved) ? resolved : nil
-    }
-
-    /// `hasAllowedRestoreExt`: `.visionbak`, `.visionbak.enc`, `.sqlite3` or `.enc`, any case.
-    public static func hasAllowedExtension(_ path: String) -> Bool {
+    public static func hasKnownExtension(_ path: String) -> Bool {
         let lower = path.lowercased()
-        return allowedExtensions.contains { lower.hasSuffix(".\($0)") }
+        return extensions.contains { lower.hasSuffix(".\($0)") }
     }
-
-    /// The restore picker's file types (`backup:select-file`).
-    public static let allowedExtensions = ["visionbak.enc", "visionbak", "sqlite3", "enc"]
 }
 
 /// Runs blocking file and crypto work off the cooperative thread pool.
@@ -81,10 +54,6 @@ func runBlocking<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async 
     }
 }
 
-/// The main-process side of the backup channels (`backup:run`, `backup:restore`,
-/// `backup:is-encrypted`, `backup:get-encryption-status`, `backup:set-passphrase`) and the
-/// quit-time backup, following `packaging/electron/main.ts`, `backup/restore.ts` and
-/// `backup/crypto.ts`. Dialogs stay with the app; this type has no AppKit dependency.
 /// The quit-time backup's result, for the system notification.
 public enum QuitBackupOutcome: Equatable, Sendable { case saved, failed }
 
@@ -131,6 +100,37 @@ public struct BackupHistory: Codable, Equatable, Sendable {
     }
 }
 
+/// A finished backup.
+public struct BackupReceipt: Equatable, Sendable {
+    public let file: String
+    public let encrypted: Bool
+    /// Older backups the retention rule removed from the folder.
+    public let removedBackups: Int
+    /// What the user should know although the backup succeeded.
+    public let warning: String?
+
+    public init(file: String, encrypted: Bool = false, removedBackups: Int = 0, warning: String? = nil) {
+        self.file = file
+        self.encrypted = encrypted
+        self.removedBackups = removedBackups
+        self.warning = warning
+    }
+}
+
+/// A finished restore: the database and the attachments are the backup's now.
+public struct RestoredBackup: Equatable, Sendable {
+    public let file: String
+    /// The settings this Mac keeps outside the database, as the backup carried them.
+    public let localState: JSONValue?
+
+    public init(file: String, localState: JSONValue? = nil) {
+        self.file = file
+        self.localState = localState
+    }
+}
+
+/// Backups and restores of the database file, the attachments and this Mac's settings. One runs
+/// at a time. Dialogs stay with the app; this type has no AppKit dependency.
 public actor BackupService {
     private let context: BackupContext
     private let settings: any BackupSettingsStore
@@ -139,7 +139,7 @@ public actor BackupService {
     private let logger: any RuntimeLogging
     private let now: @Sendable () -> Date
     /// `backupInFlight`: the running backup, which a quit-time backup waits for.
-    private var backupTask: Task<JSONValue, Never>?
+    private var backupTask: Task<Result<BackupReceipt, BackupFailure>, Never>?
     /// A restore is switching the database and attachments; backups wait until it ends.
     private var restoreInFlight = false
     /// Quit-time callers waiting for a running backup or restore (`nativeMaintenanceDone`).
@@ -238,20 +238,30 @@ public actor BackupService {
         return runtime
     }
 
-    /// `backup:run`: one backup at a time, and none while a restore runs.
-    public func runBackup(destination: String, frontendStateJson: String?) async -> JSONValue {
-        if backupTask != nil {
-            return .object(["success": .bool(false), "error": .string("A backup is already in progress")])
-        }
-        if restoreInFlight {
-            return .object(["success": .bool(false), "error": .string("A restore is in progress")])
-        }
-        let task = Task { await self.backupResult(destination: destination, frontendStateJson: frontendStateJson) }
+    /// One backup at a time, and none while a restore runs. `localState` is what
+    /// `NativeShellStorage.backupState` holds.
+    public func runBackup(
+        destination: String, localState: JSONValue?
+    ) async throws(BackupFailure) -> BackupReceipt {
+        try await runExclusively { await self.backupResult(destination: destination, localState: localState) }
+    }
+
+    /// The backup before an update, which the backup history leaves out.
+    public func runPreUpdateBackup(destination: String) async throws(BackupFailure) {
+        _ = try await runExclusively { await self.bundleResult(destination: destination, localState: nil) }
+    }
+
+    private func runExclusively(
+        _ backup: @escaping @Sendable () async -> Result<BackupReceipt, BackupFailure>
+    ) async throws(BackupFailure) -> BackupReceipt {
+        guard backupTask == nil else { throw BackupFailure("A backup is already in progress") }
+        guard !restoreInFlight else { throw BackupFailure("A restore is in progress") }
+        let task = Task { await backup() }
         backupTask = task
         let result = await task.value
         backupTask = nil
         resumeMaintenanceWaiters()
-        return result
+        return try result.get()
     }
 
     /// `await nativeMaintenanceDone` before the quit stops the services: returns once no
@@ -268,8 +278,6 @@ public actor BackupService {
         maintenanceWaiters.removeAll()
         for waiter in waiters { waiter.resume() }
     }
-
-    private static let maintenanceConflict = "A native backup, restore or update is already in progress"
 
     /// `withBackupSnapshot` in `main.ts`: the maintenance hooks run, the capture runs inside
     /// `QuiescentSnapshot`, and the closing hook runs afterwards, also when the capture or
@@ -289,27 +297,36 @@ public actor BackupService {
         }
     }
 
-    private func backupResult(destination: String, frontendStateJson: String?) async -> JSONValue {
-        let result: JSONValue
+    private func bundleResult(
+        destination: String, localState: JSONValue?
+    ) async -> Result<BackupReceipt, BackupFailure> {
         do {
-            result = try await runBundleBackup(destination: destination, frontendStateJson: frontendStateJson)
+            return .success(try await runBundleBackup(destination: destination, localState: localState))
         } catch {
-            result = .object(["success": .bool(false), "error": .string(backupErrorString(error))])
+            return .failure(BackupFailure(wrapping: error))
         }
+    }
+
+    private func backupResult(
+        destination: String, localState: JSONValue?
+    ) async -> Result<BackupReceipt, BackupFailure> {
+        let result = await bundleResult(destination: destination, localState: localState)
         // A receipt write failure must not turn a successfully created backup into a failed one.
         if !destination.isEmpty {
             var history = await backupHistory(directory: destination)
-            if let path = result["file"]?.stringValue, let encrypted = result["encrypted"]?.boolValue {
-                let name = PathUtilities.basename(path)
+            switch result {
+            case .success(let receipt):
+                let name = PathUtilities.basename(receipt.file)
                 let completed = now()
                 let digest = try? await runBlocking {
                     try BackupHistory.fingerprint(directory: destination, name: name)
                 }
                 history.file = .init(
-                    name: name, completed: completed, encrypted: encrypted, bytes: digest?.bytes, checksum: digest?.hex)
+                    name: name, completed: completed, encrypted: receipt.encrypted, bytes: digest?.bytes,
+                    checksum: digest?.hex)
                 history.verification = digest == nil ? .unavailable : nil
                 history.failure = nil
-            } else {
+            case .failure:
                 history.failure = now()
             }
             await persistHistory(history)
@@ -359,11 +376,11 @@ public actor BackupService {
         return await backupHistory(directory: directory)
     }
 
-    /// `runBundleBackup`: a verified database snapshot and the attachments into a private
+    /// A verified database snapshot and the attachments into a private
     /// work directory (captured while the backend is stopped, ADR-207), the bundle built there,
     /// then either encrypted into `destination` (v2, when a passphrase is configured) or moved
     /// there as is, then retention.
-    public func runBundleBackup(destination: String, frontendStateJson: String?) async throws -> JSONValue {
+    private func runBundleBackup(destination: String, localState: JSONValue?) async throws -> BackupReceipt {
         guard !destination.isEmpty else { throw BackupFailure("No backup directory configured") }
         let runtime = try await requireRuntime()
         let deviceId = try await deviceId()
@@ -381,14 +398,8 @@ public actor BackupService {
             try await runtime.exportAttachments(to: attachments)
             return report
         }
-        var frontendState: JSONValue?
-        if let frontendStateJson, !frontendStateJson.isEmpty {
-            // Invalid optional UI state does not invalidate the database backup.
-            frontendState = try? JSONValue.parse(Data(frontendStateJson.utf8))
-        }
         let appVersion = context.appVersion
         let date = now()
-        let state = frontendState
         // With a passphrase the plain archive is built in the private work directory and
         // only its encrypted form reaches `destination`.
         let bundleDirectory = secret == nil ? destination : work
@@ -396,7 +407,7 @@ public actor BackupService {
             try BackupBundle.create(
                 destinationDirectory: bundleDirectory, deviceId: deviceId, appVersion: appVersion,
                 databasePath: databasePath, database: BundleDatabaseInfo(report: report),
-                attachmentsDirectory: attachments, frontendState: state, now: date)
+                attachmentsDirectory: attachments, frontendState: localState, now: date)
         }
         var finalPath = bundlePath
         var encrypted = false
@@ -413,16 +424,11 @@ public actor BackupService {
         let removed = try await runBlocking {
             BackupRetention.cleanup(directory: destination, deviceId: deviceId, now: cleanupDate)
         }
-        var result: [String: JSONValue] = [
-            "success": .bool(true), "file": .string(finalPath), "encrypted": .bool(encrypted),
-            "cleanupRemoved": .int(removed),
-        ]
-        if let warning { result["warning"] = .string(warning) }
-        return .object(result)
+        return BackupReceipt(file: finalPath, encrypted: encrypted, removedBackups: removed, warning: warning)
     }
 
     /// The `will-quit` backup: when the effective settings (with the iCloud Drive default)
-    /// enable it, a bundle without frontend state. A backup already running is awaited
+    /// enable it, a bundle without this Mac's settings. A backup already running is awaited
     /// instead of starting a second one. Failures are logged; the caller's quit timeout
     /// bounds the whole step. The outcome drives Electron's `backup.done` / `backup.failed`
     /// notification; `nil` means no quit backup ran.
@@ -439,20 +445,19 @@ public actor BackupService {
         }
         let effective = BackupSettings.resolved(stored, defaultDirectory: defaultICloudBackupDirectory)
         guard effective.backupOnQuit, !effective.backupDir.isEmpty else { return nil }
-        let result = await runBackup(destination: effective.backupDir, frontendStateJson: nil)
-        if result["success"] == .bool(true) {
-            if let warning = result["warning"]?.stringValue { logger.log("warn", "[backup] \(warning)") }
-            logger.log("log", "[backup] quit backup saved: \(result["file"]?.stringValue ?? "")")
+        do {
+            let receipt = try await runBackup(destination: effective.backupDir, localState: nil)
+            if let warning = receipt.warning { logger.log("warn", "[backup] \(warning)") }
+            logger.log("log", "[backup] quit backup saved: \(receipt.file)")
             return .saved
-        } else {
-            logger.log("error", "[backup] Backup on quit failed: \(result["error"]?.stringValue ?? "unknown error")")
+        } catch {
+            logger.log("error", "[backup] Backup on quit failed: \(error.message)")
             return .failed
         }
     }
 
     // MARK: - Restore
 
-    /// `backup:is-encrypted` for a picked path.
     public nonisolated func isEncrypted(_ path: String) async -> Bool {
         let encrypted = try? await runBlocking { () -> Bool in
             guard BackupFiles.exists(path) else { return false }
@@ -464,24 +469,19 @@ public actor BackupService {
         return encrypted ?? false
     }
 
-    /// `backup:restore` for a picked path: the confirmation, then the bundle restore or,
-    /// for a bare (optionally encrypted) SQLite database file, `runRestore`. Errors resolve as `{ success: false, error: String(err) }`.
-    public func restore(path: String, passphrase: String?, confirm: @Sendable () async -> Bool) async -> JSONValue {
-        guard BackupFiles.exists(path) else {
-            return .object(["success": .bool(false), "error": .string("Backup file not found")])
-        }
-        // `beginNativeMaintenance`: a restore never overlaps a running backup snapshot.
+    /// Replaces the database and the attachments by the backup's: a `.visionbak` bundle or a bare
+    /// (optionally encrypted) SQLite database file. `willReplace` runs once the file is open and
+    /// fits this version of Vision, just before the data changes; a wrong passphrase or a damaged
+    /// file never gets there. After a failure the data is what it was.
+    public func restore(
+        path: String, passphrase: String?, willReplace: @Sendable () async -> Void
+    ) async throws(BackupFailure) -> RestoredBackup {
+        guard RestorableFile.hasKnownExtension(path) else { throw BackupFailure("Unsupported backup file extension") }
+        guard BackupFiles.exists(path) else { throw BackupFailure("Backup file not found") }
+        guard !restoreInFlight else { throw BackupFailure("A restore is already in progress") }
+        // A restore never overlaps a running backup snapshot.
         guard backupTask == nil else {
-            return .object(["success": .bool(false), "error": .string(Self.maintenanceConflict)])
-        }
-        guard await confirm() else {
-            return .object(["success": .bool(false), "error": .string("Restore cancelled by user")])
-        }
-        guard !restoreInFlight else {
-            return .object(["success": .bool(false), "error": .string("A restore is already in progress")])
-        }
-        guard backupTask == nil else {
-            return .object(["success": .bool(false), "error": .string(Self.maintenanceConflict)])
+            throw BackupFailure("A native backup, restore or update is already in progress")
         }
         restoreInFlight = true
         defer {
@@ -491,41 +491,27 @@ public actor BackupService {
         let lower = path.lowercased()
         let isBundle = lower.hasSuffix(".visionbak") || lower.hasSuffix(".visionbak.enc")
         do {
-            if isBundle { return try await runBundleRestore(path, passphrase: passphrase) }
-            return try await runRestore(path, passphrase: passphrase)
+            if isBundle { return try await restoreBundle(path, passphrase: passphrase, willReplace: willReplace) }
+            return try await restoreDatabase(path, passphrase: passphrase, willReplace: willReplace)
         } catch {
             logger.log("error", "[backup] restore failed: \(backupErrorMessage(error))")
-            return .object(["success": .bool(false), "error": .string(backupErrorString(error))])
+            throw BackupFailure(wrapping: error)
         }
     }
 
-    private static let invalidPassphrasePattern =
-        #"bad decrypt|wrong final block|unable to authenticate|missing metadata\.json|missing db\.sqlite3|end of central directory|not a zip file"#
-
-    /// `runBundleRestore`.
-    public func runBundleRestore(_ bundlePath: String, passphrase requested: String?) async throws -> JSONValue {
-        guard !bundlePath.isEmpty else { throw BackupFailure("No backup file specified") }
-        guard BackupFiles.exists(bundlePath) else { throw BackupFailure("File not found: \(bundlePath)") }
+    private func restoreBundle(
+        _ bundlePath: String, passphrase requested: String?, willReplace: @Sendable () async -> Void
+    ) async throws -> RestoredBackup {
         let encrypted = BackupBundle.isEncrypted(bundlePath)
         var effective: String?
         if encrypted {
             if let requested, !requested.isEmpty { effective = requested } else { effective = await passphrase() }
-            guard effective != nil else { throw BackupFailure(BackupPassphrase.required) }
+            guard effective != nil else { throw BackupPassphrase.required }
         }
-        let opened: OpenedBundle
-        do {
-            let secret = effective
-            let parent = context.temporaryDirectory
-            opened = try await runBlocking {
-                try BackupBundle.open(bundlePath, passphrase: secret, temporaryParent: parent)
-            }
-        } catch {
-            if encrypted,
-                PathUtilities.contains(backupErrorMessage(error), Self.invalidPassphrasePattern, caseInsensitive: true)
-            {
-                throw BackupFailure(BackupPassphrase.invalid)
-            }
-            throw error
+        let secret = effective
+        let parent = context.temporaryDirectory
+        let opened = try await runBlocking {
+            try BackupBundle.open(bundlePath, passphrase: secret, temporaryParent: parent)
         }
         defer { opened.cleanup() }
         let runtime = try await requireRuntime()
@@ -537,29 +523,28 @@ public actor BackupService {
             try BackupRestore.assertSchemaCompatible(declaredVersion, current: current, noun: "bundle")
         }
         let logger = self.logger
+        await willReplace()
         let warning = try await BackupRestore.restoreBundle(
             runtime, databasePath: opened.databasePath, attachmentsDirectory: opened.attachmentsDirectory,
             expectedSchemaVersion: declaredVersion, expectedSha256: BackupRestore.metadataSha256(opened.metadata),
             log: { logger.log("error", "[backup] \($0)") })
-        var result: [String: JSONValue] = [
-            "success": .bool(true), "file": .string(bundlePath), "frontendState": opened.frontendState ?? .null,
-        ]
-        if let warning { result["warning"] = .string(warning) }
-        return .object(result)
+        // Only the cleanup of the previous attachments failed: nothing the user can act on.
+        if let warning { logger.log("warn", "[backup] restore: \(warning)") }
+        return RestoredBackup(file: bundlePath, localState: opened.frontendState)
     }
 
-    /// `runRestore`: a bare Vision SQLite database file (for example a pre-migration copy the
-    /// backend wrote), optionally encrypted. Any other file is refused (`BACKUP_UNRECOGNIZED`).
-    public func runRestore(_ filePath: String, passphrase requested: String?) async throws -> JSONValue {
-        guard !filePath.isEmpty else { throw BackupFailure("No backup file specified") }
-        guard BackupFiles.exists(filePath) else { throw BackupFailure("File not found: \(filePath)") }
+    /// A bare Vision SQLite database file (for example a pre-migration copy the backend wrote),
+    /// optionally encrypted. Any other file is refused (`BACKUP_UNRECOGNIZED`).
+    private func restoreDatabase(
+        _ filePath: String, passphrase requested: String?, willReplace: @Sendable () async -> Void
+    ) async throws -> RestoredBackup {
         var source = filePath
         var temporary: String?
         defer { if let temporary { BackupFiles.remove(temporary) } }
         if EncryptedBackupFile.isEncrypted(filePath) {
             var candidate: String?
             if let requested, !requested.isEmpty { candidate = requested } else { candidate = await passphrase() }
-            guard let effective = candidate else { throw BackupFailure(BackupPassphrase.required) }
+            guard let effective = candidate else { throw BackupPassphrase.required }
             let directory = try BackupFiles.makeTemporaryDirectory(
                 prefix: "vision_restore_", in: context.temporaryDirectory)
             temporary = directory
@@ -588,8 +573,9 @@ public actor BackupService {
             try BackupRestore.assertSchemaCompatible(header.userVersion, current: current)
         }
         let logger = self.logger
+        await willReplace()
         try await BackupRestore.restoreDatabase(
             runtime, source: restoreSource, log: { logger.log("error", "[backup] \($0)") })
-        return .object(["success": .bool(true), "file": .string(filePath)])
+        return RestoredBackup(file: filePath)
     }
 }

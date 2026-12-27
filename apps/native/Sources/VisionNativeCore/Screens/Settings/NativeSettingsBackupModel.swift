@@ -37,7 +37,6 @@ import Observation
     public var showRestorePassphrase = false
     public private(set) var notices: [ScreenNotice] = []
     public var didNotice: (@MainActor (ScreenNotice) -> Void)?
-    @ObservationIgnored public var didRestore: (@MainActor () async -> Void)?
     public var usesExternalNotices: Bool { didNotice != nil }
     public private(set) var settingsError: String?
     public var isAvailable: Bool { service.isAvailable }
@@ -56,22 +55,16 @@ import Observation
     }
     public var restorePassphrasePresented: Bool { pendingRestoreFile != nil }
     @ObservationIgnored private let service: any NativeSettingsDesktopService
-    @ObservationIgnored private let reloadDelay: Duration
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var visit = UUID()
     @ObservationIgnored private var settingsRevision = UUID()
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
-    @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var workflow = UUID()
     @ObservationIgnored private var reminderRevision = UUID()
     @ObservationIgnored private var noticeID = 0
-    public init(
-        service: any NativeSettingsDesktopService, reloadDelay: Duration = .seconds(3),
-        historyService: BackupService? = nil
-    ) {
+    public init(service: any NativeSettingsDesktopService, historyService: BackupService? = nil) {
         self.service = service
-        self.reloadDelay = reloadDelay
         self.historyService = historyService
     }
 
@@ -190,27 +183,20 @@ import Observation
         backupRunning = true
         defer { backupRunning = false }
         do {
-            let snapshot = try? await service.captureFrontendState()
-            guard let result = try await service.runBackup(directory: directory, frontendStateJSON: snapshot) else {
-                return
+            let receipt = try await service.runBackup(directory: directory)
+            if directory == backupDir {
+                lastManualSuccess = Date()
+                lastManualFailure = nil
             }
-            if result["success"] == .bool(true) {
-                if directory == backupDir {
-                    lastManualSuccess = Date()
-                    lastManualFailure = nil
-                }
-                enqueue("settings.backup.success", variables: ["file": result["file"]?.stringValue ?? ""])
-                if let warning = result["warning"]?.stringValue { enqueue(warning, kind: .info) }
-                if let count = result["cleanupRemoved"]?.intValue, count > 0 {
-                    enqueue("settings.backup.cleanupRemoved", kind: .info, variables: ["count": String(count)])
-                }
-            } else {
-                if directory == backupDir { lastManualFailure = Date() }
-                enqueue("settings.backup.failed", kind: .error, detail: result["error"]?.stringValue)
+            enqueue("settings.backup.success", variables: ["file": receipt.file])
+            if let warning = receipt.warning { enqueue(warning, kind: .info) }
+            if receipt.removedBackups > 0 {
+                enqueue(
+                    "settings.backup.cleanupRemoved", kind: .info, variables: ["count": String(receipt.removedBackups)])
             }
         } catch {
             if directory == backupDir { lastManualFailure = Date() }
-            enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription)
+            enqueue("settings.backup.failed", kind: .error, detail: error.message)
         }
         if directory == backupDir { await refreshHistory() }
     }
@@ -270,7 +256,7 @@ import Observation
         pendingConfirmationFile = nil
         await startRestore(file: file)
     }
-    /// Called only after the caller's destructive confirmation; the host retains its own confirmations.
+    /// Called only after the user confirmed that the backup replaces the data.
     public func startRestore(file: String) async {
         guard !file.isEmpty, !restoreRunning else { return }
         workflow = UUID()
@@ -303,49 +289,28 @@ import Observation
         restorePassphrase = ""
         restoreRunning = false
     }
+    /// After a successful restore new screens stand in for this one, and they tell about it.
     private func performRestore(file: String, passphrase: String?, workflow captured: UUID) async {
         do {
-            guard let result = try await service.restoreBackup(path: file, passphrase: passphrase) else {
-                finishWorkflow(captured)
-                return
-            }
-            if result["success"] == .bool(true) {
-                if let state = result["frontendState"], state["keys"] != nil {
-                    try? await service.applyRestoredFrontendState(state)
-                }
-                await didRestore?()
-                enqueue("settings.restore.success", variables: ["file": result["file"]?.stringValue ?? file])
-                finishWorkflow(captured)
-                // An accepted database restore changes the whole app, even if this section has left.
-                reloadTask?.cancel()
-                reloadTask = Task { [service, reloadDelay] in
-                    do {
-                        try await Task.sleep(for: reloadDelay)
-                        try await service.reloadFrontend()
-                    } catch {}
-                }
-                return
-            }
-            let error = result["error"]?.stringValue ?? ""
-            if error.contains("INVALID_PASSPHRASE") || error.contains("PASSPHRASE_REQUIRED") {
+            try await service.restoreBackup(path: file, passphrase: passphrase)
+        } catch {
+            switch error.reason {
+            case .passphraseRequired, .passphraseInvalid:
                 guard isActive, captured == workflow else { return }
                 if pendingRestoreFile == nil {
                     openPassphrase(file: file, workflow: captured)
                 } else {
                     restorePassphrase = ""
                     enqueue(
-                        error.contains("INVALID_PASSPHRASE")
-                            ? "settings.restore.passphraseInvalid" : "settings.restore.passphraseRequired", kind: .error
-                    )
+                        error.reason == .passphraseInvalid
+                            ? "settings.restore.passphraseInvalid" : "settings.restore.passphraseRequired",
+                        kind: .error)
                 }
                 return
+            case .newerVersion: enqueue("settings.restore.schemaMismatch", kind: .error, detail: error.message)
+            case .other: enqueue("settings.restore.failed", kind: .error, detail: error.message)
             }
-            if let description = NativeSettingsDesktopError.newerSchemaDescription(error) {
-                enqueue("settings.restore.schemaMismatch", kind: .error, detail: description)
-            } else {
-                enqueue("settings.restore.failed", kind: .error, detail: error)
-            }
-        } catch { enqueue("settings.restore.failed", kind: .error, detail: error.localizedDescription) }
+        }
         finishWorkflow(captured)
     }
     private func finishWorkflow(_ captured: UUID) {

@@ -39,7 +39,7 @@ import Observation
             Task { [service, reloadDelay] in
                 do {
                     try await Task.sleep(for: reloadDelay)
-                    try await service.reloadFrontend()
+                    try await service.reloadScreens()
                 } catch {}
             }
         } catch { enqueue("onboarding.persist.failed", kind: .error, detail: error.localizedDescription) }

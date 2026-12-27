@@ -383,39 +383,6 @@ struct NativeOnboardingTests {
         desktop.file = nil
         #expect(await model.selectRestoreFile() == nil)
     }
-    @Test func successfulRestoreUsesFreshAuthorityAndRetiredWriterDoesNotReceiveCompletion() async {
-        let fixture = OnboardingFixture()
-        let store = OnboardingDraftFixture()
-        let desktop = OnboardingDesktopFixture()
-        let writer = NativeSettingsPersistence(service: fixture)
-        let model = NativeOnboardingModel(service: fixture, persistence: writer, store: store, desktop: desktop)
-        await model.load()
-        await writer.retireForReload()
-        var freshAuthority = 0
-        model.completeAfterRestore = {
-            freshAuthority += 1
-            try await store.remove()
-        }
-        await model.restore.startRestore(file: "/synthetic/restore.visionbak")
-        #expect(freshAuthority == 1 && !model.isPresented && store.removals == 1)
-        #expect(await fixture.expectedWrites.isEmpty)
-    }
-    @Test func failedFreshRestoreCompletionCannotClearDraftThroughRetiredStore() async {
-        let fixture = OnboardingFixture()
-        let store = OnboardingDraftFixture()
-        let desktop = OnboardingDesktopFixture()
-        let writer = NativeSettingsPersistence(service: fixture)
-        let model = NativeOnboardingModel(service: fixture, persistence: writer, store: store, desktop: desktop)
-        await model.load()
-        await model.flushDraft()
-        #expect(model.isLoaded)
-        await writer.retireForReload()
-        model.completeAfterRestore = { throw DomainError.notReady }
-        await model.restore.startRestore(file: "/synthetic/restore.visionbak")
-        #expect(model.isPresented && store.removals == 0 && store.data != nil)
-        #expect(model.notice?.key == "onboarding.persist.failed")
-        #expect(await fixture.expectedWrites.isEmpty)
-    }
     @Test func importReceiptKeepsTheReviewCountContract() throws {
         let result = try TaxValue.object([
             "requires_review": .bool(true), "batch_id": .number(23),
@@ -562,14 +529,10 @@ private actor OnboardingFixture: NativeOnboardingService, NativeSettingsService 
     func selectBackupFile() async throws -> String? { file }
     func backupEncryptionStatus() async throws -> PassphraseStatus? { nil }
     func setBackupPassphrase(_ passphrase: String) async throws -> PassphraseUpdateResult? { nil }
-    func captureFrontendState() async throws -> String? { nil }
-    func runBackup(directory: String, frontendStateJSON: String?) async throws -> JSONValue? { nil }
+    func runBackup(directory: String) async throws(BackupFailure) -> BackupReceipt { .init(file: "") }
     func isBackupEncrypted(path: String) async throws -> Bool { false }
-    func restoreBackup(path: String, passphrase: String?) async throws -> JSONValue? {
-        .object(["success": .bool(true)])
-    }
-    func applyRestoredFrontendState(_ state: JSONValue) async throws {}
-    func reloadFrontend() async throws {}
+    func restoreBackup(path: String, passphrase: String?) async throws(BackupFailure) {}
+    func reloadScreens() async throws {}
     func readBackupReminder() async throws -> Bool { false }
     func writeBackupReminder(dismissed: Bool) async throws {}
 }
