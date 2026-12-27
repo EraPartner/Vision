@@ -300,6 +300,7 @@ private func write(_ text: String, to path: String) throws {
 @Test func updateBaselineLowersTheFileAndInitBaselineWritesCurrentCounts() throws {
     let repo = try temporaryDirectory("native-lint-repo")
     defer { try? FileManager.default.removeItem(atPath: repo) }
+    try write("CREATE TABLE t (amount DECIMAL_TEXT);", to: "\(repo)/db/migrations/0001_t.sql")
     try write("if a == \"x\" {}\n", to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
     let baselinePath = "\(repo)/apps/native/lint-baseline.txt"
     let file = "apps/native/Sources/VisionNativeUI/A.swift"
@@ -321,6 +322,7 @@ private func write(_ text: String, to path: String) throws {
 @Test func deadDeclarationsAndUnusedAllowsAreFoundOverTheWholeTree() throws {
     let repo = try temporaryDirectory("native-lint-dead")
     defer { try? FileManager.default.removeItem(atPath: repo) }
+    try write("CREATE TABLE t (amount DECIMAL_TEXT);", to: "\(repo)/db/migrations/0001_t.sql")
     try write("", to: "\(repo)/apps/native/lint-baseline.txt")
     try write(
         """

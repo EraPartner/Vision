@@ -47,6 +47,7 @@ with `--update-baseline` and commit the lower numbers.
 - **Money and dates.** Money is `Decimal` or `PrecisionDecimal`, shown through `VisionFormat`, which also
   hides balances. Calendar days are `CalendarDay` or `PlannedDay`, computed with `PlannedDates.local`.
 - **SQL.** Values are bound with `?`. Only names from a fixed list in the code go into the text.
+  Decimal columns are calculated and compared with the `dec_*` functions (`sql-decimal`).
 - **State.** Model exclusive states as one enum, not as several booleans.
 - **Tasks.** A stored task is cancelled when its owner goes away, and a result that arrives late is
   checked against the current request before it is used.
