@@ -76,7 +76,6 @@ extension DomainError {
     /// one without is a defect.
     public static func wrapping(_ error: any Error, origin: String = #fileID) -> DomainError {
         if let error = error as? DomainError { return error }
-        if let error = error as? APIError { return DomainError(error) }
         if hasOwnText(error) { return .unavailable(error.localizedDescription) }
         return .defect("\(type(of: error)): \(error)", origin: origin)
     }

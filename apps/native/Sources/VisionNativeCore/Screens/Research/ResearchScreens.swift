@@ -39,7 +39,6 @@ import Observation
         watchlist.didMutate = { [weak self] in await self?.watchlistChanged(refreshCurrent: false) }
         watchlistAdd.didMutate = { [weak self] in await self?.watchlistChanged(refreshCurrent: true) }
     }
-    public convenience init(client: APIClient) { self.init(service: client) }
     public func configure(settings: NativeAppSettings) {
         lookup.configure(settings: settings)
         watchlist.configure(settings: settings)

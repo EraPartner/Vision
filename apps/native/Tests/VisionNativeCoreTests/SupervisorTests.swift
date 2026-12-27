@@ -112,14 +112,12 @@ private func makeSupervisor(
         #expect(harness.fileSystem.paths(withPrefix: testUserData + "/database.previous").isEmpty)
     }
 
-    @Test func launchSeedsStartsAndReturnsTheLoopbackURL() async throws {
+    @Test func launchSeedsAndStarts() async throws {
         let harness = try Harness()
         let log = RecordingLog()
         let supervisor = makeSupervisor(harness, log: log)
-        let url = try await supervisor.launch()
-        #expect(url.absoluteString == "http://localhost:41000")
-        #expect(await supervisor.phase == .running(url))
-        #expect(harness.fileSystem.json(harness.layout.settings)?["appPort"] == .int(41_000))
+        try await supervisor.launch()
+        #expect(await supervisor.phase == .running)
         // The Demo data is generated in-process and created by the database tool first.
         let demoSeed = harness.fileSystem.json(harness.layout.state)?["demoSeed"]
         #expect(demoSeed?["generatorVersion"] == .int(DemoSeedGenerator.version))
@@ -128,15 +126,14 @@ private func makeSupervisor(
         #expect(harness.toolCommands.contains(["migrate", harness.layout.database]))
         #expect(!log.lines.contains { $0.contains("abcdef") })
 
-        let again = try await supervisor.launch()
-        #expect(again == url)
+        try await supervisor.launch()
         #expect(harness.toolCommands.filter { $0.first == "migrate" }.count == 1)
     }
 
     @Test func shutdownClosesTheRuntimeAndSignalsNothing() async throws {
         let harness = try Harness()
         let supervisor = makeSupervisor(harness)
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         await supervisor.shutdown()
         #expect(await supervisor.phase == .stopped)
         #expect(harness.processes.sentSignals.isEmpty)
@@ -144,33 +141,25 @@ private func makeSupervisor(
     }
 
     /// ADR-272: no service outlives the app, so the setting has nothing to keep; it stays
-    /// stored for Electron.
+    /// stored.
     @Test func keepServicesOnQuitHasNothingToKeep() async throws {
         let harness = try Harness()
         harness.fileSystem.addFile(testUserData + "/settings.json", #"{"keepServicesOnQuit":true}"#)
         let supervisor = makeSupervisor(harness)
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         await supervisor.shutdown()
         #expect(await supervisor.phase == .stopped)
         #expect(harness.fileSystem.json(harness.layout.settings)?["keepServicesOnQuit"] == .bool(true))
     }
 
-    /// Nothing binds the persisted port (ADR-272), so a port another program holds is kept.
-    @Test func thePersistedPortIsKeptAsTheClientsOrigin() async throws {
-        let harness = try Harness()
-        harness.fileSystem.addFile(testUserData + "/settings.json", #"{"appPort":41000}"#)
-        harness.ports.occupy(41_000)
-        let url = try await makeSupervisor(harness).launch()
-        #expect(url.absoluteString == "http://localhost:41000")
-        #expect(harness.fileSystem.json(harness.layout.settings)?["appPort"] == .int(41_000))
-    }
-
     @Test func corruptSettingsAreQuarantined() async throws {
         let harness = try Harness()
         harness.fileSystem.addFile(testUserData + "/settings.json", "{not json")
-        _ = try await makeSupervisor(harness).launch()
+        let supervisor = makeSupervisor(harness)
+        #expect(await supervisor.currentSettings().isEmpty)
         #expect(!harness.fileSystem.paths(withPrefix: testUserData + "/settings.json.corrupt-").isEmpty)
-        #expect(harness.fileSystem.json(harness.layout.settings)?["appPort"] == .int(41_000))
+        try await supervisor.launch()
+        #expect(await supervisor.phase == .running)
     }
 
     /// A settings file that is there but cannot be read (here: a pipe) is never written over.
@@ -182,7 +171,7 @@ private func makeSupervisor(
         await #expect(throws: FileSystemError.self) {
             try await supervisor.updateSettings { $0["language"] = .string("nl") }
         }
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         #expect(harness.fileSystem.node(harness.layout.settings) == .fifo)
     }
 
@@ -191,8 +180,8 @@ private func makeSupervisor(
         let supervisor = makeSupervisor(harness)
         await #expect(throws: NativeRuntimeError.self) { try await supervisor.launch() }
         harness.installPayload()
-        let url = try await supervisor.launch()
-        #expect(url.absoluteString == "http://localhost:41000")
+        try await supervisor.launch()
+        #expect(await supervisor.phase == .running)
     }
 
     /// The background work starts after the database opened, before the launch ends, and once per
@@ -216,11 +205,11 @@ private func makeSupervisor(
         #expect(await supervisor.phase == .waitingForReadiness)
         #expect(migratedFirst.withLock { $0 })
         release.open()
-        let url = try await launch.value
-        #expect(await supervisor.phase == .running(url))
+        try await launch.value
+        #expect(await supervisor.phase == .running)
 
         await supervisor.shutdown()
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         #expect(calls.withLock { $0 } == 1)
     }
 
@@ -304,9 +293,9 @@ private func makeSupervisor(
 
         let log = RecordingLog()
         let supervisor = makeSupervisor(harness, log: log)
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         await supervisor.shutdown()
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         #expect(log.rotations == 1)
     }
 
@@ -315,13 +304,13 @@ private func makeSupervisor(
     @Test func aLaunchAfterAFinishedQuitStartsAgain() async throws {
         let harness = try Harness()
         let supervisor = makeSupervisor(harness)
-        _ = try await supervisor.launch()
+        try await supervisor.launch()
         #expect(await supervisor.backupRuntime() != nil)
         await supervisor.shutdown()
         #expect(await supervisor.phase == .stopped)
         #expect(await supervisor.backupRuntime() == nil)
-        let url = try await supervisor.launch()
-        #expect(await supervisor.phase == .running(url))
+        try await supervisor.launch()
+        #expect(await supervisor.phase == .running)
         #expect(await supervisor.backupRuntime() != nil)
         await supervisor.shutdown()
     }

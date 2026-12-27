@@ -182,7 +182,7 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         let harness = try Harness()
         let phases = LockedValue<[String]>([])
         let runtime = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
+            layout: harness.layout, runtimeRoot: testRuntimeRoot,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
             recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
             databaseFiles: harness.databaseFiles)
@@ -191,7 +191,7 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         try await runtime.stop()
 
         let again = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
+            layout: harness.layout, runtimeRoot: testRuntimeRoot,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
             recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
             databaseFiles: harness.databaseFiles)
@@ -213,7 +213,7 @@ private struct AttachmentRuntime {
         harness = try Harness()
         layout = try RuntimeLayout(userDataDirectory: root + "/Vision Native")
         runtime = try NativeRuntime(
-            layout: layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            layout: layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: [:],
             dependencies: harness.dependencies)
     }
 

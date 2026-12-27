@@ -3,8 +3,8 @@ import Foundation
 /// Decodes a `Decodable` type straight from a JSON value held in memory, as `JSONDecoder` with
 /// its default strategies decodes that value's JSON text: the same values and the same
 /// `DecodingError` cases and coding paths, without writing and reading the text (ADR-283).
-enum JSONValueDecoder {
-    static func decode<T: Decodable>(
+package enum JSONValueDecoder {
+    package static func decode<T: Decodable>(
         _ type: T.Type, from value: JSONValue, userInfo: [CodingUserInfoKey: any Sendable] = [:]
     ) throws -> T {
         try requireFinite(value)

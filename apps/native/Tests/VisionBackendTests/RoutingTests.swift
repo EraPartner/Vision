@@ -1,3 +1,4 @@
+import VisionNativeTestSupport
 import Foundation
 import Testing
 import VisionNativeCore
@@ -112,7 +113,7 @@ import VisionNativeCore
         await database.resume(databasePath: ":memory:")
         await database.suspend()
         let transport = RoutingAPITransport(backend: .live(.init(database: database)))
-        await #expect(throws: APIError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
+        await #expect(throws: DomainError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
     }
 
     @Test func portedOperationsRunInProcessWithTheirPathParameters() async throws {

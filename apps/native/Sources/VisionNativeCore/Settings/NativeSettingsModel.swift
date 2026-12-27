@@ -70,7 +70,6 @@ public final class NativeSettingsModel {
         delay = debounce
         self.now = now
     }
-    public convenience init(client: APIClient) { self.init(service: client) }
     public func appValue(_ key: String) -> TaxValue? { appRaw?[key] }
     public func appString(_ key: String, fallback: String) -> String {
         NativeSettingsDefaults.appValue(key, raw: appRaw)?.stringValue ?? fallback

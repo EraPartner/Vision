@@ -13,7 +13,7 @@ public enum HTTPMethod: String, Sendable, CaseIterable {
 }
 
 /// One OpenAPI operation. `scripts/native-openapi.ts` generates a conforming struct per
-/// allow-listed operationId (`OpenAPIOperations`); `APIClient.send` performs it.
+/// allow-listed operationId (`OpenAPIOperations`); the in-process backend serves it.
 public protocol APIOperation: Sendable {
     /// The envelope's `data`, decoded; `JSONValue` when the spec leaves it untyped.
     associatedtype Response: Decodable & Sendable

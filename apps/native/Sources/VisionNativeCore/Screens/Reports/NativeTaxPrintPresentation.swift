@@ -1,7 +1,7 @@
 import Foundation
 
 /// Isolated presentation graph for existing section views. Its only services return frozen values;
-/// the inert API client has no backend URL, and local dismissal storage is in memory.
+/// every other service fails as an absent backend does, and local dismissal storage is in memory.
 @MainActor public final class NativeTaxPrintPresentation {
     public let snapshot: NativeTaxPrintSnapshot
     public let shell: NativeShellModel
@@ -19,17 +19,16 @@ import Foundation
         self.actions = actions
     }
     public static func prepare(_ snapshot: NativeTaxPrintSnapshot) async throws -> NativeTaxPrintPresentation {
-        let inert = APIClient(baseURL: { nil })
-        let services = NativePrintInertServices()
+        let inert = NativePrintInertServices()
         let rates = ExchangeRatesModel(service: inert)
-        let admin = AdminScreens.make(service: services, database: services)
+        let admin = AdminScreens.make(service: inert, database: inert)
         let shell = NativeShellModel(
             strings: snapshot.strings, theme: snapshot.theme, exchangeRates: rates, admin: admin,
             planned: PlannedPaymentsModel(
                 service: inert, editing: inert, pickers: inert, rates: rates, dismissals: .memory()),
-            imports: ImportsModel(service: services, exports: services, review: inert, pickers: inert),
+            imports: ImportsModel(service: inert, exports: inert, review: inert, pickers: inert),
             transactions: TransactionsModel(
-                service: inert, attachments: services, pickers: inert, bulk: inert, splits: inert),
+                service: inert, attachments: inert, pickers: inert, bulk: inert, splits: inert),
             accounts: AccountsModel(service: inert, rates: rates), categories: CategoriesModel(service: inert),
             recipients: RecipientsModel(service: inert), loadSettings: { snapshot.settings })
         shell.apply(settings: snapshot.settings)

@@ -1,100 +1,5 @@
 public import Foundation
-
-/// One request to the in-process backend, as the routing transport sees it.
-public struct APIRequest: Equatable, Sendable {
-    public var method: HTTPMethod
-    public var url: URL
-    public var headers: [String: String]
-    public var body: Data?
-
-    public init(method: HTTPMethod, url: URL, headers: [String: String], body: Data?) {
-        self.method = method
-        self.url = url
-        self.headers = headers
-        self.body = body
-    }
-}
-
-public struct APIResponse: Equatable, Sendable {
-    private enum Content: Sendable {
-        case bytes(Data)
-        case json(JSONValue)
-        case answer(any InProcessAnswer)
-    }
-
-    public var status: Int
-    private let content: Content
-    /// The response headers, names lowercased (a bulk export's `x-exported-count`).
-    public var headers: [String: String]
-
-    public init(status: Int, body: Data, headers: [String: String] = [:]) {
-        self.status = status
-        content = .bytes(body)
-        self.headers = headers
-    }
-
-    /// An answer whose body stays a JSON value. Throws for a value JSON cannot hold (NaN).
-    public init(status: Int, json: JSONValue, headers: [String: String] = [:]) throws {
-        try JSONValueDecoder.requireFinite(json)
-        self.status = status
-        content = .json(json)
-        self.headers = headers
-    }
-
-    /// A success answer held as a Swift value (ADR-292).
-    public init(status: Int, answer: any InProcessAnswer, headers: [String: String] = [:]) {
-        self.status = status
-        content = .answer(answer)
-        self.headers = headers
-    }
-
-    public static func == (lhs: APIResponse, rhs: APIResponse) -> Bool {
-        lhs.status == rhs.status && lhs.headers == rhs.headers && lhs.json == rhs.json && lhs.bytes == rhs.bytes
-    }
-
-    /// The answer when the backend made it as a Swift value.
-    public var answer: (any InProcessAnswer)? {
-        if case .answer(let answer) = content { return answer }
-        return nil
-    }
-
-    /// The body as a JSON value, when the answer was made in this process (ADR-283). A typed
-    /// answer builds it on each read.
-    public var json: JSONValue? {
-        switch content {
-        case .bytes: return nil
-        case .json(let value): return value
-        case .answer(let answer): return answer.envelope
-        }
-    }
-
-    private var bytes: Data {
-        if case .bytes(let data) = content { return data }
-        return Data()
-    }
-
-    /// The body's bytes. A JSON value is written out on each read.
-    public var body: Data {
-        guard let json else { return bytes }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        return (try? encoder.encode(json)) ?? Data()
-    }
-
-    /// Whether the answer has no body at all.
-    var isEmpty: Bool {
-        if case .bytes(let data) = content { return data.isEmpty }
-        return false
-    }
-
-    /// Decodes the body, from the value when there is one.
-    func decodeBody<T: Decodable>(_ type: T.Type, userInfo: [CodingUserInfoKey: any Sendable] = [:]) throws -> T {
-        if let json { return try JSONValueDecoder.decode(type, from: json, userInfo: userInfo) }
-        let decoder = JSONDecoder()
-        decoder.userInfo = userInfo
-        return try decoder.decode(type, from: bytes)
-    }
-}
+public import VisionNativeCore
 
 /// A decoded success value and its original envelope metadata (provider, cache source, request id).
 public struct APIDataSnapshot<Value: Sendable>: Sendable {
@@ -199,7 +104,7 @@ extension DomainError {
             case 409: self = .conflict(failure.message)
             case ..<500: self = .unavailable(failure.message)
             case 502...504: self = .unavailable(failure.message)
-            default:  // lint:allow switch-default any other status is a server failure
+            default:
                 self = .internal(failure.message)
             }
         case .contract, .invalidRequest: self = .internal(error.localizedDescription)
@@ -263,13 +168,13 @@ public struct APIClient: Sendable {
         text.addingPercentEncoding(withAllowedCharacters: queryCharacters) ?? ""
     }
 
-    /// Performs the operation and returns the envelope's `data`. Throws `APIError`, or
+    /// Performs the operation and returns the envelope's `data`. Throws `DomainError`, or
     /// `CancellationError` when the task is cancelled.
     /// Shares only concurrent status/model reads; callers own their source freshness and invalidation.
     public func coalescedAIRead<Value: Codable & Sendable>(
         key: String, load: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
-        guard let origin = await baseURL() else { throw APIError.backendUnavailable }
+        guard let origin = await baseURL() else { throw DomainError.notReady }
         return try await sharedAIReadFlights.value(origin: origin.absoluteString, key: key, load: load)
     }
     public func invalidateSharedAIReads(keys: [String]) async {
@@ -294,11 +199,16 @@ public struct APIClient: Sendable {
         -> APIDataSnapshot<Operation.Response>
     {
         try await callLog.measure(.clientOperation, service: Self.clientService, operation: Operation.operationId) {
-            try await performUnlogged(operation, preservingMeta: preservingMeta)
+            try await Self.asDomainError { try await performUnlogged(operation, preservingMeta: preservingMeta) }
         }
     }
 
-    private func performUnlogged<Operation: APIOperation>(
+    /// The services answer with a `DomainError`, so a request's own failure becomes one.
+    private static func asDomainError<Value>(_ work: () async throws -> Value) async throws -> Value {
+        do { return try await work() } catch let error as APIError { throw DomainError(error) }
+    }
+
+    func performUnlogged<Operation: APIOperation>(
         _ operation: Operation, preservingMeta: Bool
     ) async throws
         -> APIDataSnapshot<Operation.Response>
@@ -358,7 +268,9 @@ public struct APIClient: Sendable {
         _ operation: Operation, fallbackMessage: String = "Export failed"
     ) async throws -> APIResponse {
         try await callLog.measure(.clientOperation, service: Self.clientService, operation: Operation.operationId) {
-            try await downloadResponseUnlogged(operation, fallbackMessage: fallbackMessage)
+            try await Self.asDomainError {
+                try await downloadResponseUnlogged(operation, fallbackMessage: fallbackMessage)
+            }
         }
     }
 
@@ -402,7 +314,7 @@ public struct APIClient: Sendable {
     }
 
     /// A finished response: the unwrapped `data` of a 2xx, else the failure envelope.
-    static func decode<Value: Decodable & Sendable>(_ response: APIResponse, as type: Value.Type, label: String)
+    public static func decode<Value: Decodable & Sendable>(_ response: APIResponse, as type: Value.Type, label: String)
         -> Result<Value, APIError>
     {
         decodeSnapshot(response, as: type, label: label, preservingMeta: false).map(\.data)
@@ -411,7 +323,7 @@ public struct APIClient: Sendable {
     /// `decode`, plus the envelope's `meta` when `preservingMeta`. An envelope body is parsed
     /// once: `ok`, `data` and `meta` come out of the same pass (a probe pass, a data pass and a
     /// third `JSONValue` pass for the meta each re-read the whole body before).
-    static func decodeSnapshot<Value: Decodable & Sendable>(
+    public static func decodeSnapshot<Value: Decodable & Sendable>(
         _ response: APIResponse, as type: Value.Type, label: String, preservingMeta: Bool
     ) -> Result<APIDataSnapshot<Value>, APIError> {
         guard (200..<300).contains(response.status) else {
@@ -467,7 +379,7 @@ public struct APIClient: Sendable {
     }
 
     /// `formatIssuePath` for a decoding error; the problem is named, the value is not.
-    static func issues(_ error: DecodingError, dropping prefix: Int) -> [String] {
+    public static func issues(_ error: DecodingError, dropping prefix: Int) -> [String] {
         func path(_ codingPath: [any CodingKey]) -> String {
             var out = ""
             for key in codingPath.dropFirst(prefix) {
@@ -528,7 +440,6 @@ public struct APIClient: Sendable {
 /// `ok` is `true`, so a bare object body is not decoded as an envelope.
 private struct EnvelopeData<Value: Decodable>: Decodable {
     static var keepsMeta: CodingUserInfoKey {
-        // lint:allow force-unwrap a non-empty literal key always makes a CodingUserInfoKey
         CodingUserInfoKey(rawValue: "vision.envelope.keepsMeta")!
     }
 
@@ -567,5 +478,18 @@ private struct EnvelopeData<Value: Decodable>: Decodable {
             return false
         }
         return path.first?.stringValue == CodingKeys.data.stringValue
+    }
+}
+
+extension APIResponse {
+    /// Whether the answer has no body at all.
+    var isEmpty: Bool { json == nil && body.isEmpty }
+
+    /// Decodes the body, from the value when there is one.
+    func decodeBody<T: Decodable>(_ type: T.Type, userInfo: [CodingUserInfoKey: any Sendable] = [:]) throws -> T {
+        if let json { return try JSONValueDecoder.decode(type, from: json, userInfo: userInfo) }
+        let decoder = JSONDecoder()
+        decoder.userInfo = userInfo
+        return try decoder.decode(type, from: body)
     }
 }

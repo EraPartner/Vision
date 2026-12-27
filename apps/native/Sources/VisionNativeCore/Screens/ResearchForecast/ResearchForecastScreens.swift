@@ -7,7 +7,6 @@ import Observation
     public init(service: any ForecastService, cache: ResearchReadCache? = nil) {
         model = .init(service: service, cache: cache)
     }
-    public convenience init(client: APIClient) { self.init(service: client) }
     public func configure(settings: NativeAppSettings) { model.configure(settings: settings) }
     public func didAppear() async { await load(force: false) }
     public func load(force: Bool = false) async {

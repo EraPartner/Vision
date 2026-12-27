@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -458,7 +459,7 @@ actor ReportTestTransport: APITransport {
         do {
             _ = try await NativeReportsAPIService(client: client).generate(.init(type: .financial, body: .object([:])))
             Issue.record("503 must fail")
-        } catch { #expect(error is APIError) }
+        } catch { #expect(error is DomainError) }
         #expect(await transport.requests.count == 1)
     }
 }

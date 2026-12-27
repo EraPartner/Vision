@@ -2,6 +2,7 @@ import PDFKit
 import SwiftUI
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 @testable import VisionNativeUI
 
 /// Render production SwiftUI views with synthetic readings. PDF text geometry lets the

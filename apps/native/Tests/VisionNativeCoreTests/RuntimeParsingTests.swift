@@ -104,29 +104,6 @@ import Testing
 @Suite struct HealthAndSettingsTests {
     private func json(_ text: String) -> JSONValue { try! JSONValue.parse(Data(text.utf8)) }
 
-    @Test func persistedAppPortUsesJavaScriptNumberSemantics() {
-        func port(_ text: String) -> Int? { AppSettings.persistedAppPort(json(text).objectValue ?? [:]) }
-        #expect(port(#"{"appPort": 51234}"#) == 51234)
-        #expect(port(#"{"appPort": "51234"}"#) == 51234)
-        #expect(port(#"{"appPort": 51234.5}"#) == nil)
-        #expect(port(#"{"appPort": 80}"#) == nil)
-        #expect(port(#"{"appPort": 70000}"#) == nil)
-        #expect(port(#"{"appPort": null}"#) == nil)
-        #expect(port(#"{"appPort": true}"#) == nil)
-        #expect(port("{}") == nil)
-    }
-
-    @Test func randomPortSkipsBusyCandidatesAndFallsBack() async {
-        let ports = FakePorts()
-        ports.occupy(41_000)
-        let random = FakeRandom()
-        random.ports = [41_000, 42_000]
-        #expect(await AppSettings.pickRandomFreePort(ports: ports, random: random) == 42_000)
-        random.ports = [41_000]
-        #expect(await AppSettings.pickRandomFreePort(ports: ports, random: random) == RuntimeConstants.defaultAppPort)
-        #expect(ports.probed.count == 2 + RuntimeConstants.randomAppPortAttempts)
-    }
-
     @Test func diagnosticsDropColourCodes() {
         #expect(redactDiagnostics("plain \u{1B}[31mred\u{1B}[0m \u{1B}[1;32mbold\u{1B}[0m") == "plain red bold")
     }

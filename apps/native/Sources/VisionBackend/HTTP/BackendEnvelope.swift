@@ -238,7 +238,7 @@ extension InProcessBackend {
             do {
                 return try BackendEnvelope.success(try await body(request).handlerResult(), requestId: requestId)
             } catch let error as DomainError where error == .notReady {
-                throw APIError.backendUnavailable
+                throw DomainError.notReady
             } catch let error as CancellationError {
                 throw error
             } catch {

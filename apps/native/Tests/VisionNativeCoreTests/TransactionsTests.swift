@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 @testable import VisionNativeCore
 
 /// A transactions service over an in-memory list that pages, filters a little, applies

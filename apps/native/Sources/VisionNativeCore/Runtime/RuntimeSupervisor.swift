@@ -10,7 +10,7 @@ public enum RuntimePhase: Sendable, Equatable {
     /// The backend backs the database up before it applies pending migrations (ADR-242/263).
     case backingUpDatabase
     case waitingForReadiness
-    case running(URL)
+    case running
     case stopping
     case stopped
     case failed(String)
@@ -82,7 +82,7 @@ enum SupervisorQuit: Equatable, Sendable {
 /// `will-quit` handler in `packaging/electron/main.ts`:
 ///
 ///     idle → locatingPayload → preparingDatabase → seedingDemo → startingBackend
-///          → waitingForReadiness → running(url) → stopping → stopped
+///          → waitingForReadiness → running → stopping → stopped
 ///
 /// Any step can end in `failed(reason)`; the backend it started is then stopped, and
 /// `launch()` may be called again (Retry). A quit during a
@@ -94,7 +94,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     private let logger: any RuntimeLogging
     public private(set) var phase: RuntimePhase = .idle
     private var runtime: NativeRuntime?
-    private var launchTask: Task<URL, any Error>?
+    private var launchTask: Task<Void, any Error>?
     /// Whether the in-process backend's background work has started; it starts once per
     /// process, on the first launch that opened the database.
     private var backgroundWorkStarted = false
@@ -159,21 +159,20 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         enter(next)
     }
 
-    /// Starts the runtime once and returns the frontend URL (`http://localhost:<port>`).
+    /// Starts the runtime once.
     /// Concurrent callers share one launch; after a failure the next call retries.
-    public func launch() async throws -> URL {
-        if case .running(let url) = phase { return url }
+    public func launch() async throws {
+        if phase == .running { return }
         if let launchTask { return try await launchTask.value }
         guard quit != .inProgress else { throw Self.shuttingDownError }
         quit = .idle
         let task = Task { try await self.performLaunch() }
         launchTask = task
         do {
-            let url = try await task.value
+            try await task.value
             launchTask = nil
             try checkShutdown()
-            enter(.running(url))
-            return url
+            enter(.running)
         } catch {
             launchTask = nil
             // The quit owns the phase (`stopping`, then `stopped`) and the processes. A step
@@ -192,9 +191,9 @@ public actor RuntimeSupervisor: BackupSettingsStore {
 
     /// A failed launch stops the backend it started, so a Retry starts from a clean backend
     /// and a quit does not leave one behind.
-    private func performLaunch() async throws -> URL {
+    private func performLaunch() async throws {
         do {
-            return try await launchSteps()
+            try await launchSteps()
         } catch {
             if !quit.requested, let runtime {
                 do {
@@ -207,7 +206,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         }
     }
 
-    private func launchSteps() async throws -> URL {
+    private func launchSteps() async throws {
         let layout = try RuntimeLayout(variant: configuration.variant, homeDirectory: configuration.homeDirectory)
         try fileSystem.createDirectory(layout.userDataDirectory, mode: 0o700)
         guard try instanceLock.acquire(layout.instanceLock) else {
@@ -230,13 +229,11 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             allowOverride: configuration.allowPayloadOverride,
             fileSystem: fileSystem)
         logger.log("log", "[runtime] payload \(payload.runtimeDirectory) (\(payload.source))")
-        let appPort = await resolveAppPort(layout)
         try checkShutdown()
         let log = logger
         let runtime = try NativeRuntime(
             layout: layout,
             runtimeRoot: payload.runtimeDirectory,
-            appPort: appPort,
             inheritedEnvironment: configuration.environment,
             dependencies: dependencies,
             recordBootPhase: { phase, milliseconds in log.log("log", "[runtime] \(phase) \(milliseconds) ms") },
@@ -300,13 +297,6 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             await warmup()
             try checkShutdown()
         }
-        // The API client's base URL. Nothing listens on it (ADR-272): every request is
-        // answered in-process; the persisted port only keeps the origin stable.
-        let port = await runtime.currentAppPort
-        guard let url = URL(string: "http://localhost:\(port)") else {
-            throw NativeRuntimeError("BACKEND_URL_INVALID", "Invalid backend URL for port \(port)")
-        }
-        return url
     }
 
     // MARK: - settings.json
@@ -332,24 +322,6 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         try fileSystem.move(layout.settings, corrupt)
         logger.log("warn", "[settings] Corrupt settings.json renamed to \(corrupt)")
         return [:]
-    }
-
-    private func persistAppPort(_ port: Int, _ layout: RuntimeLayout) {
-        do {
-            var settings = try readSettings(layout)
-            settings["appPort"] = .int(port)
-            try fileSystem.writeFile(layout.settings, try JSONValue.object(settings).serialized(), mode: 0o600)
-        } catch {
-            logger.log("warn", "[port] failed to persist appPort: \(error)")
-        }
-    }
-
-    /// `resolveAppPort`: the persisted random port, else a new one, persisted.
-    private func resolveAppPort(_ layout: RuntimeLayout) async -> Int {
-        if let persisted = AppSettings.persistedAppPort(loadSettings(layout)) { return persisted }
-        let port = await AppSettings.pickRandomFreePort(ports: dependencies.ports, random: dependencies.random)
-        persistAppPort(port, layout)
-        return port
     }
 
     // MARK: - Shell settings
@@ -401,7 +373,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     /// The runtime backup and restore use (`activeRuntime` of mode "native"): only once the
     /// launch has finished and while no quit is in progress.
     public func backupRuntime() -> NativeRuntime? {
-        guard case .running = phase, !quit.requested else { return nil }
+        guard phase == .running, !quit.requested else { return nil }
         return runtime
     }
 

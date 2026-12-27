@@ -60,22 +60,16 @@ public protocol ProcessControlling: Sendable {
     func signal(_ pid: Int32, _ signal: Int32) throws
 }
 
-/// Loopback TCP port availability (`isPortFree`).
-public protocol PortProbing: Sendable {
-    func isPortFree(_ port: Int) async -> Bool
-}
-
 /// Time and waiting, so tests do not sleep.
 public protocol RuntimeClock: Sendable {
     func now() -> Date
     func sleep(milliseconds: Int) async
 }
 
-/// Randomness for generated secrets, nonces and the random backend port.
+/// Randomness for generated secrets and nonces.
 public protocol RandomSource: Sendable {
     /// `crypto.randomBytes(count).toString("hex")`.
     func hex(byteCount: Int) -> String
-    func integer(in range: ClosedRange<Int>) -> Int
 }
 
 public enum FileKind: Sendable, Equatable {
@@ -168,7 +162,6 @@ public struct RuntimeDependencies: Sendable {
     public var fileSystem: any RuntimeFileSystem
     public var runner: any ProcessRunning
     public var processes: any ProcessControlling
-    public var ports: any PortProbing
     public var clock: any RuntimeClock
     public var random: any RandomSource
 
@@ -176,14 +169,12 @@ public struct RuntimeDependencies: Sendable {
         fileSystem: any RuntimeFileSystem,
         runner: any ProcessRunning,
         processes: any ProcessControlling,
-        ports: any PortProbing,
         clock: any RuntimeClock,
         random: any RandomSource
     ) {
         self.fileSystem = fileSystem
         self.runner = runner
         self.processes = processes
-        self.ports = ports
         self.clock = clock
         self.random = random
     }

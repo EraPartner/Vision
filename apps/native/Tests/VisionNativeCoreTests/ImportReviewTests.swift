@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 @testable import VisionNativeCore
 
 /// The export and Setup and reference calls over fixed answers, recording every call.
@@ -797,7 +798,7 @@ enum ReviewFixture {
         let request = try #require(await transport.requests.first)
         #expect(request.url.absoluteString == "http://127.0.0.1:54331/api/transactions/export/csv?bank_accounts=BE12&category_ids=3%2C4")
         #expect(request.method == .get)
-        await #expect(throws: APIError.self) {
+        await #expect(throws: DomainError.self) {
             _ = try await client.exportTransactions(.json, filters: ExportFilters())
         }
         // One attempt each: no retry on a rate limit.

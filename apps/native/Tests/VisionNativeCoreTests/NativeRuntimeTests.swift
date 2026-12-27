@@ -55,7 +55,7 @@ import Testing
             harness.layout.env, RuntimeEnvFile.header + "TWELVE_DATA_API_KEY=abc\nFRED_API_KEY=\nOTHER=x\n", mode: 0o600)
         let exported = LockedValue<[[String: String?]]>([])
         let runtime = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: [:],
             dependencies: harness.dependencies, databaseFiles: harness.databaseFiles,
             exportEnvironment: { values in exported.withLock { $0.append(values) } })
         _ = try await runtime.start()
@@ -81,7 +81,7 @@ import Testing
         let harness = try Harness()
         let holder = Holder()
         let runtime = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: [:],
             dependencies: harness.dependencies, databaseHolder: holder,
             databaseFiles: harness.databaseFiles)
         await runtime.updateTimeZone("America/New_York")
@@ -237,7 +237,7 @@ import Testing
         let harness = try Harness()
         harness.installDatabase()
         let runtime = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: [:],
             dependencies: harness.dependencies)
         let error = await #expect(throws: NativeRuntimeError.self) {
             try await runtime.verifyDatabaseFile(harness.layout.database)
@@ -256,7 +256,7 @@ import Testing
         }
         let harness = try Harness()
         let runtime = try NativeRuntime(
-            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: [:],
             dependencies: harness.dependencies, databaseFiles: Broken())
         let error = await #expect(throws: NativeRuntimeError.self) {
             try await runtime.createDatabaseFile("/tmp/x.sqlite3")

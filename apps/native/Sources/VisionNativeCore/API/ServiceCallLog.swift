@@ -15,7 +15,7 @@ public struct ServiceCallEvent: Equatable, Sendable, Identifiable {
     public enum Outcome: Equatable, Sendable {
         case inFlight
         case success
-        /// The failure's kind (a `DomainError` case or an `APIError` code), never its message.
+        /// The failure's kind (a `DomainError` case), never its message.
         case failure(String)
         case cancelled
     }
@@ -117,14 +117,6 @@ public final class ServiceCallLog: Sendable {
             case .conflict: return "conflict"
             case .unavailable: return "unavailable"
             case .internal: return "internal"
-            }
-        case let error as APIError:
-            switch error {
-            case .client(let failure): return failure.code.rawValue
-            case .contract: return "contract"
-            case .network: return "network"
-            case .backendUnavailable: return "backendUnavailable"
-            case .invalidRequest: return "invalidRequest"
             }
         default:  // lint:allow switch-default a type-cast switch over any Error has no exhaustive form
             return String(describing: type(of: error))

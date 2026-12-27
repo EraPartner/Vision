@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 @testable import VisionNativeCore
 
 /// The planned-payment sheet, Mark as paid, match suggestions and recurring detection calls

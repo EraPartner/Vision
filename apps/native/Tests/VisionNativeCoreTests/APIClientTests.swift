@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -88,7 +89,7 @@ actor FakeTransport: APITransport {
         let transport = FakeTransport([
             .failure(.network("offline")), .response(200, #"{"ok":true,"data":{"message":"ok"}}"#),
         ])
-        await #expect(throws: APIError.self) {
+        await #expect(throws: DomainError.self) {
             _ = try await client(transport).send(OpenAPIOperations.RefreshExchangeRates())
         }
         #expect(await transport.requests.count == 1)
@@ -114,10 +115,10 @@ actor FakeTransport: APITransport {
             #"{"ok":false,"error":{"code":"NOT_FOUND","message":"No such setting","details":{"key":"x"}},"meta":{"requestId":"r9"}}"#
         let transport = FakeTransport([.response(404, body)])
         await #expect(
-            throws: APIError.client(
+            throws: DomainError(APIError.client(
                 APIClientError(
                     status: 404, code: .notFound, message: "No such setting", details: .object(["key": .string("x")]),
-                    requestId: "r9"))
+                    requestId: "r9")))
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetSetting(key: "x"))
         }
@@ -142,8 +143,8 @@ actor FakeTransport: APITransport {
             #"{"ok":true,"data":{"total_rates":"two","rates":[],"fallback_rates":{},"source":"database","is_stale":false}}"#
         let transport = FakeTransport([.response(200, body)])
         await #expect(
-            throws: APIError.contract(
-                APIContractError(endpoint: "GET /api/info/exchange-rates", issues: ["total_rates: Invalid type"]))
+            throws: DomainError(APIError.contract(
+                APIContractError(endpoint: "GET /api/info/exchange-rates", issues: ["total_rates: Invalid type"])))
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
         }
@@ -177,8 +178,8 @@ actor FakeTransport: APITransport {
         let body = #"{"ok":true,"data":{"rates":[],"fallback_rates":{},"source":"database","is_stale":false}}"#
         let transport = FakeTransport([.response(200, body)])
         await #expect(
-            throws: APIError.contract(
-                APIContractError(endpoint: "GET /api/info/exchange-rates", issues: ["total_rates: Required"]))
+            throws: DomainError(APIError.contract(
+                APIContractError(endpoint: "GET /api/info/exchange-rates", issues: ["total_rates: Required"])))
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
         }
@@ -187,8 +188,8 @@ actor FakeTransport: APITransport {
     @Test func aRetryableStatusFailsAsAClientErrorAfterOneAttempt() async {
         let transport = FakeTransport([.response(503, ""), .response(200, Self.ratesBody)])
         await #expect(
-            throws: APIError.client(
-                APIClientError(status: 503, code: .serviceUnavailable, message: "Request failed (status 503)"))
+            throws: DomainError(APIError.client(
+                APIClientError(status: 503, code: .serviceUnavailable, message: "Request failed (status 503)")))
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
         }
@@ -204,7 +205,7 @@ actor FakeTransport: APITransport {
 
     @Test func noBackendMeansUnavailable() async {
         let transport = FakeTransport([])
-        await #expect(throws: APIError.backendUnavailable) {
+        await #expect(throws: DomainError.notReady) {
             _ = try await client(transport, base: nil).send(OpenAPIOperations.GetExchangeRates())
         }
         #expect(await transport.requests.isEmpty)

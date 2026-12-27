@@ -6,7 +6,7 @@ import VisionNativeCore
 /// backend is unavailable.
 enum ShellState: Equatable, Sendable {
     case checking
-    case ready(URL)
+    case ready
     case unavailable(String)
 }
 
@@ -15,8 +15,8 @@ enum ShellResolver {
     /// ready (ADR-272, ADR-275: no build is pointed at another backend).
     static func resolve(strings: ShellStrings?) async -> ShellState {
         do {
-            let url = try await AppRuntime.supervisor.launch()
-            return .ready(url)
+            try await AppRuntime.supervisor.launch()
+            return .ready
         } catch {
             return .unavailable(startupDetail(error, strings: strings))
         }

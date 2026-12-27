@@ -58,8 +58,8 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// The shell replaced the launch view. The host also stays hidden while the window is locked.
     private var isShellRevealed = false
     private var appLock: AppLockController?
-    /// The backend base URL native requests use; `nil` until the runtime is ready.
-    private(set) var appURL: URL?
+    /// The runtime became ready once in this process.
+    private var isRuntimeReady = false
     private var hasMadeShellModel = false
     /// One service-call log for the app's lifetime, across graph rebuilds (ADR-278).
     private let serviceCalls = ServiceCallLogModel()
@@ -1020,9 +1020,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         switch state {
         case .checking, .unavailable:
             showLaunchView()
-        case .ready(let url):
-            appURL = url
-            startShell(url: url)
+        case .ready:
+            isRuntimeReady = true
+            startShell()
         }
     }
 
@@ -1112,7 +1112,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func storedBackupSettings() async -> BackupSettingsValue? {
         let supervisor = self.supervisor
         return await BackupSettings.storedForQuit(
-            service: appURL == nil ? nil : Self.settingsService(), mirror: { await supervisor.currentSettings() })
+            service: isRuntimeReady ? Self.settingsService() : nil, mirror: { await supervisor.currentSettings() })
     }
 
     /// The backup of an app that stays open. It waits while the shell is busy or a page holds
@@ -1207,7 +1207,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// Opens the raw-state store, builds the host and marks the graph's document ready. A store
     /// that exists but cannot be read shows the unavailable state; a missing file is the first
     /// launch and starts empty.
-    private func startShell(url: URL) {
+    private func startShell() {
         startTask?.cancel()
         startTask = Task { [weak self] in
             guard let self else { return }
@@ -1218,7 +1218,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 self.apply(.unavailable(self.strings.t("app.errorPageMessage")))
                 return
             }
-            guard !Task.isCancelled, self.appURL == url else { return }
+            guard !Task.isCancelled else { return }
             if self.shellHost == nil { self.installShellHost(for: self.shellModel, hidden: true) }
             self.isShellRevealed = false
             self.updateShellVisibility()
@@ -1688,7 +1688,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .about:
             showAboutPanel()
         case .reload:
-            if appURL != nil { reloadScreens() } else { launch() }
+            if isRuntimeReady { reloadScreens() } else { launch() }
         case .resetZoom:
             applyPageZoom(1)
         case .zoomIn:
@@ -1816,7 +1816,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
         let supervisor = self.supervisor
         try await BackupSettings.save(
-            settings, to: appURL == nil ? nil : shellSettings,
+            settings, to: isRuntimeReady ? shellSettings : nil,
             mirror: { value in
                 try await supervisor.updateSettings {
                     $0["backupDir"] = .string(value.backupDir)
@@ -1829,7 +1829,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     func loadBackupSettings() async -> BackupSettingsValue {
         let supervisor = self.supervisor
         return await BackupSettings.load(
-            from: appURL == nil ? nil : shellSettings,
+            from: isRuntimeReady ? shellSettings : nil,
             mirror: { value in
                 await DiagnosticLog.shared.attempt("mirror the backup settings") {
                     try await supervisor.updateSettings {

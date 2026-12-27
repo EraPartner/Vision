@@ -71,30 +71,6 @@ public enum BackendStartupFailure {
     public static let preMigrationBackupFailedCode = "PRE_MIGRATION_BACKUP_FAILED"
 }
 
-/// Vision Native's `settings.json` (only the fields the runtime uses).
-public enum AppSettings {
-    /// `resolveAppPort`: the persisted `appPort` when `Number(appPort)` is an integer
-    /// from 1024 to 65535.
-    public static func persistedAppPort(_ settings: [String: JSONValue]) -> Int? {
-        guard let number = settings["appPort"]?.numberCoercion, number.rounded() == number,
-            number >= Double(RuntimeConstants.persistedAppPortRange.lowerBound),
-            number <= Double(RuntimeConstants.persistedAppPortRange.upperBound)
-        else {
-            return nil
-        }
-        return Int(number)
-    }
-
-    /// `pickRandomFreePort`: up to 64 random ports from 20000 to 59999, else 3002.
-    public static func pickRandomFreePort(ports: any PortProbing, random: any RandomSource) async -> Int {
-        for _ in 0..<RuntimeConstants.randomAppPortAttempts {
-            let candidate = random.integer(in: RuntimeConstants.randomAppPortRange)
-            if await ports.isPortFree(candidate) { return candidate }
-        }
-        return RuntimeConstants.defaultAppPort
-    }
-}
-
 /// `redactStartupDiagnostics`: strips ANSI colours from log text before it is copied into
 /// the app log. The SQLite runtime passes no database credentials, so there is nothing else
 /// to redact.
