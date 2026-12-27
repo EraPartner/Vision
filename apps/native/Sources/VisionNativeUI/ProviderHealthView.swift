@@ -132,7 +132,7 @@ public struct ProviderHealthView: View, Sendable {
                     .foregroundStyle(theme.tertiaryLabel)
             }
             Button {
-                Task { await model.probe(row.provider) }
+                EventTask.start { await model.probe(row.provider) }
             } label: {
                 Label {
                     Text(strings.t(.adminProvidersCheckNow))

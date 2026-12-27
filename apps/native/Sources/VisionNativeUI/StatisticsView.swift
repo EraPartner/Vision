@@ -121,7 +121,7 @@ public struct StatisticsView: View, Sendable {
                     PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let error = model.error, !model.hasData {
                     Text(strings.t(.statsPageError, ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if !model.hasData {
                     Text(strings.t(.statsPageNoDataTitle)).font(.title2)
@@ -437,7 +437,7 @@ public struct StatisticsView: View, Sendable {
         VisionSelect(
             selection: Binding(get: { model.categoryMetric }, set: { model.categoryMetric = $0 }),
             options: StatisticsMetric.allCases.map {
-                VisionSelectOption(value: $0, title: strings.t("statsPage.pivot.metric.\($0.rawValue)"))
+                VisionSelectOption(value: $0, title: strings.t(.statsPagePivotMetric, of: $0.rawValue))
             }, accessibilityLabel: strings.t(.statsPagePivotMetric)
         ).fixedSize(horizontal: true, vertical: false).frame(minWidth: 170, alignment: .leading)
         yearPicker(Binding(get: { model.pivotYear }, set: { model.pivotYear = $0 }), width: 140)
@@ -456,7 +456,7 @@ public struct StatisticsView: View, Sendable {
     @ViewBuilder private var pivotBody: some View {
         if isPrinting {
             Text(
-                strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " \u{00B7} "
+                strings.t(.statsPagePivotMetric, of: model.categoryMetric.rawValue) + " \u{00B7} "
                     + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)))
             Text(pivotRangeText).font(.visionCaption)
             printPivotGrid
@@ -1121,7 +1121,7 @@ public struct StatisticsView: View, Sendable {
                         get: { model.flowYear },
                         set: { value in
                             model.flowYear = value
-                            Task { await model.loadFlow() }
+                            EventTask.start { await model.loadFlow() }
                         }),
                     options: model.flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
                     accessibilityLabel: strings.t(.statisticsSelectYear)
@@ -1176,7 +1176,7 @@ public struct StatisticsView: View, Sendable {
         } else if let error = model.flowError {
             Text(error).foregroundStyle(theme.destructive)
             if !isPrinting {
-                Button(strings.t(.commonRetry)) { Task { await model.loadFlow() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadFlow() } }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -1241,10 +1241,9 @@ public struct StatisticsView: View, Sendable {
             Text(
                 rows.count != totalCount
                     ? strings.t(
-                        "table.shownOfFiltered",
-                        ["shown": String(rows.count), "total": String(model.recipientRows.count)])
+                        .tableShownOfFiltered, ["shown": String(rows.count), "total": String(model.recipientRows.count)])
                     : strings.t(
-                        "table.loadedOf", ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
+                        .tableLoadedOf, ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
             )
             .font(.visionFootnote)
             if model.recipientRows.isEmpty {
@@ -1286,7 +1285,7 @@ public struct StatisticsView: View, Sendable {
                             ? "exclusion.filtersActive" : "exclusion.filtersIgnored"))
             }
             headings += [
-                strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " · "
+                strings.t(.statsPagePivotMetric, of: model.categoryMetric.rawValue) + " · "
                     + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)),
                 periods.first.map { periodShort($0) + " – " + periodShort(periods.last ?? $0) } ?? "—",
             ]
@@ -1310,7 +1309,7 @@ public struct StatisticsView: View, Sendable {
             let table = NativeStatisticsPrintTable(
                 id: "statistics.yearlySummary", headings: headings,
                 columns: ["year", "income", "spending", "net", "transactions"].map {
-                    strings.t("statsPage.yearly.\($0)")
+                    strings.t(.statsPageYearly, of: $0)
                 },
                 rows: years.map { year in
                     .init(
@@ -1332,10 +1331,9 @@ public struct StatisticsView: View, Sendable {
             var notes = [
                 visible.count != totalCount
                     ? strings.t(
-                        "table.shownOfFiltered",
-                        ["shown": String(visible.count), "total": String(model.recipientRows.count)])
+                        .tableShownOfFiltered, ["shown": String(visible.count), "total": String(model.recipientRows.count)])
                     : strings.t(
-                        "table.loadedOf", ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
+                        .tableLoadedOf, ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
             ]
             if model.recipientRows.isEmpty {
                 notes.append(
@@ -1432,7 +1430,7 @@ public struct StatisticsView: View, Sendable {
                     set: { value in
                         model.graphExclusions[graph] = value
                         // lint:allow string-literal-compare the page's own chart ids
-                        if graph == "sankey" { Task { await model.loadFlow() } }
+                        if graph == "sankey" { EventTask.start { await model.loadFlow() } }
                     }),
                 strings: strings)
         }

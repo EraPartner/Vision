@@ -30,7 +30,7 @@ struct ResearchChartBuilderScreenView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, visible, shown.isShown else { return }
-                Task {
+                EventTask.start {
                     guard visible, shown.isShown else { return }
                     await model.load(sharedChart: shown.sharedChart)
                 }

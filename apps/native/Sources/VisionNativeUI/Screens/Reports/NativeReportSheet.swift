@@ -61,7 +61,7 @@ public struct NativeReportSheet: View, Sendable {
                 Button(strings.t(.commonCancel)) { model.close() }
                     .buttonStyle(.visionOutline).keyboardShortcut(.cancelAction).disabled(model.isSubmitting)
                 Button {
-                    Task { await model.submit() }
+                    EventTask.start { await model.submit() }
                 } label: {
                     HStack(spacing: 6) {
                         if model.isSubmitting {
@@ -101,7 +101,7 @@ public struct NativeReportSheet: View, Sendable {
                     TextField(strings.t(.exportPeriodYearLabel), text: $model.customYear)
                         .textFieldStyle(.vision).frame(width: 112)
                         .accessibilityLabel(strings.t(.exportPeriodYearLabel))
-                        .onSubmit { Task { await model.submit() } }
+                        .onSubmit { EventTask.start { await model.submit() } }
                 }.padding(.top, 4)
                 if model.customYearInvalid {
                     Text(strings.t(.exportPeriodYearInvalid, ["max": String(model.maxYear)]))

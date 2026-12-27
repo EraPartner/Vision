@@ -850,7 +850,7 @@ enum InsightsCountRefresh {
             return true
         }
         guard start else { return }
-        Task.detached {
+        Task.detached {  // lint:allow fire-and-forget-task the next read tells whether it finished; a failure waits a minute
             let failed: Bool
             do {
                 _ = try await database.run { session in

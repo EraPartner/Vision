@@ -39,7 +39,7 @@ struct SavedChartsView: View {
         ) { _ in
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.pendingDelete = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
-                Task { await model.confirmDelete() }
+                EventTask.start { await model.confirmDelete() }
             }
         }
     }
@@ -321,7 +321,7 @@ struct CustomChartBuilderSheet: View {
                 Button(strings.t(.commonCancel)) { model.close() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline).disabled(model.isSaving)
                 Button(strings.t(model.isSaving ? "customChart.saving" : "customChart.builder.save")) {
-                    Task { await model.save() }
+                    EventTask.start { await model.save() }
                 }
                 .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(
                     !draft.canSave || model.isSaving)

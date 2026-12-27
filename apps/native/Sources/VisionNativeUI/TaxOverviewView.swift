@@ -35,7 +35,7 @@ public struct TaxOverviewView: View, Sendable {
                 header
                 if let error = screens.routeLoadError ?? screens.overview.error ?? screens.dashboard.error {
                     Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if screens.overview.isLoading || screens.dashboard.isLoading || overview == nil {
                     // The pages' shared cold-load skeleton, not a lone spinner (UI audit #305).
@@ -62,12 +62,12 @@ public struct TaxOverviewView: View, Sendable {
         }
         .onDisappear { screens.printLocalState = .init() }
         .onChange(of: screens.profile.isPresented) { _, presented in
-            if !presented { Task { await reload(force: true) } }
+            if !presented { EventTask.start { await reload(force: true) } }
         }
         .onChange(of: screens.overview.overview) { _, value in
             screens.dashboard.invalidate()
             if let value {
-                Task {
+                EventTask.start {
                     await screens.dashboard.load(
                         year: value.year, currency: TaxScreens.currency, force: true)
                 }
@@ -87,7 +87,7 @@ public struct TaxOverviewView: View, Sendable {
         .visionSideSheet(
             isPresented: Binding(
                 get: { screens.profile.isPresented },
-                set: { value in if !value { Task { await screens.profile.close() } } }),
+                set: { value in if !value { EventTask.start { await screens.profile.close() } } }),
             metrics: .sideSheet(maxWidth: 512)
         ) {
             TaxProfileSheet(
@@ -122,7 +122,7 @@ public struct TaxOverviewView: View, Sendable {
                 .buttonStyle(.visionOutline).disabled(screens.actions.isSaving)
         }
         Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
-            Task { await screens.exportYearCsv() }
+            EventTask.start { await screens.exportYearCsv() }
         }
         .buttonStyle(.visionOutline).disabled(screens.actions.isSaving || screens.isExporting)
     }
@@ -140,11 +140,11 @@ public struct TaxOverviewView: View, Sendable {
                 Button(
                     strings.t(frozen ? "tax.yearActions.unfreeze" : "tax.yearActions.freeze"), systemImage: "snowflake"
                 ) {
-                    Task { await perform(frozen ? .unfreeze : .freeze) }
+                    EventTask.start { await perform(frozen ? .unfreeze : .freeze) }
                 }
             } else {
                 Button(strings.t(.taxYearActionsUnmarkFiled), systemImage: "lock.open") {
-                    Task { await perform(.unfile) }
+                    EventTask.start { await perform(.unfile) }
                 }
             }
             Divider()
@@ -269,8 +269,8 @@ public struct TaxOverviewView: View, Sendable {
         if overview.storedValueInvalid { notes.append(strings.t(.taxHouseholdStoredUnreadable)) }
         if !overview.isHistorical {
             notes += uniqueIssues(overview).map {
-                strings.t("tax.household.issue.severity." + $0.severity.rawValue) + ": "
-                    + strings.t("tax.household.issue." + $0.code.rawValue)
+                strings.t(.taxHouseholdIssueSeverity, of: $0.severity.rawValue) + ": "
+                    + strings.t(.taxHouseholdIssue, of: $0.code.rawValue)
             }
         }
         return notes
@@ -301,7 +301,7 @@ public struct TaxOverviewView: View, Sendable {
         screens.profile.begin(overview: overview, initialStep: step)
     }
     private func openLiveProfile(_ overview: OpenAPI.BelgianTaxOverview, step: TaxProfileStep = .household) {
-        Task { await screens.openLiveProfile(initialStep: step) }
+        EventTask.start { await screens.openLiveProfile(initialStep: step) }
     }
     private func perform(_ action: TaxYearAction) async {
         if await screens.actions.perform(action) { await reload(force: true) }

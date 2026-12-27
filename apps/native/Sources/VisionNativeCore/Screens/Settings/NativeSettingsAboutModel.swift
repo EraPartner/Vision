@@ -33,7 +33,7 @@ import Observation
             try await onRestartOnboarding()
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.
-            Task { [service, reloadDelay] in
+            EventTask.start { [service, reloadDelay] in
                 await DiagnosticLog.shared.attempt("reload the app") {
                     try await Task.sleep(for: reloadDelay)
                     try await service.reloadScreens()

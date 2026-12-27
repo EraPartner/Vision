@@ -45,7 +45,7 @@ public struct PortfolioTaxView: View, Sendable {
                 header
                 if let error = tax.routeLoadError ?? tax.overview.error ?? model.error ?? tax.dashboard.error {
                     Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                 } else if let overview, let data {
                     content(data, overview: overview)
                 } else {
@@ -56,7 +56,7 @@ public struct PortfolioTaxView: View, Sendable {
                 }
                 if !model.settingsLoaded, let error = model.adjustmentsError {
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                 }
             }.visionPageContent()
         }
@@ -65,13 +65,13 @@ public struct PortfolioTaxView: View, Sendable {
         }
         .onDisappear { model.closeAdjustments() }
         .onChange(of: tax.profile.isPresented) { _, presented in
-            if !presented { Task { await reload(force: true) } }
+            if !presented { EventTask.start { await reload(force: true) } }
         }
         .onChange(of: tax.overview.overview) { _, source in
             guard let source, source.year == (requestedYear ?? source.liveYear) else { return }
             let destination = shell.destination
             let requestedCurrency = currency
-            Task {
+            EventTask.start {
                 await tax.dashboard.load(year: source.year, currency: TaxScreens.currency, force: true)
                 guard !Task.isCancelled, shell.destination == destination, currency == requestedCurrency,
                     overview?.year == source.year
@@ -97,7 +97,7 @@ public struct PortfolioTaxView: View, Sendable {
             isPresented: Binding(
                 get: { tax.profile.isPresented },
                 set: { value in
-                    if !value { Task { await tax.profile.close() } }
+                    if !value { EventTask.start { await tax.profile.close() } }
                 }),
             metrics: .sideSheet(maxWidth: 512)
         ) {
@@ -139,7 +139,7 @@ public struct PortfolioTaxView: View, Sendable {
                         .buttonStyle(.visionOutline).disabled(tax.actions.isSaving)
                 }
                 Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
-                    Task { await tax.exportYearCsv() }
+                    EventTask.start { await tax.exportYearCsv() }
                 }.buttonStyle(.visionOutline).disabled(tax.actions.isSaving || tax.isExporting)
                 actionsMenu(overview)
             }
@@ -167,18 +167,18 @@ public struct PortfolioTaxView: View, Sendable {
                 Button(
                     strings.t(frozen ? "tax.yearActions.unfreeze" : "tax.yearActions.freeze"), systemImage: "snowflake"
                 ) {
-                    Task { await perform(frozen ? .unfreeze : .freeze) }
+                    EventTask.start { await perform(frozen ? .unfreeze : .freeze) }
                 }
             } else {
                 Button(strings.t(.taxYearActionsUnmarkFiled), systemImage: "lock.open") {
-                    Task { await perform(.unfile) }
+                    EventTask.start { await perform(.unfile) }
                 }
             }
             Divider()
             Button(strings.t(.taxYearActionsViewHistory), systemImage: "clock.arrow.circlepath") { history = true }
                 .disabled(!overview.hasSnapshot && !filed && !frozen)
             Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
-                Task { await tax.exportYearCsv() }
+                EventTask.start { await tax.exportYearCsv() }
             }.disabled(tax.isExporting)
         } label: {
             Image(systemName: "ellipsis")
@@ -254,8 +254,8 @@ public struct PortfolioTaxView: View, Sendable {
 
     private func historicalBanner(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
         let status = TaxYearPresentation.status(overview)
-        return TaxCard(title: strings.t("tax.historical.banner." + status + "Title", ["year": String(overview.year)])) {
-            Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
+        return TaxCard(title: strings.t(.taxHistoricalBannerTitle, of: status, ["year": String(overview.year)])) {
+            Text(strings.t(.taxHistoricalBannerDesc, of: status, ["year": String(overview.year)]))
                 .foregroundStyle(theme.secondaryLabel)
             if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
                 Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.visionCaption)
@@ -263,7 +263,7 @@ public struct PortfolioTaxView: View, Sendable {
             HStack {
                 if status == TaxYearPresentation.estimate {
                     Button(strings.t(.taxHistoricalBannerCreateCta, ["year": String(overview.year)])) {
-                        Task { await perform(.createSnapshot) }
+                        EventTask.start { await perform(.createSnapshot) }
                     }.disabled(tax.actions.isSaving)
                 }
                 Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {

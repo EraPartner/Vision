@@ -86,6 +86,7 @@ public enum WarmupAdapters: Sendable {
             },
             timeout: { name, ms, run in
                 _ = name
+                // lint:allow fire-and-forget-task one launch job for the life of the process
                 _ = Task {
                     try? await Task.sleep(nanoseconds: UInt64(ms * 1_000_000))
                     guard !Task.isCancelled else { return }
@@ -203,6 +204,7 @@ public enum WarmupAdapters: Sendable {
         guard !deferredKinesis.isEmpty else { return }
         let database = database
         let service = service
+        // lint:allow fire-and-forget-task the slow provider must not hold the other prices
         _ = Task {
             do {
                 let now = try await database.run { $0.currentInstant() }

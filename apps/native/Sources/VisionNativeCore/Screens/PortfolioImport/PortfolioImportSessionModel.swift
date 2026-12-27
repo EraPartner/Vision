@@ -502,7 +502,7 @@ public final class PortfolioImportSessionModel: Sendable {
         revision = UUID()
         plan = nil
         reviewKey = nil
-        Task { [weak self] in await self?.load() }
+        EventTask.start { [weak self] in await self?.load() }
     }
     /// Plans the staged scope. A plan that does not echo exactly this scope is never shown.
     public func preview() async {

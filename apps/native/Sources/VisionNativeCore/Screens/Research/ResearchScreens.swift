@@ -108,7 +108,7 @@ import Observation
             .transactions, .owes, .accounts, .accountDetail, .categories, .recipients:
             return
         }
-        Task { [weak self] in
+        EventTask.start { [weak self] in
             guard let self, activeDestination == destination else { return }
             await load(destination, force: true)
         }
@@ -118,7 +118,7 @@ import Observation
         markets.invalidate()
         lookup.portfolioDataDidChange()
         if activeDestination?.screen == .researchMarkets {
-            Task { [weak self] in
+            EventTask.start { [weak self] in
                 guard let self, activeDestination?.screen == .researchMarkets else { return }
                 await markets.refreshHoldings()
             }

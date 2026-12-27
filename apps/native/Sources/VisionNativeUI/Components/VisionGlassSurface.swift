@@ -56,7 +56,7 @@ public struct VisionGlassSurface: View, Sendable {
                 }
             }
             .overlay(shape.strokeBorder(borderColor(recipe), lineWidth: 1))
-            .modifier(GlassDropShadows(layers: drops.map(dropShadow)))
+            .modifier(DropShadows(layers: drops.map(dropShadow)))
     }
 
     @ViewBuilder
@@ -91,8 +91,8 @@ public struct VisionGlassSurface: View, Sendable {
             lineWidth: max(abs(layer.y), 1))
     }
 
-    private func dropShadow(_ layer: ShadowLayer) -> GlassDropShadows.Layer {
-        GlassDropShadows.Layer(
+    private func dropShadow(_ layer: ShadowLayer) -> DropShadows.Layer {
+        DropShadows.Layer(
             color: color(layer.color, layer.alpha), radius: layer.blur / 2, x: layer.x, y: layer.y)
     }
 
@@ -115,8 +115,9 @@ public struct VisionGlassSurface: View, Sendable {
     }
 }
 
-/// Casts a stack of drop shadows, one `.shadow` per layer.
-private struct GlassDropShadows: ViewModifier {
+/// Casts the drop shadows of an elevation or a glass recipe, one `.shadow` per layer. Every token
+/// has one or two; `DesignTokensShadowTests` fails when one gets more than this draws.
+struct DropShadows: ViewModifier {
     struct Layer {
         let color: Color
         let radius: Double
@@ -127,9 +128,15 @@ private struct GlassDropShadows: ViewModifier {
     let layers: [Layer]
 
     func body(content: Content) -> some View {
-        layers.reduce(AnyView(content)) { view, layer in
-            AnyView(view.shadow(color: layer.color, radius: layer.radius, x: layer.x, y: layer.y))
+        switch layers.count {
+        case 0: content
+        case 1: cast(layers[0], by: content)
+        default: cast(layers[1], by: cast(layers[0], by: content))
         }
+    }
+
+    private func cast(_ layer: Layer, by view: some View) -> some View {
+        view.shadow(color: layer.color, radius: layer.radius, x: layer.x, y: layer.y)
     }
 }
 

@@ -223,7 +223,7 @@ struct TagPopover: View {
                 Divider()
                 HStack(spacing: 6) {
                     Button {
-                        Task { await create(state.liveSlug) }
+                        EventTask.start { await create(state.liveSlug) }
                     } label: {
                         Label(
                             strings.t(.tagsCreate).replacingOccurrences(of: "'{{slug}}'", with: "'\(state.liveSlug)'"),
@@ -286,7 +286,7 @@ struct TagPopover: View {
         case .added:
             onChange(state.selected)
         case .create(let slug):
-            Task { await create(slug) }
+            EventTask.start { await create(slug) }
         }
     }
 

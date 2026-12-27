@@ -250,7 +250,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                     // The dialog's exclusion summary counts hidden categories from the settings
                     // tree; its first read loads that tree. The submit resolves the ids afresh.
                     if nativeSettings.categories.isEmpty {
-                        Task { await nativeSettings.loadCategories() }
+                        EventTask.start { await nativeSettings.loadCategories() }
                     }
                     return .init(
                         currency: nativeSettings.defaultCurrencyCode,
@@ -316,7 +316,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             commandPalette?.configure(settings: settings)
             self.resolveNativeSettingsAppearance()
             if let language = NativeLanguage(rawValue: settings.language.rawValue) {
-                Task { [weak self] in await self?.setLanguage(language) }
+                EventTask.start { [weak self] in await self?.setLanguage(language) }
             }
         }
         nativeSettings.didChangeTheme = { [weak self] raw in
@@ -584,7 +584,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             await notifications?.fx.refreshIfStale()
         }
         onboarding.requestDashboardArrival = {
-            Task {
+            EventTask.start {
                 await DiagnosticLog.shared.attempt("clear the dashboard arrival") {
                     try await local.write { await $0.clearDashboardArrival() }
                 }
@@ -724,7 +724,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             _ = model.nativeSettings?.sessionTierOverride
             _ = model.nativeSettings?.isLoaded
         } onChange: { [weak self, weak model] in
-            Task { @MainActor in
+            EventTask.start {
                 guard let self, let model, self.localState === local else { return }
                 self.resolveNativeSettingsAppearance()
                 self.observeNativeSettingsSession(model: model, local: local)
@@ -795,7 +795,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 self.palette = LaunchAppearance.palette(theme: splash)
                 applyPalette()
                 let supervisor = supervisor
-                Task {
+                EventTask.start {
                     await DiagnosticLog.shared.attempt("save the launch colours") {
                         try await supervisor.updateSettings { $0[LaunchAppearance.splashThemeKey] = splash.jsonValue }
                     }
@@ -1042,7 +1042,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         guard mode != AppLock.shared.mode else { return }
         AppLock.shared.apply(mode: mode)
         let supervisor = supervisor
-        Task {
+        EventTask.start {
             do { try await supervisor.updateSettings { $0[AppLock.settingsKey] = .string(mode.rawValue) } } catch {
                 AppRuntime.shellLogger.warning("app lock save failed (non-fatal)")
             }
@@ -1400,7 +1400,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func persistNativeNavigation(model: NativeShellModel, local: ShellLocalState) {
         let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
-        Task {
+        EventTask.start {
             await DiagnosticLog.shared.attempt("save the last page") {
                 try await local.setText(route, for: .lastDestination)
                 if let section { try await local.setText(section, for: .startupSection) }
@@ -1413,7 +1413,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             _ = model.link
             _ = model.settings.startupSection
         } onChange: { [weak self, weak model] in
-            Task { @MainActor in
+            EventTask.start {
                 guard let self, let model, self.localState === local else { return }
                 self.persistNativeNavigation(model: model, local: local)
                 self.updateShownPage()
@@ -1428,7 +1428,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let isEdited = withObservationTracking {
             model.hasGuardedUnsavedChanges
         } onChange: { [weak self, weak model] in
-            Task { @MainActor in
+            EventTask.start {
                 guard let self, let model, self.localState === local else { return }
                 self.trackUnsavedChanges(model: model, local: local)
             }
@@ -1443,7 +1443,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// imported or restored before the user confirms it there.
     /// The import card takes one CSV: the first that can be read, and a notice names the others.
     func openFiles(_ urls: [URL]) {
-        Task { [weak self] in
+        EventTask.start { [weak self] in
             var opened: String?
             var waiting: [String] = []
             var refused: [String] = []
@@ -1498,7 +1498,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         panel.allowsMultipleSelection = true
         panel.message = strings.t(.menuOpenMessage)
         panel.allowedContentTypes = OpenedFileKind.fileExtensions.compactMap { UTType(filenameExtension: $0) }
-        Task { [weak self] in
+        EventTask.start { [weak self] in
             guard let self, await self.runPanel(panel) == .OK else { return }
             self.openFiles(panel.urls)
         }
@@ -1598,7 +1598,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let local = localState
         let route = DestinationURL.encode(shellModel.link)
         isPrintingCurrentPage = true
-        Task { [weak self] in
+        EventTask.start { [weak self] in
             guard let self else { return }
             defer { self.isPrintingCurrentPage = false }
             do {
@@ -1652,7 +1652,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .print:
             printCurrentPage()
         case .transaction(let action):
-            Task { [shellModel] in
+            EventTask.start { [shellModel] in
                 await shellModel.transactions.perform(action) { text in
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
@@ -1669,9 +1669,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .createReport:
             shellModel.createReport()
         case .backUpNow:
-            Task { [shellModel] in await shellModel.backUpNow() }
+            EventTask.start { [shellModel] in await shellModel.backUpNow() }
         case .checkForUpdates:
-            Task { [shellModel] in await shellModel.updates?.checkNow() }
+            EventTask.start { [shellModel] in await shellModel.updates?.checkNow() }
         case .action(let action):
             // The page answers these, also when they are chosen from the Settings window, the Dock
             // or the menu bar icon while the main window is closed.
@@ -1708,7 +1708,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         currentPageZoom = zoom
         shellModel.setPageZoom(zoom)
         let supervisor = supervisor
-        Task {
+        EventTask.start {
             do { try await supervisor.updateSettings { $0[PageZoom.settingsKey] = .double(zoom) } } catch {
                 AppRuntime.shellLogger.warning("page zoom save failed (non-fatal)")
             }
@@ -1743,7 +1743,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func observeDay() {
         dayWatch.start { [weak self] in
             guard let self else { return }
-            Task {
+            EventTask.start {
                 await self.shellModel.dayDidChange()
                 self.updateSystemIntegration()
             }
@@ -1752,17 +1752,17 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func observeAccentColor() {
         appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.resolveNativeSettingsAppearance() }
+            EventTask.start { self?.resolveNativeSettingsAppearance() }
         }
         accentObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("AppleColorPreferencesChangedNotification"), object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.accentColorDidChange() }
+            EventTask.start { self?.accentColorDidChange() }
         }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.resolveNativeSettingsAppearance() }
+            EventTask.start { self?.resolveNativeSettingsAppearance() }
         }
     }
 

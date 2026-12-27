@@ -62,7 +62,7 @@ public struct AccountsView: View, Sendable {
             AccountsErrorCard(
                 message: error.localizedDescription, strings: strings
             ) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
         } else if (model.accounts ?? []).isEmpty {
             AdminCard {

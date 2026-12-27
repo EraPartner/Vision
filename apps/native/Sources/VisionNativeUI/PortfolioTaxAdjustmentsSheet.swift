@@ -17,7 +17,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
             VStack(alignment: .leading, spacing: 20) {
                 VisionDialogHeader(
                     title: strings.t(
-                        "tax.manualAdjustmentsTitle", ["year": model.adjustmentYear.map(String.init) ?? "—"]),
+                        .taxManualAdjustmentsTitle, ["year": model.adjustmentYear.map(String.init) ?? "—"]),
                     description: strings.t(.taxManualAdjustmentsDesc),
                     closeLabel: strings.t(.commonClose), onClose: { model.closeAdjustments() }
                 )
@@ -74,7 +74,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                 if let symbol = row.symbol {
                     Text(symbol).font(.visionFootnote.monospaced()).foregroundStyle(theme.secondaryLabel)
                 }
-                VisionBadge(text: strings.t("portfolio.assetClass." + row.assetClass.rawValue), small: true)
+                VisionBadge(text: strings.t(.portfolioAssetClass, of: row.assetClass.rawValue), small: true)
             }
             HStack(alignment: .top, spacing: 12) {
                 amount("tax.taxes", row: row, path: \.taxes)
@@ -93,7 +93,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                     set: { value in model.updateDraft(id: row.id) { $0.etfStructure = value } }),
                                 options: PortfolioTaxETFStructure.allCases.map { value in
                                     VisionSelectOption(
-                                        value: value, title: strings.t("tax.etfStructure." + value.rawValue))
+                                        value: value, title: strings.t(.taxEtfStructure, of: value.rawValue))
                                 }, accessibilityLabel: strings.t(.taxEtfStructure) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
@@ -106,7 +106,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                 selection: binding(row.id, \.reynders, default: .auto),
                                 options: PortfolioTaxReyndersChoice.allCases.map { value in
                                     VisionSelectOption(
-                                        value: value, title: strings.t("tax.subjectToReynders." + value.rawValue))
+                                        value: value, title: strings.t(.taxSubjectToReynders, of: value.rawValue))
                                 }, accessibilityLabel: strings.t(.taxSubjectToReynders) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
@@ -169,5 +169,5 @@ struct PortfolioTaxAdjustmentsSheet: View {
                 model.updateDraft(id: id) { $0[keyPath: path] = value }
             })
     }
-    private func save() { Task { await model.saveAdjustments() } }
+    private func save() { EventTask.start { await model.saveAdjustments() } }
 }

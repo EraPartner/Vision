@@ -43,7 +43,6 @@ public final class TransactionInspectorModel: Identifiable, Sendable {
     public func submitRule(_ write: @escaping @MainActor (CategoryID?) async -> Void) {
         guard ruleWrite == nil, rulePayee != nil else { return }
         ruleFailed = false
-        // lint:allow fire-and-forget-task a submitted write must finish; `ruleWrite` holds it
         ruleWrite = Task { [ruleCategory] in
             defer { ruleWrite = nil }
             await write(ruleCategory)

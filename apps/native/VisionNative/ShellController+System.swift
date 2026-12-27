@@ -51,7 +51,6 @@ extension ShellController {
         }
         reminderUpdate?.cancel()
         let catalog = shellModel.strings
-        // lint:allow fire-and-forget-task held, and cancelled by the next update
         reminderUpdate = Task { [weak self] in
             let window = PaymentReminders.window(now: Date(), timeZone: .current)
             guard

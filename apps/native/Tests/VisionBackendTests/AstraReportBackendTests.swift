@@ -302,6 +302,7 @@ import VisionNativeCore
         private(set) var requests = 0
         func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
             requests += 1
+            // lint:allow test-sleep the answer takes a moment, so that the callers overlap
             try await Task.sleep(for: .milliseconds(150))
             return ProviderResponse(status: 200, body: Data("<Cube currency='USD' rate='1.08'/>".utf8))
         }

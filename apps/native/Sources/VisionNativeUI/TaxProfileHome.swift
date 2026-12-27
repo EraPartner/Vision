@@ -90,13 +90,12 @@ extension TaxProfileSheet {
                                 systemName: TaxRegion(rawValue: draft.get(["region"])?.stringValue ?? "") == region
                                     ? "largecircle.fill.circle" : "circle")
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(strings.t("tax.profile.region.\(region.rawValue).label"))
+                                Text(strings.t(.taxProfileRegionLabel, of: region.rawValue))
                                     .font(.visionCallout.weight(.medium))
-                                Text(strings.t("tax.profile.region.\(region.rawValue).desc")).font(.visionFootnote)
+                                Text(strings.t(.taxProfileRegionDesc, of: region.rawValue)).font(.visionFootnote)
                                 Text(
                                     strings.t(
-                                        "tax.profile.region.defaultSurcharge",
-                                        [
+                                        .taxProfileRegionDefaultSurcharge, [
                                             "pct": LocaleNumber.editable(
                                                 TaxProfileDraft.defaultSurcharge(region), format: settings.numberFormat)
                                         ])

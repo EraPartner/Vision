@@ -489,7 +489,7 @@ public final class NativeSettingsModel: Sendable {
         didResetPreferences = nil
         clearRecurringLocalState = nil
         let writer = persistence
-        Task { await writer.retireForReload() }
+        EventTask.start { await writer.retireForReload() }
     }
     private func changed(_ key: SettingKey, _ value: TaxValue) {
         guard !retired else { return }

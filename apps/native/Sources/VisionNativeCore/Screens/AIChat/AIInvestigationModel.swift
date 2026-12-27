@@ -293,7 +293,7 @@ import Observation
             while !Task.isCancelled {
                 do { try await Task.sleep(for: pollDelay) } catch { return }
                 guard active, visit == scope, jobRevision == revision, self.job?.id == id else { return }
-                Task { [weak self] in await self?.pollJob(visit: scope, revision: revision, id: id) }
+                EventTask.start { [weak self] in await self?.pollJob(visit: scope, revision: revision, id: id) }
             }
         }
     }

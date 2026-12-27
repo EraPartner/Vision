@@ -58,11 +58,11 @@ public struct AnalysisResultView: View, Sendable {
                     if tab == .table {
                         AnalysisResultTable(
                             result: result, datasets: model.datasets, shell: shell,
-                            onSort: model.mode == .visual ? { id in Task { await model.sort(by: id) } } : nil,
+                            onSort: model.mode == .visual ? { id in EventTask.start { await model.sort(by: id) } } : nil,
                             sortable: model.sortableColumns,
                             sort: model.mode == .visual ? model.plan.orderBy.first : nil,
                             onDrill: model.mode == .visual && !model.queryOutdated
-                                ? { row in Task { await model.drill(row: row) } } : nil)
+                                ? { row in EventTask.start { await model.drill(row: row) } } : nil)
                         HStack {
                             Text(
                                 strings.t(
@@ -73,11 +73,11 @@ public struct AnalysisResultView: View, Sendable {
                             .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             Button(strings.t(.analysisPrevious)) {
-                                Task { await model.turnPage(forward: false) }
+                                EventTask.start { await model.turnPage(forward: false) }
                             }
                             .disabled(model.offset == 0 || model.activeRequest != nil)
                             Button(strings.t(.analysisNext)) {
-                                Task { await model.turnPage(forward: true) }
+                                EventTask.start { await model.turnPage(forward: true) }
                             }
                             .disabled(
                                 result.window.kind != .page || result.window.hasMore != true

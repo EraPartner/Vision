@@ -104,7 +104,7 @@ public struct ResearchCompareView: View, Sendable {
                     Spacer()
                     VisionSegmentedControl(
                         selection: Binding(get: { model.state.range }, set: { replace(model.selectRange($0)) }),
-                        values: Destination.Compare.ranges, title: { strings.t("research.range." + $0) }
+                        values: Destination.Compare.ranges, title: { strings.t(.researchRange, of: $0) }
                     ).accessibilityLabel(strings.t(.researchCompareRebased)).frame(maxWidth: 360)
                 }
                 Text(strings.t(.researchCompareRebasedHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)

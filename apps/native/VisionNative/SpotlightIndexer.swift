@@ -25,7 +25,6 @@ final class SpotlightIndexer {
 
     func update(isOn: Bool, strings: ShellStrings) {
         let previous = work
-        // lint:allow fire-and-forget-task held, and each run waits for the one before
         work = Task { [weak self] in
             await previous?.value
             guard let self else { return }

@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -175,5 +176,5 @@ private final class Counter: Sendable {
     private let count = Mutex(0)
     var value: Int { count.withLock { $0 } }
     func add() { count.withLock { $0 += 1 } }
-    func waitUntilRaised() async throws { while value == 0 { try await Task.sleep(for: .milliseconds(1)) } }
+    func waitUntilRaised() async throws { _ = await becomesTrue(within: .seconds(600)) { value > 0 } }
 }

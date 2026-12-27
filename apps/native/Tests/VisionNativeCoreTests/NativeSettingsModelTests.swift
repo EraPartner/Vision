@@ -134,6 +134,7 @@ struct NativeSettingsModelTests {
         model.updateApp(["language": .string("nl")])
         await waitSettings { await transport.writeIsGated }
         model.updateApp(["defaultCurrency": .string("USD")])
+        // lint:allow test-sleep a check that the second save waits for the first
         try await Task.sleep(for: .milliseconds(30))
         #expect(await transport.writes.count == 1)
         await transport.releaseWrite()
@@ -685,11 +686,7 @@ private func settingsClient(_ transport: NativeSettingsFixture) -> APIClient {
     .init(service: settingsClient(transport), debounce: .milliseconds(10))
 }
 @MainActor private func waitSettings(_ predicate: () async -> Bool) async {
-    for _ in 0..<1000 {
-        if await predicate() { return }
-        try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("Fixture did not reach its controlled suspension")
+    #expect(await becomesTrue(predicate), "Fixture did not reach its controlled suspension")
 }
 private actor NativeSettingsFixture: APITransport {
     struct Write: Sendable {

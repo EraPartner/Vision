@@ -43,7 +43,7 @@ struct ResearchMarketActionSheet: View {
                     Button(strings.t(.addInvBack)) { model.step = .choose }.buttonStyle(.visionOutline)
                     Spacer(minLength: 0)
                     Button(strings.t(model.step == .new ? "addInv.create" : "addPortTxn.record")) {
-                        Task {
+                        EventTask.start {
                             if model.step == .new {
                                 await model.createInvestment()
                             } else {
@@ -60,7 +60,7 @@ struct ResearchMarketActionSheet: View {
         }.visionDialogPadding().frame(width: 448).frame(maxHeight: 760)
             .onSubmit {
                 if model.step != .choose {
-                    Task {
+                    EventTask.start {
                         if model.step == .new {
                             await model.createInvestment()
                         } else {
@@ -129,7 +129,7 @@ struct ResearchMarketActionSheet: View {
                 VisionSelect(
                     selection: $model.trade.type,
                     options: ["buy", "sell", "dividend", "fee", "tax"].map {
-                        VisionSelectOption(value: $0, title: strings.t("portfolio.txnType." + $0))
+                        VisionSelectOption(value: $0, title: strings.t(.portfolioTxnType, of: $0))
                     }, accessibilityLabel: strings.t(.addPortTxnType), expands: true)
             }
             dateField("addPortTxn.date", \.date)
@@ -158,7 +158,7 @@ struct ResearchMarketActionSheet: View {
                         VisionSelect(
                             selection: $model.trade.dividendConvention,
                             options: ["unknown", "gross", "net"].map {
-                                VisionSelectOption(value: $0, title: strings.t("addPortTxn.dividendConvention." + $0))
+                                VisionSelectOption(value: $0, title: strings.t(.addPortTxnDividendConvention, of: $0))
                             }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
                         Text(strings.t(.addPortTxnDividendConventionHelp)).font(.visionFootnote).foregroundStyle(
                             theme.secondaryLabel)
@@ -171,7 +171,7 @@ struct ResearchMarketActionSheet: View {
                         VisionSelect(
                             selection: $model.trade.recurrenceInterval,
                             options: ["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"].map {
-                                VisionSelectOption(value: $0, title: strings.t("addPortTxn.recurrence." + $0))
+                                VisionSelectOption(value: $0, title: strings.t(.addPortTxnRecurrence, of: $0))
                             }, accessibilityLabel: strings.t(.addPortTxnInterval), expands: true)
                     }
                     dateField("addPortTxn.endDate", \.recurrenceEndDate)

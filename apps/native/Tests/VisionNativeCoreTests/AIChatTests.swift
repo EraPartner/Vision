@@ -471,11 +471,7 @@ private func chatComplete(_ id: String, assistant: String) -> TaxValue {
     ])
 }
 @MainActor private func waitUntil(_ predicate: () -> Bool) async {
-    for _ in 0..<2000 {
-        if predicate() { return }
-        try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("Expected asynchronous state did not arrive")
+    #expect(await becomesTrue(predicate), "Expected asynchronous state did not arrive")
 }
 private actor ChatWatchdogClock {
     private enum Counter: Equatable { case sleeps, cancellations }

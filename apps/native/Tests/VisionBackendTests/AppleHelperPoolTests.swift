@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -261,8 +262,7 @@ import Testing
             let pool = AppleHelperPool(idleFor: 0.2)
             _ = try pool.answer(path: path, chat: "a", body: ask("one"))
             #expect(pool.hasIdleHelper(chat: "a"))
-            for _ in 0..<6000 where pool.hasIdleHelper(chat: "a") { try await Task.sleep(for: .milliseconds(50)) }
-            #expect(!pool.hasIdleHelper(chat: "a"))
+            #expect(await becomesTrue(within: .seconds(300)) { !pool.hasIdleHelper(chat: "a") })
         }
     }
 

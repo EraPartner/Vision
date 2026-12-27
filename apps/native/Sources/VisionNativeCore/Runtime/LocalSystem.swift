@@ -19,7 +19,7 @@ final class LockedValue<Value: Sendable>: Sendable {
 
 /// Carries a non-Sendable Foundation object across a concurrency boundary. Every use
 /// is confined to one callback at a time.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
+// lint:allow unchecked-sendable confined to one callback at a time
 final class UncheckedBox<Value>: @unchecked Sendable {
     let value: Value
 
@@ -60,13 +60,16 @@ private final class ExitWaiter: Sendable {
 
 /// Collects one pipe's output through `readabilityHandler`, so waiting for EOF can be
 /// bounded: a grandchild that inherited the pipe may keep it open after the child exits.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
+// lint:allow unchecked-sendable the state is in a Mutex; the file handle may be used from any thread
 private final class PipeCollector: @unchecked Sendable {
-    private let lock = NSLock()
+    private struct State {
+        var data = Data()
+        var finished = false
+        var continuation: CheckedContinuation<Void, Never>?
+    }
+
     private let handle: FileHandle
-    private var data = Data()
-    private var finished = false
-    private var continuation: CheckedContinuation<Void, Never>?
+    private let state = Mutex(State())
 
     init(_ handle: FileHandle) {
         self.handle = handle
@@ -77,17 +80,17 @@ private final class PipeCollector: @unchecked Sendable {
                 readable.readabilityHandler = nil
                 self.finish()
             } else {
-                self.lock.withLock { if !self.finished { self.data.append(chunk) } }
+                self.state.withLock { if !$0.finished { $0.data.append(chunk) } }
             }
         }
     }
 
     private func finish() {
-        let waiting: CheckedContinuation<Void, Never>? = lock.withLock {
-            guard !finished else { return nil }
-            finished = true
-            let waiting = continuation
-            continuation = nil
+        let waiting: CheckedContinuation<Void, Never>? = state.withLock {
+            guard !$0.finished else { return nil }
+            $0.finished = true
+            let waiting = $0.continuation
+            $0.continuation = nil
             return waiting
         }
         waiting?.resume()
@@ -100,9 +103,9 @@ private final class PipeCollector: @unchecked Sendable {
         let deadline = DispatchWorkItem { [weak self] in self?.finish() }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds, execute: deadline)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let done = lock.withLock { () -> Bool in
-                if finished { return true }
-                self.continuation = continuation
+            let done = state.withLock { state -> Bool in
+                if state.finished { return true }
+                state.continuation = continuation
                 return false
             }
             if done { continuation.resume() }
@@ -110,7 +113,7 @@ private final class PipeCollector: @unchecked Sendable {
         deadline.cancel()
         handle.readabilityHandler = nil
         try? handle.close()
-        return lock.withLock { data }
+        return state.withLock { $0.data }
     }
 }
 

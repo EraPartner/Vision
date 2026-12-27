@@ -55,7 +55,7 @@ public struct HomeView: View, Sendable {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(model.errors["settings"] ?? model.errors["monthly"] ?? "").foregroundStyle(
                             theme.destructive)
-                        Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                             .buttonStyle(.visionOutline)
                     }
                 } else {
@@ -400,8 +400,7 @@ public struct HomeView: View, Sendable {
                         HStack(spacing: 4) {
                             routeRow(
                                 strings.t(
-                                    "home.attention.stale",
-                                    [
+                                    .homeAttentionStale, [
                                         "name": account.name,
                                         "date": VisionFormat.appDate(
                                             account.last_transaction, format: settings.dateFormat),
@@ -409,7 +408,7 @@ public struct HomeView: View, Sendable {
                                 route: .importExport, trailing: strings.t(.homeAttentionImport),
                                 symbol: "square.and.arrow.down")
                             Button {
-                                Task { await model.dismissInactivity(account) }
+                                EventTask.start { await model.dismissInactivity(account) }
                             } label: {
                                 Image(systemName: "xmark").foregroundStyle(theme.secondaryLabel)
                             }
@@ -430,7 +429,7 @@ public struct HomeView: View, Sendable {
             }
             if !model.dismissedAccounts.isEmpty {
                 Button(strings.t(.homeAttentionRestoreDismissed)) {
-                    Task { await model.restoreInactivity() }
+                    EventTask.start { await model.restoreInactivity() }
                 }.buttonStyle(.visionLink)
             }
         }
@@ -764,7 +763,7 @@ public struct HomeView: View, Sendable {
                 get: { model.forecastOptions.includePlanned },
                 set: {
                     model.forecastOptions.includePlanned = $0
-                    Task { await model.loadForecast() }
+                    EventTask.start { await model.loadForecast() }
                 })
         ).toggleStyle(.visionSwitch).fixedSize()
     }
@@ -869,7 +868,7 @@ public struct HomeView: View, Sendable {
                 }
             } else if let error = model.forecastError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.loadForecast() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadForecast() } }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -882,7 +881,7 @@ public struct HomeView: View, Sendable {
         }
         let month = model.forecast?.month ?? String(VisionFormat.appDate(Date(), format: .isoDate).prefix(7))
         return strings.t(
-            "cashflow.forecastDesc", ["monthName": VisionFormat.appMonthYear(month, format: settings.dateFormat)])
+            .cashflowForecastDesc, ["monthName": VisionFormat.appMonthYear(month, format: settings.dateFormat)])
     }
     private var forecastMode: Binding<InsightForecastOptions.Mode> {
         Binding(
@@ -891,7 +890,7 @@ public struct HomeView: View, Sendable {
                 model.forecastOptions.mode = value
                 model.selectedMethods = nil
                 shell.replace(with: .home(model.forecastOptions.forecast))
-                Task { await model.loadForecast() }
+                EventTask.start { await model.loadForecast() }
             })
     }
     private var rollingDays: Binding<Int> {
@@ -900,14 +899,14 @@ public struct HomeView: View, Sendable {
             set: { value in
                 model.forecastOptions.rollingDays = value
                 shell.replace(with: .home(model.forecastOptions.forecast))
-                Task { await model.loadForecast() }
+                EventTask.start { await model.loadForecast() }
             })
     }
 
     private func widgetFailure(_ key: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = model.errors[key] { Text(error).foregroundStyle(theme.destructive) }
-            Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+            Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
         }
     }
     private var greeting: String {
@@ -1103,7 +1102,7 @@ private struct HomeWidgetsSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strings.t(widget.labelKey))
                                     .foregroundStyle(theme.foreground)
-                                Text(strings.t("dashboard.widgetDescriptions.\(widget.id)"))
+                                Text(strings.t(.dashboardWidgetDescriptions, of: widget.id))
                                     .font(.visionFootnote)
                                     .foregroundStyle(theme.secondaryLabel)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -1113,7 +1112,7 @@ private struct HomeWidgetsSheet: View {
                                 isOn: Binding(
                                     get: { model.isVisible(widget.id) },
                                     set: { value in
-                                        Task { await model.setWidget(widget.id, visible: value) }
+                                        EventTask.start { await model.setWidget(widget.id, visible: value) }
                                     })
                             ) {
                                 EmptyView()
@@ -1138,13 +1137,13 @@ private struct HomeWidgetsSheet: View {
                 }
             }
             HStack(spacing: 8) {
-                Button(strings.t(.widgetsShowAll)) { Task { await model.allWidgets(visible: true) } }
+                Button(strings.t(.widgetsShowAll)) { EventTask.start { await model.allWidgets(visible: true) } }
                     .buttonStyle(.visionOutline)
-                Button(strings.t(.widgetsHideAll)) { Task { await model.allWidgets(visible: false) } }
+                Button(strings.t(.widgetsHideAll)) { EventTask.start { await model.allWidgets(visible: false) } }
                     .buttonStyle(.visionOutline)
                 Spacer(minLength: 8)
                 Button {
-                    Task { await model.resetWidgets() }
+                    EventTask.start { await model.resetWidgets() }
                 } label: {
                     Label(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise")
                 }

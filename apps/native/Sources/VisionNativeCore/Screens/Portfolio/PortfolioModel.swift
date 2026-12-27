@@ -187,7 +187,7 @@ public final class PortfolioModel: Sendable {
         self.now = now
         widgets = PortfolioWidgetsModel(service: service)
         widgets.didSave = { [weak self] in
-            Task { [weak self] in
+            EventTask.start { [weak self] in
                 guard let self else { return }
                 async let quotes: Void = refreshQuotes()
                 async let news: Void = loadNews()

@@ -39,7 +39,7 @@ struct NativeSettingsBackupPassphraseSheet: View {
                         }
                     }.textFieldStyle(.vision).focused($focused).disabled(model.restoreSubmitting)
                         .accessibilityLabel(strings.t(.settingsRestorePassphraseLabel))
-                        .onSubmit { Task { await model.submitRestorePassphrase() } }
+                        .onSubmit { EventTask.start { await model.submitRestorePassphrase() } }
                     Button {
                         model.showRestorePassphrase.toggle()
                         focused = true
@@ -65,7 +65,7 @@ struct NativeSettingsBackupPassphraseSheet: View {
                 Button(strings.t(.settingsRestoreCancelButton)) { model.cancelRestorePassphrase() }
                     .buttonStyle(.visionOutline).keyboardShortcut(.cancelAction).disabled(model.restoreSubmitting)
                 Button {
-                    Task { await model.submitRestorePassphrase() }
+                    EventTask.start { await model.submitRestorePassphrase() }
                 } label: {
                     HStack(spacing: 6) {
                         if model.restoreSubmitting { ProgressView().controlSize(.small) }

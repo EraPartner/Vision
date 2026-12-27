@@ -111,7 +111,7 @@ public import Foundation
                 }
             }
         } onCancel: {
-            Task { @MainActor in self.heldWrites.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
+            EventTask.start { self.heldWrites.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
         }
     }
 

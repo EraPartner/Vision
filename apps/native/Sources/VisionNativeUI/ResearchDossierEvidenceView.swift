@@ -38,7 +38,7 @@ struct ResearchDossierEvidenceView: View {
             HStack {
                 Text(
                     strings.t(.dossiersEvidenceNumber, ["number": String(index + 1)]) + " · "
-                        + strings.t("dossiers.origin." + (item?.origin ?? .user).rawValue)
+                        + strings.t(.dossiersOrigin, of: (item?.origin ?? .user).rawValue)
                 )
                 .font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -50,13 +50,13 @@ struct ResearchDossierEvidenceView: View {
                 ResearchDossierField(label: strings.t(.dossiersFieldOrigin)) {
                     VisionSegmentedControl(
                         selection: choice(\.origin, fallback: .user), values: ResearchDossierOrigin.allCases,
-                        title: { strings.t("dossiers.origin." + $0.rawValue) }
+                        title: { strings.t(.dossiersOrigin, of: $0.rawValue) }
                     ).accessibilityLabel(strings.t(.dossiersFieldOrigin))
                 }
                 ResearchDossierField(label: strings.t(.dossiersFieldStance)) {
                     VisionSegmentedControl(
                         selection: choice(\.stance, fallback: .context), values: ResearchDossierStance.allCases,
-                        title: { strings.t("dossiers.stance." + $0.rawValue) }
+                        title: { strings.t(.dossiersStance, of: $0.rawValue) }
                     ).accessibilityLabel(strings.t(.dossiersFieldStance))
                 }
             }
@@ -100,8 +100,7 @@ struct ResearchDossierEvidenceView: View {
             if let source = item?.source, source.documentId != nil || source.contentSha256 != nil {
                 Text(
                     strings.t(
-                        "dossiers.documentAnchor",
-                        [
+                        .dossiersDocumentAnchor, [
                             "id": source.documentId?.rawValue ?? "—", "version": source.documentVersion.map(String.init) ?? "—",
                             "passage": source.passageOrdinal.map(String.init) ?? "—",
                             "hash": source.contentSha256 ?? "—",

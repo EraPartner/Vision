@@ -3,7 +3,8 @@ import Foundation
 public enum RuleKind: String, Sendable {
     /// No baseline: every hit needs `// lint:allow <rule> <reason>`.
     case strict
-    /// Counted per file in apps/native/lint-baseline.txt; the total per rule may only go down.
+    /// Counted per file in apps/native/lint-baseline.txt; the total per rule may only go down. For a
+    /// new rule whose hits cannot all be fixed at once; no rule needs it since ADR-303.
     case ratchet
 }
 
@@ -160,7 +161,7 @@ public let lintRules: [LintRule] = {
     let equalsLiteral = Pattern(#"==\s*""#)
     let caseLiteral = Pattern(#"\bcase\s+""#)
     let taskStart = #"\bTask(?:\.detached)?\s*(?:<[^{]*>\s*)?(?:\([^{]*\)\s*)?\{"#
-    let droppedTask = Pattern(#"(?<!-> )(?<!: )(?<!= )(?<!return )(?<!await )(?<!\()"# + taskStart)
+    let droppedTask = Pattern(#"(?<!-> )(?<!: )(?<!= )(?<!return )(?<!await )(?<!\?\? )(?<!\()"# + taskStart)
     let discardedTask = Pattern(#"\b_\s*=\s*"# + taskStart)
     let isolationClaim = Pattern(#"\bassumeIsolated\b"#)
     let unknownDefault = Pattern(#"@unknown\s+default\s*:"#)
@@ -169,7 +170,7 @@ public let lintRules: [LintRule] = {
     let publicType = Pattern(#"\bpublic\s+(?:(?:final|open)\s+)?(?:class|struct|enum|actor)\b"#)
     let emptyCatch = Pattern(#"\bcatch\s*\{\s*\}"#)
     let discardedTry = Pattern(
-        #"(?:^\s*|;\s*|\b_\s*=\s*|\b(?:Task|defer|else|do|if|for)\b[^{]*(?<!\()\{\s*)try\?"#)
+        #"(?:^\s*|;\s*|\b_\s*=\s*|\b(?:(?:Event)?Task|defer|else|do|if|for)\b[^{]*(?<!\()\{\s*)try\?"#)
     let cleanup = Pattern(#"\btry\?.*(?:\.close\(|\.remove(?:Item)?\(|\bTask\.sleep\b)"#)
     let rawKey = Pattern(#"\bt\(\s*""#)
     let consoleOutput = Pattern(#"(?<![.\w])(?:print|debugPrint|fputs|NSLog)\s*\("#)
@@ -217,11 +218,11 @@ public let lintRules: [LintRule] = {
         // A misspelled word compiles and never matches; an enum case does not compile. One character
         // (`"/"`, `"\n"`) is what a scanner looks for, which has no name: `WordLiterals` leaves it out.
         rule(
-            stringCompareRule, .ratchet, #"== "literal" and case "literal""#, needles: ["==", "case"]
+            stringCompareRule, .strict, #"== "literal" and case "literal""#, needles: ["==", "case"]
         ) { code, _ in
             equalsLiteral.test(code) || caseLiteral.test(code)
         },
-        simple("any-view", .ratchet, "AnyView type erasure", needles: ["AnyView"], #"\bAnyView\s*\("#),
+        simple("any-view", .strict, "AnyView type erasure", needles: ["AnyView"], #"\bAnyView\s*\("#),
         // Memory-safety containment (ADR-274): the raw SQLite FFI is the only unsafe surface.
         // Strict everywhere, including Persistence: every hit needs a line-level reason.
         simple("unsafe-bitcast", .strict, "unsafeBitCast", needles: ["unsafeBitCast"], #"\bunsafeBitCast\b"#),
@@ -250,12 +251,12 @@ public let lintRules: [LintRule] = {
         // is stored, returned, passed on or awaited, and not a declaration that ends in a task type
         // (`-> Task<A, B> {`). `_ = Task {` drops it too.
         rule(
-            "fire-and-forget-task", .ratchet,
-            "a Task whose handle is dropped (keep the handle, use .task, or ViewTask.start for a view's event)",
+            "fire-and-forget-task", .strict,
+            "a Task whose handle is dropped (keep the handle, use .task, or EventTask.start for an event)",
             needles: ["Task"]
         ) { code, _ in droppedTask.test(code) || discardedTask.test(code) },
         simple(
-            "raw-lock", .ratchet, "NSLock / DispatchSemaphore (use Mutex, which the compiler checks)",
+            "raw-lock", .strict, "NSLock / DispatchSemaphore (use Mutex, which the compiler checks)",
             needles: ["Lock", "lock", "Semaphore", "mutex"],
             #"\b(?:NSLock|NSRecursiveLock|NSCondition|DispatchSemaphore|os_unfair_lock|pthread_mutex_t)\s*\("#),
         // A failure that nobody sees (ADR-290): the launch price refresh failed on every start for
@@ -284,7 +285,7 @@ public let lintRules: [LintRule] = {
             #"\bCalendar\.(?:current|autoupdatingCurrent)\b|\b(?:calendar:|Calendar\s*=)\s*\.(?:current|autoupdatingCurrent)\b"#),
         // A declaration nothing names. Found over the whole tree by `DeadDeclarations`, not per line.
         rule(
-            deadDeclarationRule, .ratchet, "a declaration whose name occurs nowhere else (remove it)", needles: []
+            deadDeclarationRule, .strict, "a declaration whose name occurs nowhere else (remove it)", needles: []
         ) { _, _ in false },
         // SQLite's own operators on exact decimals. Found in the SQL strings by `SQLDecimalRule`.
         rule(sqlDecimalRule, .strict, "SQLite arithmetic, comparison or order on an exact decimal", needles: []) { _, _ in
@@ -293,7 +294,7 @@ public let lintRules: [LintRule] = {
         // An exception that excuses nothing: the code was fixed, or the rule's name is misspelled.
         // Reported by `NativeLint.scan`, which knows which comments suppressed a hit.
         rule(
-            unusedAllowRule, .ratchet, "a lint:allow that suppresses nothing (remove the comment)", needles: []
+            unusedAllowRule, .strict, "a lint:allow that suppresses nothing (remove the comment)", needles: []
         ) { _, _ in false },
         // Tests: a switched-off test and a fixed wait both hide a failure.
         simple(
@@ -301,11 +302,11 @@ public let lintRules: [LintRule] = {
             needles: ["abled(", "withKnownIssue", "XCTSkip"],
             #"@(?:Test|Suite)\b.*\.(?:disabled\(|enabled\(\s*if\b)|\bwithKnownIssue\b|\bXCTSkip"#),
         simple(
-            "test-sleep", .ratchet, "a fixed wait in a test (await the condition or inject the clock)", scope: .tests,
+            "test-sleep", .strict, "a fixed wait in a test (await the condition or inject the clock)", scope: .tests,
             needles: ["sleep"], #"\b(?:Task|Thread)\.sleep\b|\busleep\s*\("#),
         // Exhaustiveness: the compiler should force it over the project's own enums.
         rule(
-            switchDefaultRule, .ratchet,
+            switchDefaultRule, .strict,
             "default: in a switch over an enum (name every case; @unknown default excepted)", needles: ["default"]
         ) { code, _ in
             // `default:` at statement position only: an argument label (`binding(id, path, default: x)`)
@@ -315,7 +316,7 @@ public let lintRules: [LintRule] = {
         },
         // Public-API Sendable audit: conform on the declaration line (struct/enum/class/actor).
         rule(
-            "public-sendable", .ratchet, "public type without explicit Sendable on its declaration line",
+            "public-sendable", .strict, "public type without explicit Sendable on its declaration line",
             needles: ["public"]
         ) { code, _ in
             let utf16 = code.utf16
@@ -343,7 +344,7 @@ public let lintRules: [LintRule] = {
         // Localization keys (ADR-274): catalog lookups go through the generated key type. The app
         // target (VisionNative/) is not checked.
         rule(
-            "raw-string-key", .ratchet, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("]
+            "raw-string-key", .strict, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("]
         ) { code, file in
             !file.hasPrefix("apps/native/VisionNative/") && rawKey.test(code)
         },

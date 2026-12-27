@@ -245,7 +245,7 @@ struct PortfolioTickerView: View {
                             get: { overrides[investment.id] ?? (investment.showInTicker != false) },
                             set: { value in
                                 overrides[investment.id] = value
-                                Task {
+                                EventTask.start {
                                     let saved = await editing.setTicker(id: investment.id, visible: value)
                                     if !saved { overrides.removeValue(forKey: investment.id) }
                                 }

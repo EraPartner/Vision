@@ -244,6 +244,7 @@ public enum VisionFormat: Sendable {
     /// The zone-less timestamp parsers, one set per time zone.
     // lint:allow unchecked-sendable cache guarded by an NSLock
     private final class LocalTimestampParsers: @unchecked Sendable {
+        // lint:allow raw-lock the callers keep the parsers, which cannot leave a Mutex
         private let lock = NSLock()
         private var byZone: [TimeZone: [DateFormatter]] = [:]
 

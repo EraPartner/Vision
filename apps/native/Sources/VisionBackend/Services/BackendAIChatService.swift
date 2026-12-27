@@ -106,7 +106,7 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService, Send
     func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error> {
         let (chat, epoch) = (self.chat, scope.epoch)
         let (stream, continuation) = AsyncThrowingStream<AIChatEvent, any Error>.makeStream()
-        let task = Task {  // lint:allow fire-and-forget-task the stream's onTermination cancels it
+        let task = Task {
             let body: AiChatArea.ChatBody
             do {
                 body = try AiChatArea.parseChatBody(try JSONValue(encoding: request.raw))

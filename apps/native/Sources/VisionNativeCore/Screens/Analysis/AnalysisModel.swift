@@ -369,7 +369,7 @@ public final class AnalysisModel: Sendable {
     }
     private func queueLibrary() {
         guard !batching else { return }
-        Task { [weak self] in await self?.loadSavedList() }
+        EventTask.start { [weak self] in await self?.loadSavedList() }
     }
     public func invalidate() {
         catalogRevision = UUID()
@@ -380,7 +380,7 @@ public final class AnalysisModel: Sendable {
         invalidateQueryReads()
         activeRequest = nil
         proposalPreview = nil
-        Task { [weak self] in await self?.load(force: true) }
+        EventTask.start { [weak self] in await self?.load(force: true) }
     }
     public func resetForVisit() {
         let request = activeRequest
@@ -408,7 +408,7 @@ public final class AnalysisModel: Sendable {
         changed(query: true)
         if let request {
             let service = service
-            Task { _ = try? await service.analysisCancel(requestId: request) }  // lint:allow discarded-error the service logs its failure
+            EventTask.start { _ = try? await service.analysisCancel(requestId: request) }  // lint:allow discarded-error the service logs its failure
         }
     }
     /// Every field of the analysis being written, back to a new analysis; one place, so that nothing of

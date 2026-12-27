@@ -142,7 +142,7 @@ struct AIChatStatusBanner: View {
             OllamaConnectionDetails(status: status, strings: strings)
             FlowLayout(spacing: 10) {
                 Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
-                    Task { await model.retryStatus() }
+                    EventTask.start { await model.retryStatus() }
                 }
                 .buttonStyle(.visionOutline)
                 .disabled(model.isLoadingStatus)

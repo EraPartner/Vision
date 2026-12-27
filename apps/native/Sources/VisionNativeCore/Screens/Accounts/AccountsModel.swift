@@ -384,7 +384,7 @@ public final class AccountsModel: Sendable {
     }
 
     public func typeLabel(_ account: OpenAPI.Account) -> String {
-        strings.t("accounts.type.\(account.type.rawValue)")
+        strings.t(.accountsType, of: account.type.rawValue)
     }
 
     /// The drift chip; none for wallets and exchanges.
@@ -456,18 +456,18 @@ public final class AccountsModel: Sendable {
         guard let account = account(id) else { return }
         var tasks: [Task<Void, Never>] = []
         if AccountKinds.isPortfolio(account) {
-            tasks.append(
-                Task { [weak self] in
-                    guard let self else { return }
-                    await self.loadPortfolio()
-                })
+            let portfolio = Task { [weak self] in
+                guard let self else { return }
+                await self.loadPortfolio()
+            }
+            tasks.append(portfolio)
         }
         if !AccountKinds.isHoldingsOnly(account) {
-            tasks.append(
-                Task { [weak self] in
-                    guard let self else { return }
-                    await self.loadPlanned(id, force: force)
-                })
+            let planned = Task { [weak self] in
+                guard let self else { return }
+                await self.loadPlanned(id, force: force)
+            }
+            tasks.append(planned)
         }
         if AccountKinds.canViewTransactions(account) {
             await loadLedger(id, force: force)
@@ -504,10 +504,10 @@ public final class AccountsModel: Sendable {
         var entries = [
             AccountDetailEntry(labelKey: "accounts.field.type", value: typeLabel(account)),
             AccountDetailEntry(labelKey: "accounts.field.currency", value: account.currency.rawValue),
-            AccountDetailEntry(labelKey: "accounts.field.owner", value: strings.t("accounts.owner.\(account.owner.rawValue)")),
+            AccountDetailEntry(labelKey: "accounts.field.owner", value: strings.t(.accountsOwner, of: account.owner.rawValue)),
             AccountDetailEntry(
                 labelKey: "accounts.field.liquidityClass",
-                value: strings.t("accounts.liquidity.\(account.liquidityClass.rawValue)")),
+                value: strings.t(.accountsLiquidity, of: account.liquidityClass.rawValue)),
         ]
         if let institution = account.institution, !institution.isEmpty {
             entries.append(AccountDetailEntry(labelKey: "accounts.field.institution", value: institution))
@@ -673,8 +673,7 @@ public final class AccountsModel: Sendable {
     public var plannedTruncatedText: String? {
         guard let planned, planned.total > planned.rows.count else { return nil }
         return strings.t(
-            "accounts.detail.upcomingPlannedTruncated",
-            ["shown": String(planned.rows.count), "total": String(planned.total)])
+            .accountsDetailUpcomingPlannedTruncated, ["shown": String(planned.rows.count), "total": String(planned.total)])
     }
 
     // MARK: After a change elsewhere

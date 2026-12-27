@@ -102,7 +102,7 @@ struct CSVDropzone: View {
         // `data-dropzone`: this drop is the dropzone's, not the screen's.
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, url.isFileURL else { return false }
-            Task {
+            EventTask.start {
                 switch await ImportFile.read(url) {
                 case .success(let file): choose(file)
                 case .failure(let failure): unreadable(failure)
@@ -114,7 +114,7 @@ struct CSVDropzone: View {
         }
         .fileImporter(isPresented: $isPickerPresented, allowedContentTypes: [.commaSeparatedText]) { result in
             guard case .success(let url) = result else { return }
-            Task {
+            EventTask.start {
                 switch await ImportFile.read(url) {
                 case .success(let file): choose(file)
                 case .failure(let failure): unreadable(failure)
@@ -272,7 +272,7 @@ struct ImportCustomSetup: View {
                 .foregroundStyle(theme.secondaryLabel)
             HStack(spacing: 8) {
                 Button(strings.t(model.isSaved ? "importPage.customParser.saveChanges" : "importPage.customParser.save")) {
-                    Task { await model.saveParser() }
+                    EventTask.start { await model.saveParser() }
                 }
                 .buttonStyle(.vision(.default, size: .sm))
                 .disabled(!model.canSaveParser)
@@ -523,7 +523,7 @@ struct ImportHistoryCard: View {
                         .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button {
-                        Task { await model.refreshHistory() }
+                        EventTask.start { await model.refreshHistory() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .symbolEffect(.rotate, isActive: model.isHistoryFetching)
@@ -575,11 +575,11 @@ struct ImportHistoryCard: View {
                     .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button(strings.t(.commonPrevious)) {
-                        Task { await model.showPreviousPage() }
+                        EventTask.start { await model.showPreviousPage() }
                     }
                     .disabled(!model.canShowPreviousPage)
                     Button(strings.t(.commonNext)) {
-                        Task { await model.showNextPage() }
+                        EventTask.start { await model.showNextPage() }
                     }
                     .disabled(!model.canShowNextPage)
                 }

@@ -22,7 +22,7 @@ struct ResearchForecastScreenView: View {
             .onAppear { visible = true }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, visible, shell.destination.screen == .researchForecast else { return }
-                Task {
+                EventTask.start {
                     guard visible, shell.destination.screen == .researchForecast else { return }
                     screens.configure(settings: shell.settings)
                     await screens.load()

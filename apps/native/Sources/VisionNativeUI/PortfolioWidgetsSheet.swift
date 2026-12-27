@@ -42,7 +42,7 @@ struct PortfolioWidgetsSheet: View {
             .keyboardShortcut(.cancelAction)
             if let error {
                 Text(error).foregroundStyle(theme.destructive)
-                if !isLoaded { Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline) }
+                if !isLoaded { Button(strings.t(.commonRetry)) { EventTask.start { await reload() } }.buttonStyle(.visionOutline) }
             }
             if !isLoaded && error == nil { ProgressView().frame(maxWidth: .infinity) }
             ScrollView {
@@ -60,7 +60,7 @@ struct PortfolioWidgetsSheet: View {
                                 strings.t(widget.labelKey),
                                 isOn: Binding(
                                     get: { visible(widget.id) },
-                                    set: { value in Task { await setVisible(widget.id, value) } })
+                                    set: { value in EventTask.start { await setVisible(widget.id, value) } })
                             ).labelsHidden().toggleStyle(.visionSwitchLabelless)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -76,12 +76,12 @@ struct PortfolioWidgetsSheet: View {
             .disabled(!isLoaded || isSaving)
             HStack(spacing: 8) {
                 Group {
-                    Button(strings.t(.widgetsShowAll)) { Task { await setAll(true) } }
-                    Button(strings.t(.widgetsHideAll)) { Task { await setAll(false) } }
+                    Button(strings.t(.widgetsShowAll)) { EventTask.start { await setAll(true) } }
+                    Button(strings.t(.widgetsHideAll)) { EventTask.start { await setAll(false) } }
                 }.disabled(!isLoaded || isSaving)
                 Spacer(minLength: 0)
                 if isSaving { ProgressView().controlSize(.small) }
-                Button(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise") { Task { await reset() } }
+                Button(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise") { EventTask.start { await reset() } }
                     .disabled(!isLoaded || isSaving)
             }
             .buttonStyle(.visionOutline)

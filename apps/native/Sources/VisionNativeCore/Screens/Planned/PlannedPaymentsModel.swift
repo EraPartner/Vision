@@ -639,7 +639,7 @@ public final class PlannedPaymentsModel: Sendable {
                 }
             }
             if link === dialog { dismissLinkDialog() }
-            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+            suggestionsRefresh = Task { [weak self] in
                 await self?.loadSuggestions(force: true)
             }
         } catch {
@@ -660,7 +660,7 @@ public final class PlannedPaymentsModel: Sendable {
             let updated = try await editing.unlinkPlannedPayment(id: id, transactionId: transactionId)
             replace(updated, in: key)
             post(.success, "plannedPage.toast.unlinked", ["name": name])
-            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+            suggestionsRefresh = Task { [weak self] in
                 await self?.loadSuggestions(force: true)
             }
         } catch {

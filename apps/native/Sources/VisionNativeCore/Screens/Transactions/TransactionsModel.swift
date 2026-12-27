@@ -1407,7 +1407,7 @@ public final class TransactionsModel: Sendable {
         deletePending = true
         defer { deletePending = false }
         let service = service
-        let request = Task { try await service.deleteTransaction(id: id) }  // lint:allow fire-and-forget-task awaited below, and by the undo
+        let request = Task { try await service.deleteTransaction(id: id) }
         sentDeletes[id] = request
         do {
             _ = try await request.value

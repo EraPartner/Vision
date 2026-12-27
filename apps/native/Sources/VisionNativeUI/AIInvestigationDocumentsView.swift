@@ -20,7 +20,7 @@ struct AIInvestigationDocumentsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
                     Button(strings.t(.aiResearchAddDocument), systemImage: "paperclip") {
-                        Task { await model.uploadPickedDocument() }
+                        EventTask.start { await model.uploadPickedDocument() }
                     }.disabled(model.busy)
                     Text(strings.t(.aiResearchDocumentCount, ["count": String(model.documents.count)]))
                         .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
@@ -65,7 +65,7 @@ struct AIInvestigationDocumentsView: View {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { pendingDelete = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 pendingDelete = nil
-                Task { await model.deleteDocumentConfirmed(document.id) }
+                EventTask.start { await model.deleteDocumentConfirmed(document.id) }
             }
         }
     }

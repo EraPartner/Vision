@@ -57,6 +57,7 @@ actor StaticImportService: ImportService {
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome {
         await onProgress(ImportProgress(phase: .importing, current: 12, total: 40, imported: 10, duplicates: 1, errors: 1, percent: 30))
+        // lint:allow test-sleep an import that hangs
         if hangs { try await Task.sleep(for: .seconds(60)) }
         return .completed(ImportCompletion(total: 40, imported: 37, duplicates: 2, errors: 1))
     }

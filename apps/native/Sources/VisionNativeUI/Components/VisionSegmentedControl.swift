@@ -33,12 +33,13 @@ struct VisionElevationShadow: ViewModifier {
 
     func body(content: Content) -> some View {
         let drops = layers.value(isDark: theme.isDark).filter { !$0.inset }
-        drops.reduce(AnyView(content)) { view, layer in
-            AnyView(
-                view.shadow(
-                    color: Color(token: theme.selection.color(layer.color), opacity: layer.alpha),
-                    radius: layer.blur / 2, x: layer.x, y: layer.y))
-        }
+        content.modifier(
+            DropShadows(
+                layers: drops.map {
+                    DropShadows.Layer(
+                        color: Color(token: theme.selection.color($0.color), opacity: $0.alpha),
+                        radius: $0.blur / 2, x: $0.x, y: $0.y)
+                }))
     }
 }
 

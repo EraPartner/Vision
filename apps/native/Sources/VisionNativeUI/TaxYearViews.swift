@@ -21,7 +21,7 @@ enum TaxYearPresentation {
         {
             return name
         }
-        return strings.t("tax.household.partner." + id)
+        return strings.t(.taxHouseholdPartner, of: id)
     }
 }
 
@@ -56,7 +56,7 @@ struct TaxYearSwitcherView: View {
                 Button(
                     strings.t(.taxYearSwitcherCreateSnapshot, ["year": String(overview.year)]), systemImage: "plus"
                 ) {
-                    Task { await actions.perform(.createSnapshot) }
+                    EventTask.start { await actions.perform(.createSnapshot) }
                 }
             }
         } label: {
@@ -128,9 +128,9 @@ struct TaxMastheadView: View {
             }
             if overview.isHistorical {
                 Divider()
-                Text(strings.t("tax.historical.banner." + status + "Title", ["year": String(overview.year)]))
+                Text(strings.t(.taxHistoricalBannerTitle, of: status, ["year": String(overview.year)]))
                     .font(.headline)
-                Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
+                Text(strings.t(.taxHistoricalBannerDesc, of: status, ["year": String(overview.year)]))
                     .foregroundStyle(theme.secondaryLabel)
                 if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
                     Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.visionCaption)
@@ -138,7 +138,7 @@ struct TaxMastheadView: View {
                 HStack {
                     if !overview.hasSnapshot && overview.calculationSource != .frozen {
                         Button(strings.t(.taxYearSwitcherCreateSnapshot, ["year": String(overview.year)])) {
-                            Task { await actions.perform(.createSnapshot) }
+                            EventTask.start { await actions.perform(.createSnapshot) }
                         }.disabled(actions.isSaving)
                     }
                     Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {
@@ -166,7 +166,7 @@ struct TaxMastheadView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             VisionBadge(
-                text: strings.t("tax.masthead.status." + status),
+                text: strings.t(.taxMastheadStatus, of: status),
                 tone: status == TaxYearPresentation.filed ? .warning : status == TaxYearPresentation.live ? .primary : .secondary,
                 symbol: Self.statusSymbol(status))
         }
@@ -175,7 +175,7 @@ struct TaxMastheadView: View {
         FlowLayout(spacing: 20) {
             meta(
                 strings.t(.taxMastheadMetaRegion),
-                value: strings.t("tax.profile.region." + overview.household.region.rawValue + ".label"))
+                value: strings.t(.taxProfileRegionLabel, of: overview.household.region.rawValue))
             meta(
                 strings.t(.taxMastheadMetaMarginalRate),
                 value: overview.calculation.marginalRate.map {
@@ -247,7 +247,7 @@ struct TaxMarkFiledSheet: View {
     private func confirm() {
         guard TaxYearMutation.canFile(overview) else { return }
         let value = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task { if await actions.perform(.file(reference: value.isEmpty ? nil : value)) { close() } }
+        EventTask.start { if await actions.perform(.file(reference: value.isEmpty ? nil : value)) { close() } }
     }
 }
 
@@ -335,7 +335,7 @@ struct TaxHistorySheet: View {
         ]
         var lines = sections.compactMap { key -> String? in
             guard let value = changes[key] else { return nil }
-            return shell.strings.t("tax.history.household.section." + key) + ": " + householdSection(key, value)
+            return shell.strings.t(.taxHistoryHouseholdSection, of: key) + ": " + householdSection(key, value)
         }
         let rest = changes.keys.filter { !sections.contains($0) }.sorted()
         if !rest.isEmpty {
@@ -361,30 +361,27 @@ struct TaxHistorySheet: View {
                 let id = partner["id"]?.stringValue ?? "A"
                 let name = partner["displayName"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 return strings.t(
-                    "tax.history.household.partnerSummary",
-                    [
-                        "partner": name.flatMap { $0.isEmpty ? nil : $0 } ?? strings.t("tax.household.partner." + id),
+                    .taxHistoryHouseholdPartnerSummary, [
+                        "partner": name.flatMap { $0.isEmpty ? nil : $0 } ?? strings.t(.taxHouseholdPartner, of: id),
                         "count": String(activities.count), "gross": money(gross),
                     ])
             }.joined(separator: "; ")
         case .relationship:
             return strings.t(
-                "tax.history.household.eventsSummary", ["count": String(value["events"]?.arrayValue?.count ?? 0)])
+                .taxHistoryHouseholdEventsSummary, ["count": String(value["events"]?.arrayValue?.count ?? 0)])
         case .dependents:
             return strings.t(
-                "tax.history.household.dependentsSummary",
-                [
+                .taxHistoryHouseholdDependentsSummary, [
                     "children": VisionFormat.plain(value["children"]?.decimalValue ?? 0),
                     "others": VisionFormat.plain(value["otherPersons"]?.decimalValue ?? 0),
                 ])
         case .home:
             return strings.t(
-                "tax.history.household.homeSummary",
-                [
+                .taxHistoryHouseholdHomeSummary, [
                     "cadastral": money(value["cadastralIncome"]?.decimalValue ?? 0),
                     "interest": money(value["mortgageInterestPaid"]?.decimalValue ?? 0),
                 ])
-        case .region: return strings.t("tax.profile.region." + (value.stringValue ?? "") + ".label")
+        case .region: return strings.t(.taxProfileRegionLabel, of: value.stringValue ?? "")
         case .communalSurchargePercent:
             return VisionFormat.percent(value.decimalValue ?? 0, locale: shell.settings.numberFormat.locale)
         case .taxIncomeCategoryIds:

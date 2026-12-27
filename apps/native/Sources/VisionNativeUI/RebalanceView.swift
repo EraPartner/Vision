@@ -52,7 +52,7 @@ public struct RebalanceView: View, Sendable {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingPlan = nil }
             VisionDialogAction(strings.t(.rebalancePlanDelete), role: .destructive) {
-                Task { await model.deletePlan() }
+                EventTask.start { await model.deletePlan() }
             }
         }
     }
@@ -73,11 +73,11 @@ public struct RebalanceView: View, Sendable {
             if model.isLoadingInputs || model.isLoadingPlans { ProgressView().controlSize(.small) }
             if let error = model.inputsError {
                 Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload() } }.buttonStyle(.visionOutline)
             }
             if let error = model.plansError {
                 Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload() } }.buttonStyle(.visionOutline)
             }
             let weights = allocationWeights
             if !weights.isEmpty {
@@ -123,7 +123,7 @@ public struct RebalanceView: View, Sendable {
             entries.append(
                 .option(
                     VisionSelectOption(
-                        value: "model:\(preset.rawValue)", title: strings.t("rebalance.model.\(preset.rawValue)"))))
+                        value: "model:\(preset.rawValue)", title: strings.t(.rebalanceModel, of: preset.rawValue))))
         }
         if !model.plans.isEmpty {
             entries.append(.separator)
@@ -155,7 +155,7 @@ public struct RebalanceView: View, Sendable {
     }
     var computeButton: some View {
         Button {
-            Task { await model.compute() }
+            EventTask.start { await model.compute() }
         } label: {
             HStack {
                 if model.isComputing {
@@ -180,8 +180,7 @@ public struct RebalanceView: View, Sendable {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Text(
                     strings.t(
-                        "rebalance.commitment.minimum",
-                        ["amount": money(value.minimumProjectedBalance), "date": value.minimumDate])
+                        .rebalanceCommitmentMinimum, ["amount": money(value.minimumProjectedBalance), "date": value.minimumDate])
                 )
                 .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
             }

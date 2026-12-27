@@ -146,11 +146,11 @@ struct NativeSettingsAIView: View {
                     )
                     .textFieldStyle(.vision).font(.visionBody.monospaced()).accessibilityLabel(status.label)
                     Button(strings.t(.settingsResearchSave)) {
-                        Task { await model.saveProviderKey(status.provider) }
+                        EventTask.start { await model.saveProviderKey(status.provider) }
                     }.buttonStyle(.visionOutline).disabled(!model.canSaveKey(status.provider))
                     if status.source == .settings {
                         Button(strings.t(.settingsResearchClear)) {
-                            Task { await model.clearProviderKey(status.provider) }
+                            EventTask.start { await model.clearProviderKey(status.provider) }
                         }.buttonStyle(NativeSettingsGhostButtonStyle()).disabled(!model.canClearKey(status.provider))
                     }
                 }

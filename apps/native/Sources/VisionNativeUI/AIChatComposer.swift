@@ -81,7 +81,7 @@ struct AIChatComposer: View {
     }
     private func send() {
         guard model.canSend else { return }
-        Task { await model.send() }
+        EventTask.start { await model.send() }
     }
 }
 
@@ -170,7 +170,7 @@ private struct AIChatDraftEditor: NSViewRepresentable {
                 200, max(44, ceil(layout.usedRect(for: container).height + 2 * editor.textContainerInset.height)))
             guard abs(parent.height - newHeight) > 1 else { return }
             let parent = parent
-            Task { @MainActor in parent.height = newHeight }
+            EventTask.start { parent.height = newHeight }
         }
     }
 }

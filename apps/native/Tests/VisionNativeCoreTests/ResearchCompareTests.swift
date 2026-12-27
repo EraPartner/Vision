@@ -110,10 +110,7 @@ struct ResearchCompareTests {
                 route: DestinationURL.Link(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
         }
         await transport.waitForScorecardPause()
-        for _ in 0..<200 {
-            if model.presentation != nil { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        _ = await becomesTrue { model.presentation != nil }
         #expect(model.presentation != nil && !model.isLoading && model.fundamentalsLoading)
         #expect(await transport.presentations.count == 1)
         await transport.releaseScorecard()

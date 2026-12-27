@@ -66,7 +66,7 @@ struct PortfolioImportConfigFields: View {
                             selection: $config.numberFormat,
                             options: VisionSelectOption<String>.pairs(
                                 ["auto", "decimal_dot", "decimal_comma"].map {
-                                    ($0, strings.t("importPage.numberFormat." + $0))
+                                    ($0, strings.t(.importPageNumberFormat, of: $0))
                                 }), accessibilityLabel: strings.t(.importPageNumberFormatLabel), expands: true)
                         Text(strings.t(.importPageNumberFormatHint)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
@@ -87,7 +87,7 @@ struct PortfolioImportConfigFields: View {
                             selection: $config.defaultAssetClass,
                             options: VisionSelectOption<String>.pairs(
                                 PortfolioAssetKinds.all.map {
-                                    ($0.rawValue, strings.t("portfolio.assetClass." + $0.rawValue))
+                                    ($0.rawValue, strings.t(.portfolioAssetClass, of: $0.rawValue))
                                 }),
                             accessibilityLabel: strings.t(.portfolioImportDefaultAssetClass), expands: true)
                     }
@@ -95,7 +95,7 @@ struct PortfolioImportConfigFields: View {
                         VisionSelect(
                             selection: $config.defaultType,
                             options: VisionSelectOption<String>.pairs(
-                                types.map { ($0, strings.t("portfolio.txnType." + $0)) }),
+                                types.map { ($0, strings.t(.portfolioTxnType, of: $0)) }),
                             accessibilityLabel: strings.t(.portfolioImportDefaultType), expands: true)
                     }
                     ForEach(columns, id: \.0) { key, path, required in mapping(key, path: path, required: required) }
@@ -130,7 +130,7 @@ struct PortfolioImportConfigFields: View {
                                             }),
                                         options: VisionSelectOption<String>.pairs(
                                             [("", strings.t(.portfolioImportTypeMappingAuto))]
-                                                + types.map { ($0, strings.t("portfolio.txnType." + $0)) }),
+                                                + types.map { ($0, strings.t(.portfolioTxnType, of: $0)) }),
                                         accessibilityLabel: raw, expands: true)
                                 }
                             }
@@ -140,7 +140,7 @@ struct PortfolioImportConfigFields: View {
                 if !duplicates.isEmpty {
                     Text(
                         strings.t(
-                            "portfolioImport.duplicateColumnsWarning", ["columns": duplicates.joined(separator: ", ")])
+                            .portfolioImportDuplicateColumnsWarning, ["columns": duplicates.joined(separator: ", ")])
                     )
                     .font(.visionCallout).foregroundStyle(theme.warning)
                 }
@@ -161,11 +161,11 @@ struct PortfolioImportConfigFields: View {
         field("portfolioImport.col." + key, required: required) {
             let binding = Binding(get: { config[keyPath: path] }, set: { config[keyPath: path] = $0 })
             if headers.isEmpty {
-                TextField(strings.t("portfolioImport.col." + key), text: binding).textFieldStyle(.vision)
+                TextField(strings.t(.portfolioImportCol, of: key), text: binding).textFieldStyle(.vision)
             } else {
                 VisionSelect(
                     selection: binding, options: mappingOptions(current: binding.wrappedValue),
-                    accessibilityLabel: strings.t("portfolioImport.col." + key), expands: true)
+                    accessibilityLabel: strings.t(.portfolioImportCol, of: key), expands: true)
             }
         }
     }

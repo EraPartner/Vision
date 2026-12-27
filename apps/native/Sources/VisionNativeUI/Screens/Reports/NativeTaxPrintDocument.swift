@@ -95,8 +95,8 @@ public struct NativeTaxPrintSectionView: View, Sendable {
                 if !overview.isHistorical {
                     ForEach(uniqueIssues, id: \.code) { issue in
                         Text(
-                            "• " + strings.t("tax.household.issue.severity." + issue.severity.rawValue) + ": "
-                                + strings.t("tax.household.issue." + issue.code.rawValue)
+                            "• " + strings.t(.taxHouseholdIssueSeverity, of: issue.severity.rawValue) + ": "
+                                + strings.t(.taxHouseholdIssue, of: issue.code.rawValue)
                         ).font(.visionCallout)
                     }
                 }

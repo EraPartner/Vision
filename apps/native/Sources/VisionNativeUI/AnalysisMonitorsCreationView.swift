@@ -45,14 +45,14 @@ struct AnalysisMonitorsCreationView: View {
                     }
                     Text(strings.t(.monitorsBaselineHint)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     AnalysisMonitorsScheduleView(draft: draft, strings: strings, update: model.updateNew, focus: $focus)
-                    Button(strings.t(.monitorsCreate), systemImage: "plus") { Task { await model.create() } }
+                    Button(strings.t(.monitorsCreate), systemImage: "plus") { EventTask.start { await model.create() } }
                         .buttonStyle(.visionPrimary)
                 }
             }
             .disabled(model.isBusy)
             .onSubmit {
                 guard model.hasNewTarget, !model.isBusy else { return }
-                Task { await model.create() }
+                EventTask.start { await model.create() }
             }
             .onChange(of: model.validationRevision) { _, _ in
                 if !model.validationIsEdit { focus = model.validation }
@@ -127,7 +127,7 @@ struct AnalysisMonitorsCreationView: View {
         VStack(alignment: .leading, spacing: 8) {
             VisionSegmentedControl(
                 selection: Binding(get: { draft.operator }, set: { value in model.updateNew { $0.operator = value } }),
-                values: AnalysisMonitorOperator.allCases, title: { strings.t("monitors." + $0.rawValue) },
+                values: AnalysisMonitorOperator.allCases, title: { strings.t(.monitors, of: $0.rawValue) },
                 label: strings.t(.monitorsOperator))
             VStack(alignment: .leading, spacing: 4) {
                 Text(strings.t(.monitorsThreshold)).font(.visionCaption)

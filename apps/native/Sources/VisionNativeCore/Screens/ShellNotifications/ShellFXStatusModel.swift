@@ -14,7 +14,7 @@ import Observation
     public var isOnline = true {
         didSet {
             if isOnline, !oldValue, pendingRefresh, active {
-                Task { [weak self] in await self?.runRefreshIfPending() }
+                EventTask.start { [weak self] in await self?.runRefreshIfPending() }
             }
         }
     }

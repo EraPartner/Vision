@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import VisionNativeCore
 
 @MainActor
 final class PortfolioConnectivity {
@@ -9,7 +10,7 @@ final class PortfolioConnectivity {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
-            Task { @MainActor in receive(online) }
+            EventTask.start { receive(online) }
         }
         monitor.start(queue: DispatchQueue(label: "vision.portfolio.connectivity"))
         self.monitor = monitor

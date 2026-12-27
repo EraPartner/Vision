@@ -55,7 +55,7 @@ public struct NativeSettingsInsightsView: View, Sendable {
                         strings.t(.transfersIncludeTransfers),
                         isOn: Binding(
                             get: { model.includeTransfers },
-                            set: { value in Task { await model.setIncludeTransfers(value) } })
+                            set: { value in EventTask.start { await model.setIncludeTransfers(value) } })
                     )
                     .labelsHidden().toggleStyle(.visionSwitchLabelless)
                 }

@@ -10,12 +10,12 @@ struct AnalysisMonitorsRulesView: View {
     @ViewBuilder
     private func rowActions(_ rule: AnalysisMonitorRule) -> some View {
         Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
-            Task { await model.check(rule) }
+            EventTask.start { await model.check(rule) }
         }.disabled(model.isBusy)
         Button(
             strings.t(rule.enabled ? "monitors.disable" : "monitors.enable"),
             systemImage: rule.enabled ? "pause" : "play"
-        ) { Task { await model.toggle(rule) } }
+        ) { EventTask.start { await model.toggle(rule) } }
         Divider()
         Button(strings.t(.monitorsDelete), role: .destructive) {
             model.deletingRule = rule
@@ -47,7 +47,7 @@ struct AnalysisMonitorsRulesView: View {
                                         Text(rule.title).font(.headline).multilineTextAlignment(.leading)
                                         Text(
                                             rule.targetLabel + " · "
-                                                + strings.t("monitors.status." + (rule.lastStatus ?? "never")) + " · "
+                                                + strings.t(.monitorsStatus, of: rule.lastStatus ?? "never") + " · "
                                                 + strings.t(rule.enabled ? "monitors.enabled" : "monitors.disabled")
                                         )
                                         .font(.visionCaption).foregroundStyle(theme.secondaryLabel).multilineTextAlignment(.leading)
@@ -181,8 +181,7 @@ struct AnalysisMonitorsNotificationsView: View {
             if item.previousValue != nil || item.currentValue != nil {
                 Text(
                     strings.t(
-                        "monitors.valueChange",
-                        [
+                        .monitorsValueChange, [
                             "previous": AnalysisMonitorPresentation.value(item.previousValue),
                             "current": AnalysisMonitorPresentation.value(item.currentValue),
                         ])
@@ -190,7 +189,7 @@ struct AnalysisMonitorsNotificationsView: View {
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel).monospacedDigit().textSelection(.enabled)
             }
             if item.readAt == nil {
-                Button(strings.t(.monitorsMarkRead)) { Task { await model.markRead(item) } }.buttonStyle(.visionOutline)
+                Button(strings.t(.monitorsMarkRead)) { EventTask.start { await model.markRead(item) } }.buttonStyle(.visionOutline)
                     .controlSize(.small).disabled(model.isBusy)
             }
         }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)

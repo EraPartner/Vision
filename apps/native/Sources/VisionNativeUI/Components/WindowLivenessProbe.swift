@@ -68,6 +68,6 @@ struct WindowLivenessProbe: NSViewRepresentable {
         guard live != lastReported else { return }
         lastReported = live
         // Deferred: the first report arrives while SwiftUI is still applying a view update.
-        Task { @MainActor [weak self] in self?.onChange(live) }
+        EventTask.start { [weak self] in self?.onChange(live) }
     }
 }

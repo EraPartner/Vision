@@ -61,7 +61,7 @@ public struct RecipientsView: View, Sendable {
         }
         // Back, forward or a link changed the route's view, search or sort.
         .onChange(of: model.tableKey) { _, _ in
-            Task { await model.load() }
+            EventTask.start { await model.load() }
         }
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {
@@ -73,7 +73,7 @@ public struct RecipientsView: View, Sendable {
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? RecipientsModel.noticeDuration,
-                action: { Task { await model.performPendingAction() } },
+                action: { EventTask.start { await model.performPendingAction() } },
                 clear: { model.clearNotice($0) },
                 bindsUndoShortcut: model.actionIsUndo)
         }
@@ -91,11 +91,11 @@ public struct RecipientsView: View, Sendable {
             }
             Toggle(
                 strings.t(.commonIncludeInactive),
-                isOn: Binding(get: { model.showAll }, set: { on in Task { await model.setShowAll(on) } }))
+                isOn: Binding(get: { model.showAll }, set: { on in EventTask.start { await model.setShowAll(on) } }))
             Toggle(
                 strings.t(.recipientsUncategorizedOnly),
                 isOn: Binding(
-                    get: { model.uncategorizedOnly }, set: { on in Task { await model.setUncategorizedOnly(on) } }))
+                    get: { model.uncategorizedOnly }, set: { on in EventTask.start { await model.setUncategorizedOnly(on) } }))
         } label: {
             Label(strings.t(.txPageViewMenu), systemImage: "slider.horizontal.3")
         }
@@ -107,7 +107,7 @@ public struct RecipientsView: View, Sendable {
     private var moreMenu: some View {
         Menu {
             Button {
-                Task { await model.openMerge() }
+                EventTask.start { await model.openMerge() }
             } label: {
                 Label(strings.t(.mergeTitle), systemImage: "link")
             }
@@ -139,7 +139,7 @@ public struct RecipientsView: View, Sendable {
                 message: strings.t(.recipientsPageError, ["msg": error.localizedDescription]),
                 strings: strings
             ) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
         } else {
             AdminCard(padding: 0) {
@@ -161,7 +161,7 @@ public struct RecipientsView: View, Sendable {
                 guard next != current else { return }
                 let clearsAll = current.showsClearAll && !next.showsClearAll
                 guard next.sort == current.sort, !clearsAll else {
-                    Task { await model.apply(next) }
+                    EventTask.start { await model.apply(next) }
                     return
                 }
                 if next.filters != current.filters {
@@ -175,7 +175,7 @@ public struct RecipientsView: View, Sendable {
                 if next.search != current.search {
                     model.searchText = next.search
                     // The × clears at once; typing waits for the debounce.
-                    if next.search.isEmpty { Task { await model.commitSearch() } }
+                    if next.search.isEmpty { EventTask.start { await model.commitSearch() } }
                 }
             })
     }
@@ -193,7 +193,7 @@ public struct RecipientsView: View, Sendable {
                 EmptyView()
             }
         }
-        .rowAppeared { id in Task { await model.rowAppeared(id) } }
+        .rowAppeared { id in EventTask.start { await model.rowAppeared(id) } }
         .rowDoubleClicked { payee in
             if model.editingId != payee.id { model.startEditing(payee) }
         }
@@ -222,7 +222,7 @@ public struct RecipientsView: View, Sendable {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button(strings.t(.commonRetry)) {
-                    Task { await model.loadMore() }
+                    EventTask.start { await model.loadMore() }
                 }
                 .buttonStyle(.visionOutline)
                 .disabled(model.isFetchingMore)
@@ -293,7 +293,7 @@ public struct RecipientsView: View, Sendable {
                     text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
                 )
                 .textFieldStyle(.vision)
-                .onSubmit { Task { await model.saveEditing() } }
+                .onSubmit { EventTask.start { await model.saveEditing() } }
                 .onExitCommand { model.cancelEditing() }
                 .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
             }
@@ -353,7 +353,7 @@ public struct RecipientsView: View, Sendable {
             CategoryPicker(
                 pickers: shell.transactions.pickers, value: payee.defaultCategoryId, strings: strings
             ) { categoryId in
-                Task { await model.setDefaultCategory(payee, to: categoryId) }
+                EventTask.start { await model.setDefaultCategory(payee, to: categoryId) }
             }
             .accessibilityLabel("\(strings.t(.recipientsPageColCategory)): \(payee.name)")
         } else {
@@ -371,7 +371,7 @@ public struct RecipientsView: View, Sendable {
                     text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
                 )
                 .textFieldStyle(.vision)
-                .onSubmit { Task { await model.saveEditing() } }
+                .onSubmit { EventTask.start { await model.saveEditing() } }
                 .onExitCommand { model.cancelEditing() }
                 .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
             }
@@ -392,7 +392,7 @@ public struct RecipientsView: View, Sendable {
         if isEditing(payee) {
             HStack(spacing: 4) {
                 Button {
-                    Task { await model.saveEditing() }
+                    EventTask.start { await model.saveEditing() }
                 } label: {
                     Image(systemName: "checkmark")
                 }
@@ -425,20 +425,20 @@ public struct RecipientsView: View, Sendable {
         }
         Divider()
         Button {
-            Task { await model.openRules(payee) }
+            EventTask.start { await model.openRules(payee) }
         } label: {
             Label(strings.t(.recipientPatternsTitle), systemImage: "text.magnifyingglass")
         }
         if payee.primaryRecipientId != nil {
             Button {
-                Task { await model.unmerge(payee) }
+                EventTask.start { await model.unmerge(payee) }
             } label: {
                 Label(strings.t(.recipientsPageUnmerge), systemImage: "arrow.triangle.branch")
             }
             .disabled(model.isUnmerging)
         }
         Button {
-            Task { await model.toggleStatus(payee) }
+            EventTask.start { await model.toggleStatus(payee) }
         } label: {
             Label(
                 strings.t(payee.isActive ? "recipientsPage.markInactive" : "recipientsPage.markActive"),
@@ -489,7 +489,7 @@ struct RecipientDialogs: ViewModifier {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(model.deleteText()?.action ?? "", role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    EventTask.start { await model.confirmDelete() }
                 }
             }
             .visionDialog(
@@ -596,7 +596,7 @@ struct PayeeAddSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitAdd() }
+        EventTask.start { await model.submitAdd() }
     }
 }
 
@@ -622,7 +622,7 @@ struct PayeeMergeSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(strings.t(.commonRetry)) {
-                        Task { await merge.retryList() }
+                        EventTask.start { await merge.retryList() }
                     }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
@@ -645,7 +645,7 @@ struct PayeeMergeSheet: View {
             Spacer()
             Button(strings.t(.mergeCancel)) { merge.cancel() }
             Button {
-                Task { await merge.confirm() }
+                EventTask.start { await merge.confirm() }
             } label: {
                 HStack(spacing: 6) {
                     if merge.isMerging { ProgressView().controlSize(.small) }
@@ -888,7 +888,7 @@ struct MatchRulesSheet: View {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelRuleDelete() }
                 VisionDialogAction(strings.t(.recipientPatternsDeleteConfirm), role: .destructive) {
-                    Task { await model.confirmRuleDelete() }
+                    EventTask.start { await model.confirmRuleDelete() }
                 }
             }
         }
@@ -927,7 +927,7 @@ struct MatchRulesSheet: View {
             Spacer(minLength: 8)
             Toggle(
                 strings.t(.recipientPatternsActiveFor, ["pattern": rule.pattern]),
-                isOn: Binding(get: { rule.isActive }, set: { _ in Task { await model.toggleRule(rule) } })
+                isOn: Binding(get: { rule.isActive }, set: { _ in EventTask.start { await model.toggleRule(rule) } })
             )
             .toggleStyle(.visionSwitchLabelless)
             .labelsHidden()
@@ -990,7 +990,7 @@ struct MatchRuleFormCard: View {
                         .onSubmit(save)
                         .accessibilityLabel(strings.t(.recipientPatternsPatternLabel))
                         Button {
-                            Task { await model.previewRule() }
+                            EventTask.start { await model.previewRule() }
                         } label: {
                             HStack(spacing: 6) {
                                 if state.isPreviewing {
@@ -1070,6 +1070,6 @@ struct MatchRuleFormCard: View {
     }
 
     private func save() {
-        Task { await model.saveRule() }
+        EventTask.start { await model.saveRule() }
     }
 }

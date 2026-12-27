@@ -49,7 +49,7 @@ public struct ExchangeRatesView: View, Sendable {
     /// The header and empty-state Refresh: a spinning icon while refreshing.
     private func refreshButton(disabled: Bool) -> some View {
         Button {
-            Task { await model.refresh() }
+            EventTask.start { await model.refresh() }
         } label: {
             Label {
                 Text(strings.t(.exchangeRatesRefresh))
@@ -121,7 +121,7 @@ public struct ExchangeRatesView: View, Sendable {
                     .foregroundStyle(theme.secondaryLabel)
                     .multilineTextAlignment(.center)
                 Button(strings.t(.commonRetry)) {
-                    Task { await model.retry() }
+                    EventTask.start { await model.retry() }
                 }
                 .buttonStyle(.visionOutline)
             }

@@ -11,7 +11,7 @@ enum ImportRunPanels {
         during work: (_ report: @escaping @Sendable (ImportProgress) -> Void) async throws -> Outcome
     ) async throws -> Outcome {
         let (panels, continuation) = AsyncStream<ImportProgress>.makeStream()
-        let delivery = Task {  // lint:allow fire-and-forget-task awaited below on every path; it ends when the stream finishes
+        let delivery = Task {
             for await panel in panels { await onProgress(panel) }
         }
         let result: Result<Outcome, any Error>

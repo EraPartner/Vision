@@ -32,7 +32,7 @@ struct AnalysisQueryBuilderView: View {
                     VisionSelect(
                         selection: Binding(get: { model.workspace }, set: { model.workspace = $0 }),
                         options: AnalysisWorkspace.allCases.map {
-                            VisionSelectOption(value: $0, title: strings.t("analysis.workspace." + $0.rawValue))
+                            VisionSelectOption(value: $0, title: strings.t(.analysisWorkspace, of: $0.rawValue))
                         },
                         accessibilityLabel: strings.t(.analysisWorkspace))
                 }
@@ -40,7 +40,7 @@ struct AnalysisQueryBuilderView: View {
             if let error = model.catalogError {
                 Text(strings.t(.analysisCatalogError)).font(.headline)
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.load(force: true, destination: shell.destination) } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.load(force: true, destination: shell.destination) } }
                     .buttonStyle(.visionOutline)
             } else if model.catalog == nil {
                 ProgressView(strings.t(.analysisCatalogLoading)).frame(maxWidth: .infinity).padding(30)
@@ -141,7 +141,7 @@ struct AnalysisQueryBuilderView: View {
                 accessibilityLabel: strings.t(.analysisFilterField, ["number": String(index + 1)]))
             VisionSelect(
                 selection: filterText(index, \.operator),
-                options: operators.map { VisionSelectOption(value: $0, title: strings.t("analysis.operator." + $0)) },
+                options: operators.map { VisionSelectOption(value: $0, title: strings.t(.analysisOperator, of: $0)) },
                 accessibilityLabel: strings.t(.analysisFilterOperator, context))
             Group {
                 if field?.type == AnalysisValueType.boolean {

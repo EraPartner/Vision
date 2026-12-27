@@ -58,7 +58,7 @@ public struct CategoriesView: View, Sendable {
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? CategoriesModel.noticeDuration,
-                action: { Task { await model.undo() } },
+                action: { EventTask.start { await model.undo() } },
                 clear: { model.clearNotice($0) },
                 bindsUndoShortcut: model.hasUndo)
         }
@@ -107,7 +107,7 @@ public struct CategoriesView: View, Sendable {
                 message: strings.t(.categoriesPageError, ["msg": error.localizedDescription]),
                 strings: strings
             ) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
         } else {
             let rows = model.rows
@@ -292,7 +292,7 @@ struct CategoryTreeRowView: View {
         }
         .disabled(!tree.canMerge(node))
         Button {
-            Task { await model.toggleStatus(node) }
+            EventTask.start { await model.toggleStatus(node) }
         } label: {
             Label(
                 strings.t(node.isActive ? "categoriesPage.markInactive" : "categoriesPage.markActive"),
@@ -379,7 +379,7 @@ struct CategoryDialogs: ViewModifier {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(shownDeleteCopy?.action ?? "", role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    EventTask.start { await model.confirmDelete() }
                 }
             }
             .onChange(of: model.pendingDelete != nil, initial: true) { _, isUp in
@@ -498,7 +498,7 @@ struct CategoryNodeSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitForm() }
+        EventTask.start { await model.submitForm() }
     }
 }
 
@@ -546,7 +546,7 @@ struct CategoryMergeSheet: View {
                 Button(strings.t(.commonCancel)) { model.closeMerge() }
                     .keyboardShortcut(.cancelAction)
                 Button {
-                    Task { await model.confirmMerge() }
+                    EventTask.start { await model.confirmMerge() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isMerging { ProgressView().controlSize(.small) }

@@ -286,7 +286,7 @@ public final class PortfolioEditingModel: Sendable {
                         "addInv.toast.added",
                         [
                             "name": draft.name,
-                            "assetClass": strings.t("portfolio.assetClass." + (draft.assetClass?.rawValue ?? "")),
+                            "assetClass": strings.t(.portfolioAssetClass, of: draft.assetClass?.rawValue ?? ""),
                         ])
                 }
                 investmentDraft = nil
@@ -302,7 +302,7 @@ public final class PortfolioEditingModel: Sendable {
                 }
                 post(
                     draft.isEditing ? "txnEdit.toast.updated" : "addPortTxn.toast.recorded",
-                    ["type": strings.t("portfolio.txnType." + draft.type.rawValue), "name": draft.investment.name])
+                    ["type": strings.t(.portfolioTxnType, of: draft.type.rawValue), "name": draft.investment.name])
                 tradeDraft = nil
                 tradeBaseline = nil
             case nil: return false

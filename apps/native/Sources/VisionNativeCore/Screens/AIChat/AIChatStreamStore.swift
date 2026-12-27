@@ -249,7 +249,7 @@ import Observation
             touch(id)
             snapshots[id] = nil
             synchronizeActiveIDs()
-            Task { await didInvalidate?(id) }
+            EventTask.start { await self.didInvalidate?(id) }
             didAnswer?(id)
             return
         }

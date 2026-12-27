@@ -26,6 +26,7 @@ enum ExchangeRatesArea {
             }
             if listed.isStale && !dbOnly {
                 // `warmCache()` in the background; its failures are only logged.
+                // lint:allow fire-and-forget-task the answer does not wait for the refresh, which logs its failure
                 Task.detached { await ExchangeRatesArea.refresh(database: database, fetcher: fetcher) }
             }
             return try HandlerResult(listed)
@@ -128,7 +129,7 @@ enum ExchangeRatesArea {
         func join(_ database: BackendDatabase, _ start: @escaping @Sendable () async -> Bool) async -> Bool {
             let key = ObjectIdentifier(database)
             if let running = running[key] { return await running.value }
-            let task = Task { await start() }  // lint:allow fire-and-forget-task awaited by every caller; ends with the two provider reads
+            let task = Task { await start() }
             running[key] = task
             let stored = await task.value
             running[key] = nil

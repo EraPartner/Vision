@@ -42,7 +42,6 @@ final class PricesService: Sendable {
             for code in wanted { runs.asked[code] = day }
             let before = runs.last
             let feeds = feeds
-            // lint:allow fire-and-forget-task awaited below and by the next run
             let task = Task<Void, Never> {
                 await before?.value
                 do {

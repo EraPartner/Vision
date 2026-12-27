@@ -228,7 +228,7 @@ enum PortfolioProjection {
         let text = NumberText.text
         let seed =
             input.seed.flatMap { $0.isEmpty ? nil : $0 }
-            ?? "pf:\(currency):\(text(horizonMonths)):\(text(paths)):\(method):\(text(forwardBlend)):\(text(monthlyContribution))"
+            ?? "pf:\(currency):\(text(horizonMonths)):\(text(paths)):\(method.rawValue):\(text(forwardBlend)):\(text(monthlyContribution))"
             + (hasScheduleOverride ? ":" + contributions.map(text).joined(separator: ",") : "")
 
         let startValue = summary.totalPortfolioValue.isNaN ? 0 : summary.totalPortfolioValue

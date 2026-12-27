@@ -37,7 +37,7 @@ struct NativeSettingsAboutView: View {
             NativeSettingsRow(title: strings.t(.settingsAppCheckForUpdates), description: applyPhaseText(updates)) {
                 HStack(spacing: 8) {
                     Button {
-                        Task { await updates.checkNow() }
+                        EventTask.start { await updates.checkNow() }
                     } label: {
                         HStack(spacing: 6) {
                             if updates.isChecking { ProgressView().controlSize(.small) }
@@ -47,7 +47,7 @@ struct NativeSettingsAboutView: View {
                     .buttonStyle(.visionOutline).disabled(updates.isChecking || updates.isApplying)
                     if let status = updates.status, !status.upToDate {
                         Button {
-                            Task { await updates.apply() }
+                            EventTask.start { await updates.apply() }
                         } label: {
                             HStack(spacing: 6) {
                                 if updates.isApplying { ProgressView().controlSize(.small) }
@@ -156,7 +156,7 @@ struct NativeSettingsAboutView: View {
                     title: strings.t(.settingsAppOnboardingWizard),
                     description: strings.t(.settingsAppOnboardingWizardHint)
                 ) {
-                    Button(strings.t(.settingsAppRestart)) { Task { await restartOnboarding() } }
+                    Button(strings.t(.settingsAppRestart)) { EventTask.start { await restartOnboarding() } }
                         .buttonStyle(.visionOutline).disabled(model.restartingOnboarding)
                 }
             }
@@ -186,7 +186,7 @@ struct NativeSettingsAboutView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel)
             VisionDialogAction(strings.t(.settingsAppResetAllConfirmAction), role: .destructive) {
-                Task { await resetPreferences() }
+                EventTask.start { await resetPreferences() }
             }
         }
         .overlay(alignment: .bottom) {

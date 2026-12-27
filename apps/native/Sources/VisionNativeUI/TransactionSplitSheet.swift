@@ -281,6 +281,6 @@ struct TransactionSplitSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitSplit() }
+        EventTask.start { await model.submitSplit() }
     }
 }

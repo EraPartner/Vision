@@ -32,7 +32,7 @@ struct PortfolioExposureView: View {
             HStack(alignment: .center, spacing: 12) {
                 VisionSegmentedControl(
                     selection: $dimension, values: Dimension.allCases,
-                    title: { shell.strings.t("portfolio.exposure." + $0.rawValue) }
+                    title: { shell.strings.t(.portfolioExposure, of: $0.rawValue) }
                 )
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(shell.strings.t(.portfolioExposureDimensionLabel))
@@ -40,13 +40,13 @@ struct PortfolioExposureView: View {
                 Spacer(minLength: 0)
                 // ADR-267: classify holdings by hand.
                 Button(shell.strings.t(.portfolioClassifyOpen), systemImage: "tag") {
-                    Task { await editing.classification.open() }
+                    EventTask.start { await editing.classification.open() }
                 }
                 .buttonStyle(.vision(.outline, size: .sm))
             }
             if let error = importError ?? model.errors["exposure"] {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(shell.strings.t(.commonRetry)) { Task { await model.loadExposure(force: true) } }
+                Button(shell.strings.t(.commonRetry)) { EventTask.start { await model.loadExposure(force: true) } }
                     .buttonStyle(.visionOutline).disabled(model.isExposureLoading)
             }
             if let data, let selected {
@@ -74,7 +74,7 @@ struct PortfolioExposureView: View {
             sourcesDisclosure
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            Task {
+            EventTask.start {
                 do {
                     let url = try result.get()
                     let accessed = url.startAccessingSecurityScopedResource()
@@ -150,7 +150,7 @@ struct PortfolioExposureView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Circle().fill(item.color).frame(width: 10, height: 10).accessibilityHidden(true)
-                Text(shell.strings.t("portfolio.exposure." + item.key))
+                Text(shell.strings.t(.portfolioExposure, of: item.key))
             }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 MoneyText(
@@ -158,7 +158,7 @@ struct PortfolioExposureView: View {
                     colored: false, display: .title3)
                 Text(percent(item.percent)).font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
-            Text(shell.strings.t("portfolio.exposure." + item.key + "Hint"))
+            Text(shell.strings.t(.portfolioExposureHint, of: item.key))
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -189,8 +189,7 @@ struct PortfolioExposureView: View {
                                 (item.sourceType == .direct
                                     ? shell.strings.t(.portfolioExposureDirect)
                                     : shell.strings.t(
-                                        "portfolio.exposure.fundContribution",
-                                        ["fund": item.sourceFundName ?? "—"]))
+                                        .portfolioExposureFundContribution, ["fund": item.sourceFundName ?? "—"]))
                                     + ": " + item.investmentName)
                             if let date = item.sourceAsOfDate {
                                 Text(shell.strings.t(.portfolioExposureSourceAsOf, ["date": date]))
@@ -230,8 +229,7 @@ struct PortfolioExposureView: View {
                         Text(source.investmentName).font(.visionCallout.weight(.medium))
                         Text(
                             shell.strings.t(
-                                "portfolio.exposure.sourceStatus",
-                                [
+                                .portfolioExposureSourceStatus, [
                                     "date": source.asOfDate,
                                     "age": String(source.ageDays), "maximum": String(source.maximumAgeDays),
                                 ])

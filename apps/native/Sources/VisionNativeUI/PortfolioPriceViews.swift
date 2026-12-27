@@ -57,7 +57,7 @@ struct PortfolioStalePricesBanner: View {
                     }
                     Spacer()
                     Button(shell.strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise") {
-                        Task { await model.refreshPrices() }
+                        EventTask.start { await model.refreshPrices() }
                     }.disabled(model.isRefreshingPrices || !model.isOnline)
                 }
                 if let error = model.priceError { Text(error).font(.visionCallout).foregroundStyle(theme.destructive) }

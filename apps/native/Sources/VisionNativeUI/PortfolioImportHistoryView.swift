@@ -21,7 +21,7 @@ struct PortfolioImportHistoryView: View {
                     if let error = model.error {
                         Text(error).foregroundStyle(theme.destructive).textSelection(.enabled)
                         Button(strings.t(.commonRetry)) {
-                            Task { await model.load(offset: model.offset, force: true) }
+                            EventTask.start { await model.load(offset: model.offset, force: true) }
                         }.buttonStyle(.visionOutline)
                     }
                     if let page = model.page {
@@ -58,14 +58,14 @@ struct PortfolioImportHistoryView: View {
                         if page.total > PortfolioImportHistoryModel.pageSize {
                             HStack {
                                 Button(strings.t(.commonPrevious)) {
-                                    Task {
+                                    EventTask.start {
                                         await model.load(
                                             offset: max(0, model.offset - PortfolioImportHistoryModel.pageSize))
                                     }
                                 }.buttonStyle(.visionOutline)
                                     .disabled(model.isBusy || model.isLoading || model.offset == 0)
                                 Button(strings.t(.commonNext)) {
-                                    Task {
+                                    EventTask.start {
                                         await model.load(offset: model.offset + PortfolioImportHistoryModel.pageSize)
                                     }
                                 }.buttonStyle(.visionOutline).disabled(
@@ -90,7 +90,7 @@ struct PortfolioImportHistoryView: View {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.pendingRollback = nil }
                 VisionDialogAction(strings.t(.portfolioImportSessionHistoryRollback), role: .destructive) {
                     guard let id = model.pendingRollback?.id else { return }
-                    Task { await model.rollback(batchId: id) }
+                    EventTask.start { await model.rollback(batchId: id) }
                 }.disabled(isLocked || model.isBusy)
             }
     }

@@ -251,7 +251,7 @@ struct ResearchForecastChart: View {
         .visionChartYAxis(domain: yDomain) { money(Decimal($0)) }
     }
 
-    private func label(_ line: Series) -> String { shell.strings.t("research.forecast." + line.id) }
+    private func label(_ line: Series) -> String { shell.strings.t(.researchForecast, of: line.id) }
     private func coordinate(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }
     private func money(_ value: Decimal) -> String {
         ResearchForecastDisplay.money(value, currency: currency, shell: shell)

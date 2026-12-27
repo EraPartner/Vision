@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -43,7 +44,7 @@ import VisionNativeCore
             }
             group.addTask {
                 // Runs on the shared pool while every database holds its own thread.
-                while entered.value < count { try await Task.sleep(for: .milliseconds(5)) }
+                _ = await becomesTrue(within: .seconds(600)) { entered.value >= count }
                 for _ in 0..<count { gate.signal() }
                 return true
             }

@@ -70,7 +70,7 @@ public struct ShellFXStatusBanner: View, Sendable {
     }
     private var refresh: some View {
         Button {
-            Task { await model.refresh() }
+            EventTask.start { await model.refresh() }
         } label: {
             Label(shell.strings.t(.exchangeRatesRefresh), systemImage: "arrow.clockwise")
         }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.isBusy)

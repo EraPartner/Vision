@@ -59,7 +59,7 @@ public struct PlannedPaymentsView: View, Sendable {
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.undo?.noticeID == $0.id ? strings.t(.commonUndo) : nil },
                 duration: model.notice.map { model.duration(of: $0) } ?? PlannedPaymentsModel.noticeDuration,
-                action: { Task { await model.undoToggle() } },
+                action: { EventTask.start { await model.undoToggle() } },
                 clear: { model.clearNotice($0) })
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
@@ -70,7 +70,7 @@ public struct PlannedPaymentsView: View, Sendable {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
             VisionDialogAction(strings.t(.plannedPageDeleteConfirm), role: .destructive) {
-                Task { await model.confirmDelete() }
+                EventTask.start { await model.confirmDelete() }
             }
         }
         .visionDialog(
@@ -300,7 +300,7 @@ public struct PlannedPaymentsView: View, Sendable {
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             Button(strings.t(.commonRetry)) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)
@@ -780,7 +780,7 @@ public struct PlannedPaymentsView: View, Sendable {
             Label(strings.t(.commonEdit), systemImage: "pencil")
         }
         Button {
-            Task { await model.toggleActive(payment) }
+            EventTask.start { await model.toggleActive(payment) }
         } label: {
             Label(
                 strings.t(payment.isActive ? "plannedPage.pause" : "plannedPage.resume"),
@@ -839,7 +839,7 @@ struct PlannedHistorySheet: View {
                     Text(strings.t(.plannedPageHistoryLoadFailed))
                     Spacer(minLength: 0)
                     Button(strings.t(.commonRetry)) {
-                        Task { await history.load(payments: model.payments) }
+                        EventTask.start { await history.load(payments: model.payments) }
                     }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)

@@ -340,7 +340,7 @@ struct PlannedPaymentFormSheet: View {
                     selection: $form.frequency,
                     options: PlannedPaymentFormModel.frequencies.map { frequency in
                         VisionSelectOption(
-                            value: frequency, title: strings.t("plannedForm.freq.\(frequency.rawValue)"))
+                            value: frequency, title: strings.t(.plannedFormFreq, of: frequency.rawValue))
                     },
                     accessibilityLabel: strings.t(.plannedFormFrequency), expands: true)
             }
@@ -420,7 +420,7 @@ struct PlannedPaymentFormSheet: View {
     }
 
     private func save() {
-        Task { await model.saveEditor() }
+        EventTask.start { await model.saveEditor() }
     }
 
     // MARK: Pieces

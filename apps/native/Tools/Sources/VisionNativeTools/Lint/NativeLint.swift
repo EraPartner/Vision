@@ -244,12 +244,12 @@ public enum NativeLint: Sendable {
         a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending
     }
 
-    public static func formatBaseline(_ counts: Counts) -> String {
+    public static func formatBaseline(_ counts: Counts, rules: [LintRule] = lintRules) -> String {
         var lines = [
             "# Ratchet baseline for vision-native-lint (apps/native/Tools): rule<TAB>file<TAB>count.",
             "# Counts may only go down. Lower them with: swift run --package-path apps/native/Tools vision-native-lint --update-baseline",
         ]
-        for rule in lintRules where rule.kind == .ratchet {
+        for rule in rules where rule.kind == .ratchet {
             let files = (counts[rule.id] ?? [:]).sorted { localeOrder($0.key, $1.key) }
             for (file, n) in files where n > 0 { lines.append("\(rule.id)\t\(file)\t\(n)") }
         }
@@ -257,15 +257,15 @@ public enum NativeLint: Sendable {
     }
 
     /// Human readable failures: strict hits, and ratchet rules whose total rose.
-    public static func evaluate(_ hits: [Hit], baseline: Counts) -> [String] {
+    public static func evaluate(_ hits: [Hit], baseline: Counts, rules: [LintRule] = lintRules) -> [String] {
         var failures: [String] = []
-        let kinds = Dictionary(uniqueKeysWithValues: lintRules.map { ($0.id, $0.kind) })
+        let kinds = Dictionary(uniqueKeysWithValues: rules.map { ($0.id, $0.kind) })
         for hit in hits where kinds[hit.rule] == .strict {
             failures.append(
                 "\(hit.file):\(hit.line): [\(hit.rule)] \(hit.text)\n    fix it or add \"// lint:allow \(hit.rule) <reason>\"")
         }
         let current = countHits(hits)
-        for rule in lintRules where rule.kind == .ratchet {
+        for rule in rules where rule.kind == .ratchet {
             let now = ruleTotal(current, rule.id)
             let was = ruleTotal(baseline, rule.id)
             if now <= was { continue }
@@ -351,7 +351,7 @@ public enum NativeLint: Sendable {
 
     /// Lints the repository at `repo`. `--update-baseline` lowers the baseline first;
     /// `--init-baseline` writes the current counts as the baseline (for a deliberate re-scope).
-    public static func run(repo: String, arguments: [String]) throws -> Report {
+    public static func run(repo: String, arguments: [String], rules: [LintRule] = lintRules) throws -> Report {
         let files = scannedDirectories.flatMap { swiftFiles(below: path(repo, $0)) }
         var scans = try scanFiles(
             files, relativeTo: repo, sql: SQLDecimalRule(migrations: path(repo, "db/migrations")))
@@ -360,22 +360,22 @@ public enum NativeLint: Sendable {
         let baselinePath = path(repo, baselineFile)
         let current = countHits(hits)
         if arguments.contains("--init-baseline") {
-            try writeFile(baselinePath, formatBaseline(current))
+            try writeFile(baselinePath, formatBaseline(current, rules: rules))
         }
         guard let data = FileManager.default.contents(atPath: baselinePath) else {
             throw ToolError("cannot read \(baselinePath)")
         }
         var baseline = try parseBaseline(String(decoding: data, as: UTF8.self))
         if arguments.contains("--update-baseline") {
-            let text = formatBaseline(lowerBaseline(baseline, current: current))
+            let text = formatBaseline(lowerBaseline(baseline, current: current), rules: rules)
             try writeFile(baselinePath, text)
             baseline = try parseBaseline(text)
         }
         let failures =
             duplicateBasenames(roots: targetRoots.map { path(repo, $0) }, relativeTo: repo)
-            + evaluate(hits, baseline: baseline)
+            + evaluate(hits, baseline: baseline, rules: rules)
             + RepositoryChecks.failures(repo: repo)
-        let summary = lintRules.filter { $0.kind == .ratchet }.map {
+        let summary = rules.filter { $0.kind == .ratchet }.map {
             "\($0.id): \(ruleTotal(current, $0.id)) (baseline \(ruleTotal(baseline, $0.id)))"
         }
         return Report(failures: failures, hits: hits, summary: summary)

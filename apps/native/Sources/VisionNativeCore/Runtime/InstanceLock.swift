@@ -60,14 +60,16 @@ extension RuntimeLogging {
 /// `initFileLogger` in `packaging/electron/main.ts`. Best effort: failures are ignored.
 /// With `rotate: false` the constructor never renames the file; `rotate()` then does
 /// it later, after the caller has taken the single-instance lock.
-// lint:allow unchecked-sendable mutable state guarded by an NSLock
-public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
+public final class FileRuntimeLog: RuntimeLogging, Sendable {
     public static let rotationThreshold = 2 * 1024 * 1024
 
-    private let lock = NSLock()
+    private struct State {
+        var handle: FileHandle?
+        var rotated = false
+    }
+
     private let path: String
-    private var handle: FileHandle?
-    private var rotated = false
+    private let state = Mutex(State())
 
     public init(path: String, rotate: Bool = true) {
         self.path = path
@@ -75,9 +77,9 @@ public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
         try? FileManager.default.createDirectory(
             atPath: PathUtilities.dirname(path), withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-        lock.withLock {
-            if rotate { rotateLocked() }
-            handle = Self.open(path)
+        state.withLock {
+            if rotate { Self.rotate(path, &$0) }
+            $0.handle = Self.open(path)
         }
         log("log", "Vision Native logger started (pid \(ProcessInfo.processInfo.processIdentifier))")
     }
@@ -88,29 +90,28 @@ public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
     }
 
     /// Renames a log past the threshold to `main.log.1`, at most once per instance.
-    private func rotateLocked() {
-        guard !rotated else { return }
-        rotated = true
+    private static func rotate(_ path: String, _ state: inout State) {
+        guard !state.rotated else { return }
+        state.rotated = true
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
-            size.intValue > Self.rotationThreshold
+            size.intValue > rotationThreshold
         else { return }
         _ = Darwin.rename(path, "\(path).1")
     }
 
     public func rotate() {
-        lock.withLock {
-            guard !rotated else { return }
-            rotateLocked()
-            try? handle?.close()
-            handle = Self.open(path)
+        state.withLock {
+            guard !$0.rotated else { return }
+            Self.rotate(path, &$0)
+            try? $0.handle?.close()
+            $0.handle = Self.open(path)
         }
     }
 
     public func log(_ level: String, _ message: String) {
         let line = "\(isoTimestamp(Date())) [\(level)] \(redactDiagnostics(message))\n"
-        lock.lock()
-        defer { lock.unlock() }
-        try? handle?.write(contentsOf: Data(line.utf8))  // lint:allow discarded-error this is the log itself
+        // A line that cannot be written is lost: this is the log itself.
+        state.withLock { try? $0.handle?.write(contentsOf: Data(line.utf8)) }
     }
 }
 

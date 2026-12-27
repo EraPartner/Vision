@@ -192,7 +192,7 @@ struct TransactionsTableCard: View {
                 .onSubmit { suggestionsOpen = false }
                 if !model.searchText.isEmpty {
                     Button {
-                        Task { await model.clearSearch() }
+                        EventTask.start { await model.clearSearch() }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
@@ -221,7 +221,7 @@ struct TransactionsTableCard: View {
             }
             if model.canClearAll {
                 Button {
-                    Task { await model.clearAll() }
+                    EventTask.start { await model.clearAll() }
                 } label: {
                     HStack(spacing: 6) {
                         Text(strings.t(.txPageResetTable))
@@ -447,7 +447,7 @@ struct TransactionsTableCard: View {
             .opacity(active == nil && !hovered && !focused ? 0 : 1)
             .accessibilityHidden(true)
         return Button {
-            Task { await model.toggleSort(column) }
+            EventTask.start { await model.toggleSort(column) }
         } label: {
             HStack(spacing: 4) {
                 if iconLeading { icon }
@@ -609,7 +609,7 @@ private struct TransactionListCommands: ViewModifier {
     }
 
     private func perform(_ action: TransactionMenuAction) {
-        Task { await model.perform(action) { _ in } }
+        EventTask.start { await model.perform(action) { _ in } }
     }
 
     /// The rows as a table for spreadsheets and as plain text for everything else.
@@ -905,7 +905,7 @@ struct TransactionRowView: View, Equatable {
     private var recipientCell: some View {
         if isEditing {
             RecipientPicker(pickers: model.pickers, value: row.recipientId, required: true, strings: strings) { id in
-                Task { await model.selectRecipient(row, recipientId: id) }
+                EventTask.start { await model.selectRecipient(row, recipientId: id) }
             }
         } else {
             VStack(alignment: .leading, spacing: 2) {
@@ -927,7 +927,7 @@ struct TransactionRowView: View, Equatable {
     private var categoryCell: some View {
         if isEditing {
             CategoryPicker(pickers: model.pickers, value: row.categoryId, payee: row.recipientId, strings: strings) { id in
-                Task { await model.selectCategory(row, categoryId: id) }
+                EventTask.start { await model.selectCategory(row, categoryId: id) }
             }
         } else {
             let uncategorised = row.isUncategorised(labels)
@@ -983,7 +983,7 @@ struct TransactionRowView: View, Equatable {
 
     private var statusCell: some View {
         Button {
-            Task { await model.toggleActive(row) }
+            EventTask.start { await model.toggleActive(row) }
         } label: {
             Text(row.isActive ? strings.t(.txPageStatusActive) : strings.t(.txPageStatusInactive))
                 .font(.visionFootnote.weight(.medium))
@@ -1013,10 +1013,10 @@ struct TransactionRowView: View, Equatable {
                     model.rowEditor?.day = day
                 }
                 RecipientPicker(pickers: model.pickers, value: row.recipientId, required: true, strings: strings) { id in
-                    Task { await model.selectRecipient(row, recipientId: id) }
+                    EventTask.start { await model.selectRecipient(row, recipientId: id) }
                 }
                 CategoryPicker(pickers: model.pickers, value: row.categoryId, payee: row.recipientId, strings: strings) { id in
-                    Task { await model.selectCategory(row, categoryId: id) }
+                    EventTask.start { await model.selectCategory(row, categoryId: id) }
                 }
             } else {
                 Text(row.recipient(labels))
@@ -1040,7 +1040,7 @@ struct TransactionRowView: View, Equatable {
     }
 
     private func saveRow() {
-        Task { await model.saveEditing() }
+        EventTask.start { await model.saveEditing() }
     }
 
     @ViewBuilder
@@ -1106,7 +1106,7 @@ struct TransactionRowView: View, Equatable {
         }
         if row.canDuplicate {
             Button {
-                Task { await model.duplicate(row) }
+                EventTask.start { await model.duplicate(row) }
             } label: {
                 Label(strings.t(.contextMenuDuplicate), systemImage: "plus.square.on.square")
             }
@@ -1121,7 +1121,7 @@ struct TransactionRowView: View, Equatable {
             }
         }
         Button {
-            Task { await model.toggleActive(row) }
+            EventTask.start { await model.toggleActive(row) }
         } label: {
             Label(
                 row.isActive ? strings.t(.contextMenuMarkInactive) : strings.t(.contextMenuMarkActive),

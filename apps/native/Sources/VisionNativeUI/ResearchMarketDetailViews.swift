@@ -75,7 +75,7 @@ struct ResearchMarketFundamentalsView: View {
                     let metrics = group.metrics.filter { data.fundamentals[$0.key]?.decimalValue != nil }
                     if !metrics.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(strings.t("research.fundamentals." + group.key)).font(.headline)
+                            Text(strings.t(.researchFundamentals, of: group.key)).font(.headline)
                                 .accessibilityAddTraits(.isHeader)
                             VStack(spacing: 0) {
                                 ForEach(Array(metrics.enumerated()), id: \.element.key) { index, metric in
@@ -146,7 +146,7 @@ struct ResearchMarketScorecardView: View {
                         ForEach([ResearchSeverity.risk, .warn, .caution], id: \.self) { severity in
                             if let count = scorecard.counts[severity.rawValue], count > 0 {
                                 VisionBadge(
-                                    text: String(count) + " " + strings.t("research.scorecard.severity." + severity.rawValue),
+                                    text: String(count) + " " + strings.t(.researchScorecardSeverity, of: severity.rawValue),
                                     tone: severity == .risk ? .destructive : .warning, small: true)
                             }
                         }
@@ -171,7 +171,7 @@ struct ResearchMarketScorecardView: View {
     private static var callout: Font { VisionFonts.font(DesignTokens.Typography.callout, relativeTo: .callout) }
     /// `ScorecardGradeBadge`: the score, then the grade.
     private var gradeText: String {
-        let grade = strings.t("research.scorecard.grade." + scorecard.grade)
+        let grade = strings.t(.researchScorecardGrade, of: scorecard.grade)
         guard let score = scorecard.score else { return grade }
         return ResearchMarketDisplay.number(score, shell: shell, digits: 0) + " " + grade
     }
@@ -191,9 +191,9 @@ struct ResearchMarketScorecardView: View {
             Image(systemName: Self.icon(flag.severity))
                 .font(.system(size: 15)).foregroundStyle(tone(flag.severity))
                 .frame(width: 28, height: 28)
-                .accessibilityLabel(strings.t("research.scorecard.severity." + flag.severity))
+                .accessibilityLabel(strings.t(.researchScorecardSeverity, of: flag.severity))
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings.t("research.metric." + flag.metric)).lineLimit(1).foregroundStyle(theme.foreground)
+                Text(strings.t(.researchMetric, of: flag.metric)).lineLimit(1).foregroundStyle(theme.foreground)
                 Text(strings.t(key) == key ? flag.reason : strings.t(key)).font(Self.footnote).lineLimit(1)
                     .foregroundStyle(theme.secondaryLabel)
             }
@@ -325,7 +325,7 @@ struct ResearchMarketAnalystView: View {
     private func ratingBars(_ presentation: TaxValue, data: ResearchAnalystData) -> some View {
         ForEach(Array(ratings.enumerated()), id: \.element) { index, rating in
             HStack {
-                Text(strings.t("market." + rating)).frame(width: 110, alignment: .leading)
+                Text(strings.t(.market, of: rating)).frame(width: 110, alignment: .leading)
                 GeometryReader { geometry in
                     RoundedRectangle(cornerRadius: 3).fill(theme.foreground.opacity(0.04))
                     RoundedRectangle(cornerRadius: 3).fill(ratingTone(index)).frame(
@@ -344,7 +344,7 @@ struct ResearchMarketAnalystView: View {
     @ViewBuilder private func target(_ key: String, _ value: Decimal?) -> some View {
         if let value {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t("research.analyst." + key)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchAnalyst, of: key)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 Text(
                     model.quote.map { ResearchMarketDisplay.money(value, currency: $0.currency, shell: shell) }
                         ?? ResearchMarketDisplay.number(value, shell: shell, digits: 3)

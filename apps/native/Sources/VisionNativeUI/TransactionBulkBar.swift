@@ -70,12 +70,12 @@ struct TransactionBulkBar: View {
                     Label(strings.t(.txPageBulkReassignRecipient), systemImage: "person.crop.circle")
                 }
                 Button {
-                    Task { await model.requestBulkSetActive(true) }
+                    EventTask.start { await model.requestBulkSetActive(true) }
                 } label: {
                     Label(strings.t(.txPageBulkActivate), systemImage: "eye")
                 }
                 Button {
-                    Task { await model.requestBulkSetActive(false) }
+                    EventTask.start { await model.requestBulkSetActive(false) }
                 } label: {
                     Label(strings.t(.txPageBulkDeactivate), systemImage: "eye.slash")
                 }
@@ -147,7 +147,7 @@ struct TransactionBulkPresentations: ViewModifier {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelBulkConfirmation() }
                 VisionDialogAction(model.bulkConfirmationText()?.action ?? "", role: confirmRole) {
-                    Task { await model.confirmBulk() }
+                    EventTask.start { await model.confirmBulk() }
                 }
             }
     }
@@ -309,7 +309,7 @@ struct TransactionBulkDialogView: View {
 
     private func submit() {
         guard canSubmit else { return }
-        Task {
+        EventTask.start {
             switch dialog {
             case .recategorize: await model.applyBulkCategory()
             case .recipient: await model.applyBulkRecipient()

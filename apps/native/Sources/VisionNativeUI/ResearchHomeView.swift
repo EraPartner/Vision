@@ -136,7 +136,7 @@ public struct ResearchHomeView: View, Sendable {
                 ProgressView(shell.strings.t(.commonLoading)).controlSize(.small)
             } else if model.errors["watchlist"] != nil && model.watchlist.isEmpty {
                 Text(shell.strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.secondaryLabel)
-                Button(shell.strings.t(.commonRetry)) { Task { await model.load(force: true) } }
+                Button(shell.strings.t(.commonRetry)) { EventTask.start { await model.load(force: true) } }
                     .buttonStyle(.vision(.outline, size: .sm))
             } else if model.watchlist.isEmpty {
                 VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {

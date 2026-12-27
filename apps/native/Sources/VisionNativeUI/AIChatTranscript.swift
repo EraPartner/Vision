@@ -33,7 +33,7 @@ struct AIChatTranscript: View {
                             description: strings.t(.aiChatEmptyState), compact: true
                         ) {
                             Button {
-                                Task { await model.digest(prompt: strings.t(.aiChatInsightsDigestPrompt)) }
+                                EventTask.start { await model.digest(prompt: strings.t(.aiChatInsightsDigestPrompt)) }
                             } label: {
                                 Label {
                                     Text(strings.t(.aiChatInsightsDigestButton))
@@ -61,7 +61,7 @@ struct AIChatTranscript: View {
                             .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             if snapshot.lastRequest != nil && !model.composerDisabled {
-                                Button(strings.t(.commonRetry)) { Task { await model.retryLastTurn() } }.buttonStyle(.visionOutline)
+                                Button(strings.t(.commonRetry)) { EventTask.start { await model.retryLastTurn() } }.buttonStyle(.visionOutline)
                             }
                         }.padding(.horizontal, 12).padding(.vertical, 8)
                             .background(theme.muted, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
@@ -125,7 +125,7 @@ struct AIChatTranscript: View {
     }
     private func follow(_ proxy: ScrollViewProxy) {
         guard isVisible && pinned else { return }
-        Task { @MainActor in
+        EventTask.start {
             await Task.yield()
             guard isVisible && pinned else { return }
             proxy.scrollTo("chat-bottom", anchor: .bottom)

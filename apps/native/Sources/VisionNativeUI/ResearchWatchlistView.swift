@@ -31,7 +31,7 @@ public struct ResearchWatchlistView: View, Sendable {
                         HStack {
                             Text(strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.destructive)
                             Spacer()
-                            Button(strings.t(.commonRetry)) { Task { await model.load(force: true) } }
+                            Button(strings.t(.commonRetry)) { EventTask.start { await model.load(force: true) } }
                                 .buttonStyle(.vision(.outline, size: .sm)).disabled(model.isLoading)
                         }
                     }
@@ -83,7 +83,7 @@ public struct ResearchWatchlistView: View, Sendable {
         ) { _ in
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingItem = nil }
             VisionDialogAction(strings.t(.watchlistRemoveConfirm), role: .destructive) {
-                Task { await model.deleteConfirmed() }
+                EventTask.start { await model.deleteConfirmed() }
             }
         }
         .overlay(alignment: .bottom) {
@@ -139,7 +139,7 @@ private struct ResearchWatchlistRow: View {
             }
             HStack(spacing: 5) {
                 Button {
-                    Task { await model.openChart(id: item.id) }
+                    EventTask.start { await model.openChart(id: item.id) }
                 } label: {
                     Image(systemName: "chart.xyaxis.line")
                 }
@@ -164,7 +164,7 @@ private struct ResearchWatchlistRow: View {
     @ViewBuilder
     private var rowActions: some View {
         Button(strings.t(.watchlistOpenChart), systemImage: "chart.xyaxis.line") {
-            Task { await model.openChart(id: item.id) }
+            EventTask.start { await model.openChart(id: item.id) }
         }
         Button(strings.t(.watchlistOpenLookup), systemImage: "magnifyingglass", action: lookup).disabled(
             item.symbol?.isEmpty ?? true)

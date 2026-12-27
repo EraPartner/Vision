@@ -232,7 +232,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
                 shown = true
             } else {
                 let animation = enterAnimation
-                Task { @MainActor in
+                EventTask.start {
                     // One frame in the entering pose, so the spring has something to move from.
                     await Task.yield()
                     guard isPresented else { return }

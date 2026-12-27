@@ -132,7 +132,7 @@ struct TransactionInspectorView: View {
                     pickers: model.pickers, value: row.categoryId, disabled: model.updatesInFlight > 0,
                     payee: row.recipientId, strings: strings
                 ) { id in
-                    Task { await model.selectCategory(row, categoryId: id) }
+                    EventTask.start { await model.selectCategory(row, categoryId: id) }
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -143,7 +143,7 @@ struct TransactionInspectorView: View {
                     pickers: model.pickers, value: row.recipientId, disabled: model.updatesInFlight > 0,
                     required: true, strings: strings
                 ) { id in
-                    Task { await model.selectRecipient(row, recipientId: id) }
+                    EventTask.start { await model.selectRecipient(row, recipientId: id) }
                 }
             }
             tips
@@ -163,7 +163,7 @@ struct TransactionInspectorView: View {
                                 ["count": String(tips.othersNeedingCategory), "name": recipient.name]),
                             action: strings.t(.txPageInspectorUseForAll, ["count": String(tips.othersNeedingCategory)])
                         ) {
-                            Task { await model.useForAll() }
+                            EventTask.start { await model.useForAll() }
                         }
                     }
                     if tips.canSetUsual {
@@ -173,7 +173,7 @@ struct TransactionInspectorView: View {
                                 ["category": CategoryPathText.display(row.category(labels)), "name": recipient.name]),
                             action: strings.t(.txPageInspectorAlwaysUse)
                         ) {
-                            Task { await model.alwaysUse() }
+                            EventTask.start { await model.alwaysUse() }
                         }
                     }
                 }
@@ -337,7 +337,7 @@ struct TransactionInspectorView: View {
                 HStack(spacing: 6) {
                     editor(field, label: label)
                     Button {
-                        Task { await model.saveDetail() }
+                        EventTask.start { await model.saveDetail() }
                     } label: {
                         Image(systemName: "checkmark")
                     }
@@ -422,11 +422,11 @@ struct TransactionInspectorView: View {
             TextField(label, text: text, axis: .vertical)
                 .textFieldStyle(.vision)
                 .lineLimit(2...5)
-                .onSubmit { Task { await model.saveDetail() } }
+                .onSubmit { EventTask.start { await model.saveDetail() } }
         case .amount, .memo, .currency:
             TextField(label, text: text)
                 .textFieldStyle(.vision)
-                .onSubmit { Task { await model.saveDetail() } }
+                .onSubmit { EventTask.start { await model.saveDetail() } }
         }
     }
 
@@ -466,7 +466,7 @@ struct TransactionInspectorView: View {
                 pickers: model.pickers, selected: inspector.tagSlugs, disabled: model.updatesInFlight > 0,
                 label: strings.t(.txPageFieldTags), strings: strings
             ) { slugs in
-                Task { await model.setTags(slugs) }
+                EventTask.start { await model.setTags(slugs) }
             }
         }
     }
@@ -479,7 +479,7 @@ struct TransactionInspectorView: View {
             }
             if row.canDuplicate {
                 footerButton(strings.t(.contextMenuDuplicate), symbol: "plus.square.on.square") {
-                    Task { await model.duplicate(row) }
+                    EventTask.start { await model.duplicate(row) }
                 }
             }
             if row.recipientId != nil {
@@ -491,7 +491,7 @@ struct TransactionInspectorView: View {
                 row.isActive ? strings.t(.contextMenuMarkInactive) : strings.t(.contextMenuMarkActive),
                 symbol: row.isActive ? "eye.slash" : "eye"
             ) {
-                Task { await model.toggleActive(row) }
+                EventTask.start { await model.toggleActive(row) }
             }
             .disabled(model.updatesInFlight > 0)
             footerButton(strings.t(.contextMenuDelete), symbol: "trash", destructive: true) {
@@ -586,7 +586,7 @@ struct TransactionAttachmentsPanel: View {
             allowsMultipleSelection: true
         ) { result in
             guard case .success(let urls) = result else { return }
-            Task {
+            EventTask.start {
                 let files = await AttachmentIntake.readAll(urls)
                 await attachments.upload(files)
                 if files.count < urls.count { attachments.refuseFiles() }
@@ -663,7 +663,7 @@ struct TransactionAttachmentsPanel: View {
     }
 
     private func download(_ item: OpenAPI.Attachment) {
-        Task {
+        EventTask.start {
             await attachments.download(item)
             model.reportAttachmentDownloadFailure()
         }
@@ -696,7 +696,7 @@ struct TransactionAttachmentsPanel: View {
         HStack(spacing: 8) {
             if TransactionAttachmentsModel.isImage(item) {
                 Button {
-                    Task { await preview(item) }
+                    EventTask.start { await preview(item) }
                 } label: {
                     thumbnail(item)
                 }
@@ -710,7 +710,7 @@ struct TransactionAttachmentsPanel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Button(item.filename) {
-                    Task { await preview(item) }
+                    EventTask.start { await preview(item) }
                 }
                 .buttonStyle(.visionLink)
                 .lineLimit(1)

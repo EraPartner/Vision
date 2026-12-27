@@ -329,7 +329,7 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
     /// `PATTERN_LABELS`: the six named patterns, else the raw pattern.
     public func patternLabel(_ strings: any Localizing) -> String {
         let named: Set<String> = ["weekly", "biweekly", "monthly", "quarterly", "yearly", "custom"]
-        return named.contains(detectedPattern) ? strings.t("recurring.pattern.\(detectedPattern)") : detectedPattern
+        return named.contains(detectedPattern) ? strings.t(.recurringPattern, of: detectedPattern) : detectedPattern
     }
 
     /// The last amount change, which the alert row shows.

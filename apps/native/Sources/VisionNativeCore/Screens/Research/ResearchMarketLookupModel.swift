@@ -374,7 +374,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
         holdingsRevision = UUID()
         holdingsLoaded = false
         if isActive {
-            Task {
+            EventTask.start { [self] in
                 let before = providerHolding
                 await loadHoldings(force: true)
                 // A structural provider change switches the source; ordinary portfolio mutations only rebind options.

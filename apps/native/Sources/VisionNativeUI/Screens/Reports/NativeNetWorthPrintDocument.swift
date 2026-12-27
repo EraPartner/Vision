@@ -192,7 +192,7 @@ private struct NativeNetWorthPrintTablePartView: View {
                         Text(strings.t(.networthByAccountUnassignedHint)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                     } else if let type = row.type {
-                        Text(strings.t("accounts.type." + type)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(.accountsType, of: type)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005") {
                         Text(
@@ -358,8 +358,7 @@ public struct NativeNetWorthPrintSectionView: View, Sendable {
                     stamp.isEmpty
                         ? strings.t(.networthInvestmentPricesNotFetched)
                         : strings.t(
-                            "networth.investmentPricesAsOf",
-                            [
+                            .networthInvestmentPricesAsOf, [
                                 "date": VisionFormat.appDateTime(
                                     stamp, format: snapshot.settings.dateFormat,
                                     locale: snapshot.settings.numberFormat.locale)
@@ -425,7 +424,7 @@ public struct NativeNetWorthPrintSectionView: View, Sendable {
                                 Text(strings.t(.networthByAccountUnassignedHint)).font(.visionCaption).foregroundStyle(
                                     theme.secondaryLabel)
                             } else if let type = row.type {
-                                Text(strings.t("accounts.type." + type)).font(.visionCaption).foregroundStyle(
+                                Text(strings.t(.accountsType, of: type)).font(.visionCaption).foregroundStyle(
                                     theme.secondaryLabel)
                             }
                             if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005")

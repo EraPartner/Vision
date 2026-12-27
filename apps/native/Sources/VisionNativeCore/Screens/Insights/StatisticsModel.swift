@@ -367,7 +367,7 @@ public final class StatisticsModel: Sendable {
         }
         if pivotPending != key {
             pivotPending = key
-            Task { [weak self] in
+            EventTask.start { [weak self] in
                 let value = await Task.detached(priority: .userInitiated) {
                     StatisticsPivotPresentation(snapshot, metric: metric, periods: periods)
                 }.value

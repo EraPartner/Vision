@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -292,11 +293,7 @@ struct NativeSettingsBackupTests {
         await model.restartOnboarding()
         #expect(restartCalls == 1)
         #expect(model.notices.last?.key == "settings.app.onboardingRestarted")
-        for _ in 0..<1000 {
-            if host.reloads == 1 { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(host.reloads == 1)
+        #expect(await becomesTrue { host.reloads == 1 })
     }
 }
 private struct BackupFixtureStrings: Localizing {

@@ -27,7 +27,7 @@ public struct AnalysisInterchangeView: View, Sendable {
             }
             HStack {
                 Button(strings.t(.analysisExtWorkbookExport), systemImage: "tablecells") {
-                    Task { await model.export(format: .xlsx) }
+                    EventTask.start { await model.export(format: .xlsx) }
                 }
                 .disabled(!model.canExport)
                 Button(strings.t(.analysisExtWorkbookImport), systemImage: "square.and.arrow.up") {
@@ -40,7 +40,7 @@ public struct AnalysisInterchangeView: View, Sendable {
                     selected($0, format: .xlsx)
                 }
                 Button(strings.t(.analysisExportCsv), systemImage: "square.and.arrow.down") {
-                    Task { await model.export(format: .csv) }
+                    EventTask.start { await model.export(format: .csv) }
                 }
                 .disabled(!model.canExport)
                 Button(strings.t(.analysisAttachScenarioCsv), systemImage: "paperclip") {
@@ -71,7 +71,7 @@ public struct AnalysisInterchangeView: View, Sendable {
     }
     private func selected(_ selection: Result<[URL], any Error>, format: AnalysisInterchangeFormat) {
         guard case .success(let urls) = selection, let url = urls.first else { return }
-        Task {
+        EventTask.start {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {

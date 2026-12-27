@@ -139,8 +139,8 @@ struct TransactionAddSheet: View {
                     RecipientPicker(
                         pickers: pickers, value: draft.recipientId, invalid: errors[.recipient] != nil,
                         required: true, activeOnly: true, strings: strings,
-                        onSelect: { id in Task { await form.selectRecipient(id) } },
-                        onCreate: { name in Task { await model.createRecipientForAdd(named: name) } })
+                        onSelect: { id in EventTask.start { await form.selectRecipient(id) } },
+                        onCreate: { name in EventTask.start { await model.createRecipientForAdd(named: name) } })
                     .focused($focused, equals: .recipient)
                     .accessibilityHint(errorText(.recipient))
                     if let name = form.suggestedPayee {
@@ -344,7 +344,7 @@ struct TransactionAddSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(strings.t(.addTxnAddAnyway)) {
-                Task { await model.submitAdd(allowDuplicate: true) }
+                EventTask.start { await model.submitAdd(allowDuplicate: true) }
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)
@@ -427,6 +427,6 @@ struct TransactionAddSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitAdd() }
+        EventTask.start { await model.submitAdd() }
     }
 }

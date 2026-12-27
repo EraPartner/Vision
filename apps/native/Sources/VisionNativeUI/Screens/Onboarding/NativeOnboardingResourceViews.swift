@@ -25,7 +25,7 @@ struct NativeOnboardingCategoriesView: View {
                 }
                 HStack(spacing: 8) {
                     Button {
-                        Task { await model.createCategories() }
+                        EventTask.start { await model.createCategories() }
                     } label: {
                         HStack(spacing: 6) {
                             if model.creatingCategories {
@@ -147,7 +147,7 @@ struct NativeOnboardingImportView: View {
                     systemImage: "doc.text.magnifyingglass")
                 Text(strings.t(.onboardingImportReviewDesc))
                 Button(strings.t(.onboardingImportReviewCta)) {
-                    Task { await model.finish(path: ImportRoutes.reviewPath(review.batchId)) }
+                    EventTask.start { await model.finish(path: ImportRoutes.reviewPath(review.batchId)) }
                 }.buttonStyle(.visionPrimary)
                 Text(strings.t(.onboardingImportReviewLater)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             } else {
@@ -157,7 +157,7 @@ struct NativeOnboardingImportView: View {
                     remove: { model.setFile(nil) })
                 if model.file != nil {
                     Button {
-                        Task { await model.importFile() }
+                        EventTask.start { await model.importFile() }
                     } label: {
                         HStack(spacing: 6) {
                             if model.importing { ProgressView().controlSize(.small) }

@@ -67,7 +67,6 @@ public final class WindowUndoHistory: NativeUndoRecorder, Sendable {
             register(step, undoes: !undoing)
         }
         let earlier = pending
-        // lint:allow fire-and-forget-task an undo that started must finish; `pending` holds it
         pending = Task { [weak self] in
             await earlier?.value
             let done = undoing ? await step.change.undo() : await step.change.redo?() ?? false

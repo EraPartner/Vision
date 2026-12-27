@@ -299,7 +299,7 @@ public final class PortfolioImportParserModel: Sendable {
     }
     public func invalidateReadSources() {
         loadRevision = UUID()
-        Task { [weak self] in await self?.load() }
+        EventTask.start { [weak self] in await self?.load() }
     }
     private static func result<T: Sendable>(_ operation: () async throws -> T) async -> Result<T, any Error> {
         do { return .success(try await operation()) } catch { return .failure(error) }

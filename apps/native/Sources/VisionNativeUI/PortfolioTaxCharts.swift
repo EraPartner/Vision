@@ -14,7 +14,7 @@ struct PortfolioTaxAssetClassChart: View {
                 rows: data.taxByAssetClass.map {
                     PortfolioTaxBarRow(
                         id: $0.assetClass.rawValue,
-                        label: shell.strings.t("portfolio.assetClass." + $0.assetClass.rawValue),
+                        label: shell.strings.t(.portfolioAssetClass, of: $0.assetClass.rawValue),
                         taxes: $0.taxes, fees: $0.fees)
                 }, title: shell.strings.t(.taxWidgetTaxByAssetClass), currency: data.currency, shell: shell)
         }

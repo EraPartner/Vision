@@ -51,7 +51,7 @@ struct AccountDialogs: ViewModifier {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(shownDeleteCopy?.action ?? "", role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    EventTask.start { await model.confirmDelete() }
                 }
             }
             .onChange(of: model.pendingDelete != nil, initial: true) { _, isUp in
@@ -290,7 +290,7 @@ struct AccountFormSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitForm() }
+        EventTask.start { await model.submitForm() }
     }
 
     @ViewBuilder
@@ -406,7 +406,7 @@ struct AccountFormSheet: View {
                 VisionSelect(
                     selection: Binding(get: { model.form?.owner ?? .me }, set: { model.form?.owner = $0 }),
                     options: AccountOptions.owners.map {
-                        VisionSelectOption(value: $0, title: strings.t("accounts.owner.\($0.rawValue)"))
+                        VisionSelectOption(value: $0, title: strings.t(.accountsOwner, of: $0.rawValue))
                     },
                     accessibilityLabel: strings.t(.accountsFieldOwner), expands: true
                 )
@@ -416,7 +416,7 @@ struct AccountFormSheet: View {
                     selection: Binding(
                         get: { model.form?.liquidityClass ?? .liquid }, set: { model.form?.setLiquidityClass($0) }),
                     options: AccountOptions.liquidityClasses.map {
-                        VisionSelectOption(value: $0, title: strings.t("accounts.liquidity.\($0.rawValue)"))
+                        VisionSelectOption(value: $0, title: strings.t(.accountsLiquidity, of: $0.rawValue))
                     },
                     accessibilityLabel: strings.t(.accountsFieldLiquidityClass), expands: true
                 )
@@ -482,8 +482,7 @@ struct ReconcileSheet: View {
                     AccountCallout(tint: theme.warning) {
                         Text(
                             strings.t(
-                                "accounts.reconcile.backdatedWarning",
-                                ["date": readingDate.text(format: settings.dateFormat)])
+                                .accountsReconcileBackdatedWarning, ["date": readingDate.text(format: settings.dateFormat)])
                         )
                         .font(.visionFootnote)
                         .fixedSize(horizontal: false, vertical: true)
@@ -498,7 +497,7 @@ struct ReconcileSheet: View {
                     .disabled(busy)
                 if let choice {
                     Button(strings.t(choice.submitKey)) {
-                        Task {
+                        EventTask.start {
                             guard model.reconcile == draft else { return }
                             switch choice {
                             case .accept: await model.resolve(.accept)
@@ -627,7 +626,7 @@ struct ReconcileSheet: View {
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
-                    Task { await model.saveReading() }
+                    EventTask.start { await model.saveReading() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.pendingAction == .saveReading { ProgressView().controlSize(.small) }
@@ -700,8 +699,7 @@ struct ReconcileSheet: View {
         } label: {
             Label(
                 strings.t(
-                    "accounts.reconcile.showSince",
-                    ["date": VisionFormat.appDate(draft.sinceDate ?? "", format: settings.dateFormat)]),
+                    .accountsReconcileShowSince, ["date": VisionFormat.appDate(draft.sinceDate ?? "", format: settings.dateFormat)]),
                 systemImage: "line.3.horizontal.decrease")
         }
         .modifier(SinceButtonStyle(emphasized: emphasized))
@@ -821,7 +819,7 @@ struct OpeningBalanceSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitOpeningBalance() }
+        EventTask.start { await model.submitOpeningBalance() }
     }
 }
 
@@ -852,7 +850,7 @@ struct MergeAccountSheet: View {
                             get: { model.merge?.targetId },
                             set: { id in
                                 guard let id else { return }
-                                Task { await model.selectMergeTarget(id) }
+                                EventTask.start { await model.selectMergeTarget(id) }
                             }),
                         entries: candidates.map {
                             VisionSelectEntry.option(VisionSelectOption(value: $0.id, title: AccountKinds.label($0)))
@@ -868,8 +866,7 @@ struct MergeAccountSheet: View {
                     Text(
                         target.map { target in
                             strings.t(
-                                "accounts.mergeWarning",
-                                ["source": AccountKinds.label(draft.source), "target": AccountKinds.label(target)])
+                                .accountsMergeWarning, ["source": AccountKinds.label(draft.source), "target": AccountKinds.label(target)])
                         } ?? strings.t(.accountsMergeIrreversible)
                     )
                     .font(.visionCallout)
@@ -878,10 +875,9 @@ struct MergeAccountSheet: View {
                 if let target, target.type != draft.source.type {
                     Text(
                         strings.t(
-                            "accounts.mergeTypeMismatch",
-                            [
-                                "sourceType": strings.t("accounts.type.\(draft.source.type.rawValue)"),
-                                "targetType": strings.t("accounts.type.\(target.type.rawValue)"),
+                            .accountsMergeTypeMismatch, [
+                                "sourceType": strings.t(.accountsType, of: draft.source.type.rawValue),
+                                "targetType": strings.t(.accountsType, of: target.type.rawValue),
                             ])
                     )
                     .font(.visionCallout)
@@ -901,7 +897,7 @@ struct MergeAccountSheet: View {
                 Button(strings.t(.commonCancel)) { model.closeMerge() }
                     .keyboardShortcut(.cancelAction)
                 Button(role: .destructive) {
-                    Task { await model.confirmMerge() }
+                    EventTask.start { await model.confirmMerge() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isMerging { ProgressView().controlSize(.small) }
@@ -941,7 +937,7 @@ struct MergeAccountSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(strings.t(.accountsMergePreviewFailed))
                         .foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await model.retryMergePreview() } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.retryMergePreview() } }
                         .buttonStyle(.visionOutline)
                         .controlSize(.small)
                 }
@@ -1088,7 +1084,7 @@ struct CloseAccountSheet: View {
                 Button(strings.t(.commonCancel)) { model.closeCloseDialog() }
                     .keyboardShortcut(.cancelAction)
                 Button {
-                    Task { await model.confirmClose() }
+                    EventTask.start { await model.confirmClose() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isClosing { ProgressView().controlSize(.small) }
@@ -1170,7 +1166,7 @@ struct BrokerTransferSheet: View {
                     Button(strings.t(.commonCancel)) { model.closeTransfer() }
                         .keyboardShortcut(.cancelAction)
                     Button {
-                        Task { await model.confirmTransfer() }
+                        EventTask.start { await model.confirmTransfer() }
                     } label: {
                         HStack(spacing: 6) {
                             if draft.isTransferring {
@@ -1206,7 +1202,7 @@ struct BrokerTransferSheet: View {
         } else if draft.preview.isFailed {
             AccountCallout(tint: theme.warning) {
                 Text(strings.t(.portfolioBrokerTransferUnavailable))
-                Button(strings.t(.commonRetry)) { Task { await model.loadTransferPreview() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadTransferPreview() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
@@ -1222,7 +1218,7 @@ struct BrokerTransferSheet: View {
             AccountCallout(tint: theme.warning) {
                 Text(strings.t(.portfolioBrokerTransferAccountsFailed))
                     .fixedSize(horizontal: false, vertical: true)
-                Button(strings.t(.commonRetry)) { Task { await model.loadTransferAccounts() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadTransferAccounts() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }

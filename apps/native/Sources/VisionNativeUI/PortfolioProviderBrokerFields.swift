@@ -50,7 +50,7 @@ struct PortfolioProviderFields: View {
     @ViewBuilder private var providerHint: some View {
         if let selected = model.providers.first(where: { $0.key == draft.provider }) {
             let known = [.manual, .binance, .yahoo, .custom, .kinesis].contains(selected.key)
-            Text(known ? strings.t("addInv.provider.hint." + selected.key.rawValue) : selected.description)
+            Text(known ? strings.t(.addInvProviderHint, of: selected.key.rawValue) : selected.description)
                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -116,7 +116,7 @@ struct PortfolioBrokerField: View {
             if let error = model.brokersError ?? model.brokerHistoryError {
                 HStack {
                     Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await model.loadOptions() } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.loadOptions() } }
                 }
             }
         }

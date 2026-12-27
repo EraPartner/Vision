@@ -28,7 +28,7 @@ public struct ResearchMarketLookupView: View, Sendable {
                                         currency: quote.currency, price: quote.price),
                                     numberFormat: shell.settings.numberFormat)
                             }
-                            Button(strings.t(.researchMappingButton)) { Task { await model.mapping.begin() } }
+                            Button(strings.t(.researchMappingButton)) { EventTask.start { await model.mapping.begin() } }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -162,14 +162,13 @@ public struct ResearchMarketLookupView: View, Sendable {
             title: strings.t(.researchMappingRemove),
             message: { mapping in
                 strings.t(
-                    "research.mapping.removeDesc",
-                    ["provider": mapping.provider, "symbol": mapping.providerSymbol ?? "—"])
+                    .researchMappingRemoveDesc, ["provider": mapping.provider, "symbol": mapping.providerSymbol ?? "—"])
             },
             item: Binding(get: { model.mapping.pendingRemoval }, set: { _ in })
         ) { _ in
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.mapping.pendingRemoval = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
-                Task { await model.mapping.remove() }
+                EventTask.start { await model.mapping.remove() }
             }
         }
         .visionDialog(
@@ -186,7 +185,7 @@ public struct ResearchMarketLookupView: View, Sendable {
         }
     }
     private func rangeLabel(_ range: String) -> String {
-        strings.t("research.range." + range)
+        strings.t(.researchRange, of: range)
     }
 
     private var rangePicker: some View {
@@ -203,7 +202,7 @@ public struct ResearchMarketLookupView: View, Sendable {
         Button(strings.t(.commonRetry)) {
             guard !retrying else { return }
             retrying = true
-            Task {
+            EventTask.start {
                 defer { retrying = false }
                 await model.retryFailedReads()
             }
@@ -216,7 +215,7 @@ public struct ResearchMarketLookupView: View, Sendable {
         guard !model.action.globalNoticesAttached else { return nil }
         guard let notice = model.action.notice else { return nil }
         var variables = notice.variables
-        if let type = variables["type"] { variables["type"] = strings.t("portfolio.txnType." + type) }
+        if let type = variables["type"] { variables["type"] = strings.t(.portfolioTxnType, of: type) }
         return .init(id: notice.id, kind: notice.kind, key: notice.key, variables: variables, detail: notice.detail)
     }
     private var addPortfolioButton: some View {
@@ -225,7 +224,7 @@ public struct ResearchMarketLookupView: View, Sendable {
             systemImage: "plus"
         ) {
             let date = VisionFormat.appDate(Date(), format: shell.settings.dateFormat, timeZone: .current)
-            Task { await model.action.begin(notes: strings.t(.addInvFromMarketNotesDefault, ["date": date])) }
+            EventTask.start { await model.action.begin(notes: strings.t(.addInvFromMarketNotesDefault, ["date": date])) }
         }.buttonStyle(.visionPrimary)
     }
     private func quoteHero(_ quote: ResearchQuote) -> some View {

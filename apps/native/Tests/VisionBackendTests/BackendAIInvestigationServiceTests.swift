@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -20,6 +21,7 @@ import VisionNativeCore
 
         private func wait() async throws -> ProviderResponse {
             count.withLock { $0 += 1 }
+            // lint:allow test-sleep a model that thinks until the test lets it answer, or the run is cancelled
             while !isAnswering.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
             throw NoAnswer()
         }
@@ -49,7 +51,7 @@ import VisionNativeCore
 
         /// The run of `id` waits for the model.
         func reachesTheModel(after requests: Int = 0) async throws {
-            while model.requests <= requests { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(await becomesTrue(within: .seconds(600)) { model.requests > requests })
         }
     }
 

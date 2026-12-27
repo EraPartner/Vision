@@ -26,8 +26,7 @@ struct ResearchCompareStatisticsView: View {
                                 if let from = stats?.firstTime, let to = stats?.lastTime {
                                     Text(
                                         shell.strings.t(
-                                            "research.compare.historyRange",
-                                            [
+                                            .researchCompareHistoryRange, [
                                                 "from": ResearchCompareStyle.dateLabel(from, settings: shell.settings),
                                                 "to": ResearchCompareStyle.dateLabel(to, settings: shell.settings),
                                             ])
@@ -132,7 +131,7 @@ struct ResearchCompareFundamentalsView: View {
                                 )
                                 .accessibilityLabel(
                                     shell.strings.t(
-                                        "research.compare.sortBy", ["metric": shell.strings.t(metric.labelKey)])
+                                        .researchCompareSortBy, ["metric": shell.strings.t(metric.labelKey)])
                                 )
                                 .accessibilityAddTraits(model.state.sort == metric.id ? .isSelected : [])
                                 .gridColumnAlignment(.trailing)
@@ -183,7 +182,7 @@ struct ResearchCompareFundamentalsView: View {
     private func grade(_ scorecard: ResearchScorecard) -> some View {
         HStack(spacing: 5) {
             if let score = scorecard.score { Text(VisionFormat.plain(score)).monospacedDigit() }
-            Text(shell.strings.t("research.scorecard.grade." + scorecard.grade))
+            Text(shell.strings.t(.researchScorecardGrade, of: scorecard.grade))
         }.font(.visionCaption).foregroundStyle(gradeTone(scorecard.grade)).padding(.horizontal, 8).padding(.vertical, 5)
             .background(gradeTone(scorecard.grade).opacity(0.1), in: Capsule())
     }

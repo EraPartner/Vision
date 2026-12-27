@@ -22,7 +22,7 @@ struct ResearchDossiersScreenView: View {
             .onAppear { visible = true }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, visible, shell.destination.screen == .researchDossiers else { return }
-                Task {
+                EventTask.start {
                     guard visible, shell.destination.screen == .researchDossiers else { return }
                     model.configure(settings: shell.settings)
                     await model.load()

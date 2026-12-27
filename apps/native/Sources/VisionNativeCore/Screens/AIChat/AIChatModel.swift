@@ -265,7 +265,7 @@ import Observation
                 isLoadingConversations = false
                 if listRefreshNeeded, isActive {
                     listRefreshNeeded = false
-                    Task { await loadConversations(force: true) }
+                    EventTask.start { await self.loadConversations(force: true) }
                 }
             }
         }
@@ -302,7 +302,7 @@ import Observation
                 isLoadingMore = false
                 if listRefreshNeeded, isActive {
                     listRefreshNeeded = false
-                    Task { await loadConversations(force: true) }
+                    EventTask.start { await self.loadConversations(force: true) }
                 }
             }
         }
@@ -330,7 +330,7 @@ import Observation
                 isLoadingDetail = false
                 if detailRefreshNeeded, isActive {
                     detailRefreshNeeded = false
-                    Task { await loadDetail(force: true) }
+                    EventTask.start { await self.loadDetail(force: true) }
                 }
             }
         }
@@ -372,7 +372,7 @@ import Observation
             if isActive, capturedVisit == visit, selection == selectionRevision {
                 await select(id: result.conversation.id)
             }
-            if isActive { Task { await loadConversations(force: true) } }
+            if isActive { EventTask.start { await self.loadConversations(force: true) } }
             return result.conversation.id
         } catch {
             listDate = nil

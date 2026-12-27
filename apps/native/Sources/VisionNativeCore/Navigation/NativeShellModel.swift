@@ -1195,7 +1195,7 @@ public final class NativeShellModel: Sendable {
         if firstSettingsLoad, outcome == .unchanged { applyRouteChange(history.link) }
         // BelgianTaxProfileProvider wraps the whole web app, so the live tax year advances
         // after startup whichever page opens first.
-        if firstSettingsLoad, let tax { Task { await tax.advanceLiveYearIfNeeded() } }
+        if firstSettingsLoad, let tax { EventTask.start { await tax.advanceLiveYearIfNeeded() } }
     }
 
     /// View › Hide Balances, its toolbar button and its shortcut: the user's own choice, which also
@@ -1246,7 +1246,7 @@ public final class NativeShellModel: Sendable {
     private func prefetchHome() {
         guard case .home(let forecast) = destination, let home else { return }
         let settings = settings
-        Task { await home.appear(settings: settings, forecast: forecast) }
+        EventTask.start { await home.appear(settings: settings, forecast: forecast) }
     }
 
     /// Server-owned projections read persisted Settings. Retire only their actual

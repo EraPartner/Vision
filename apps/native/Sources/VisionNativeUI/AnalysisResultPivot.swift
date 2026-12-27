@@ -69,7 +69,7 @@ struct AnalysisResultPivot: View {
             HStack {
                 Button(strings.t(model.isPivotLoading ? "analysis.ext.pivot.running" : "analysis.ext.pivot.run")) {
                     hasRun = true
-                    Task { await model.runPivot() }
+                    EventTask.start { await model.runPivot() }
                 }.buttonStyle(.visionPrimary).disabled(model.isPivotLoading || config.values.isEmpty)
                 Toggle(strings.t(.analysisExtPivotShare), isOn: $percentages).toggleStyle(.visionSwitch)
             }
@@ -93,7 +93,7 @@ struct AnalysisResultPivot: View {
                 if result.coverage.financialComplete == false {
                     Text(
                         strings.t(
-                            "analysis.ext.pivot.partial", ["missing": String(result.coverage.unavailableRows ?? 0)])
+                            .analysisExtPivotPartial, ["missing": String(result.coverage.unavailableRows ?? 0)])
                     )
                     .foregroundStyle(theme.warning)
                 }
@@ -119,8 +119,8 @@ struct AnalysisResultPivot: View {
     }
     private func axisEditor(_ axis: PivotAxis) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("analysis.ext.pivot.\(axis.rawValue)")).font(.headline)
-            Text(strings.t("analysis.ext.pivot.\(axis.rawValue)Help")).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisExtPivot, of: axis.rawValue)).font(.headline)
+            Text(strings.t(.analysisExtPivotHelp, of: axis.rawValue)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             ForEach(Array(ids(axis).enumerated()), id: \.element) { index, id in
                 HStack(spacing: 6) {
                     Text("\(index + 1). \(fieldLabel(id))").frame(maxWidth: .infinity, alignment: .leading)
@@ -247,7 +247,7 @@ struct AnalysisResultPivot: View {
         if matrixCache.pending != inputs {
             matrixCache.pending = inputs
             let cache = matrixCache
-            Task { @MainActor in
+            EventTask.start {
                 let value = await Task.detached(priority: .userInitiated) { inputs.build() }.value
                 guard cache.pending == inputs else { return }
                 cache.pending = nil
@@ -310,7 +310,7 @@ struct AnalysisResultPivot: View {
                                     guard let cell, let source = level?.source else { return }
                                     let values = Dictionary(
                                         uniqueKeysWithValues: source.groups.map { ($0, cell[$0] ?? .null) })
-                                    Task { await model.drill(row: values, groups: source.groups) }
+                                    EventTask.start { await model.drill(row: values, groups: source.groups) }
                                 }.buttonStyle(.plain).disabled(cell == nil).help(strings.t(.analysisExtPivotDrill))
                             }
                         }

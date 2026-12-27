@@ -21,7 +21,7 @@ struct NativeSettingsGeneralView: View {
                 NativeSettingsSelectRow(
                     title: strings.t(.settingsGeneralNumberFormat), value: string("numberFormat", fallback: "eu"),
                     options: ["eu", "us", "ch", "in"].map {
-                        .init(value: $0, label: strings.t("settings.numberFormat." + $0))
+                        .init(value: $0, label: strings.t(.settingsNumberFormat, of: $0))
                     })
                 Divider()
                 NativeSettingsSelectRow(
@@ -35,7 +35,7 @@ struct NativeSettingsGeneralView: View {
                         options: [
                             ("DD/MM/YYYY", "ddmmyyyy"), ("MM/DD/YYYY", "mmddyyyy"), ("YYYY-MM-DD", "yyyymmdd"),
                             ("DD.MM.YYYY", "ddmmyyyy2"), ("DD-MM-YYYY", "ddmmyyyy3"),
-                        ].map { VisionSelectOption(value: $0.0, title: strings.t("settings.dateFormat." + $0.1)) },
+                        ].map { VisionSelectOption(value: $0.0, title: strings.t(.settingsDateFormat, of: $0.1)) },
                         accessibilityLabel: strings.t(.settingsGeneralDateFormat), expands: true)
                 }
             }
@@ -48,14 +48,14 @@ struct NativeSettingsGeneralView: View {
                     description: strings.t(.settingsGeneralLanguageHint),
                     value: string("language", fallback: AppLanguage.en.rawValue),
                     options: AppLanguage.allCases.map {
-                        .init(value: $0.rawValue, label: strings.t("settings.general.lang." + $0.rawValue))
+                        .init(value: $0.rawValue, label: strings.t(.settingsGeneralLang, of: $0.rawValue))
                     })
                 Divider()
                 NativeSettingsSelectRow(
                     title: strings.t(.settingsGeneralStartOfWeek),
                     value: string("startOfWeek", fallback: StartOfWeek.monday.rawValue),
                     options: StartOfWeek.allCases.map {
-                        .init(value: $0.rawValue, label: strings.t("settings.general." + $0.rawValue))
+                        .init(value: $0.rawValue, label: strings.t(.settingsGeneral, of: $0.rawValue))
                     })
                 Divider()
                 NativeSettingsSelectRow(

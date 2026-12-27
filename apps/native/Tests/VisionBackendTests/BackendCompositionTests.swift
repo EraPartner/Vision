@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -247,17 +248,10 @@ import VisionNativeCore
                 try session.row("SELECT 1 AS done FROM transactions WHERE is_transfer = 1") != nil
             }
         }
-        func settles() async throws -> Bool {
-            for _ in 0..<200 {
-                if try await transfersMatched() { return true }
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            return false
-        }
-        #expect(try await settles())
+        #expect(try await becomesTrue(transfersMatched))
 
         try await files.swap()
-        #expect(try await settles())
+        #expect(try await becomesTrue(transfersMatched))
         await work.stop()
     }
 

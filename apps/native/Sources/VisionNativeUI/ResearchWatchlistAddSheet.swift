@@ -41,8 +41,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                                 // The quote's own currency; the target below can be in another one.
                                 Text(
                                     strings.t(
-                                        "addWatchlist.currentPrice",
-                                        [
+                                        .addWatchlistCurrentPrice, [
                                             "price": ResearchMarketDisplay.money(
                                                 price, currency: quote.currency, shell: shell, digits: 2)
                                         ])
@@ -60,7 +59,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                                 VisionSelect(
                                     selection: field(\.assetClass),
                                     options: ["stock", "etf", "crypto", "metals"].map {
-                                        VisionSelectOption(value: $0, title: strings.t("addWatchlist." + $0))
+                                        VisionSelectOption(value: $0, title: strings.t(.addWatchlist, of: $0))
                                     }, accessibilityLabel: strings.t(.addWatchlistAssetClass), expands: true)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 8) {
@@ -75,7 +74,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                             fieldLabel(strings.t(.addWatchlistTargetPrice))
                             TextField(placeholder, text: field(\.targetPrice)).textFieldStyle(.vision)
                                 .accessibilityLabel(strings.t(.addWatchlistTargetPrice))
-                                .focused($targetFocused).onSubmit { Task { await model.submit() } }
+                                .focused($targetFocused).onSubmit { EventTask.start { await model.submit() } }
                             if let preview = model.preview {
                                 Text(
                                     strings.t(
@@ -111,7 +110,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                     Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                         .disabled(model.isSubmitting)
                     Button {
-                        Task { await model.submit() }
+                        EventTask.start { await model.submit() }
                     } label: {
                         if model.isSubmitting { ProgressView().controlSize(.small) }
                         Text(strings.t(.addWatchlistSubmit))
@@ -153,7 +152,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                     raiseOnUnderflow: false, raiseOnDivideByZero: false)
         ).decimalValue
         return strings.t(
-            "addWatchlist.currentPrice", ["price": LocaleNumber.editable(rounded, format: shell.settings.numberFormat)])
+            .addWatchlistCurrentPrice, ["price": LocaleNumber.editable(rounded, format: shell.settings.numberFormat)])
     }
     private func field(_ key: WritableKeyPath<ResearchWatchlistAddDraft, String>) -> Binding<String> {
         Binding(get: { model.draft[keyPath: key] }, set: { value in model.update { $0[keyPath: key] = value } })

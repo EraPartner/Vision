@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -350,10 +351,8 @@ import VisionNativeCore
             database: database, timing: .init(reconcileDebounce: .milliseconds(20), reconcileMaxWait: .milliseconds(50)))
         followUps.scheduleReconcile()
         followUps.scheduleReconcile()
-        var settled = false
-        for _ in 0..<100 where !settled {
-            try await Task.sleep(for: .milliseconds(20))
-            settled = try await database.run { session throws in
+        let settled = try await becomesTrue {
+            try await database.run { session throws in
                 let pairs = try session.rows("SELECT id FROM transactions WHERE is_transfer = 1").count
                 let cached = try session.rows("SELECT 1 FROM cashflow_forecast_mc_rolling").count
                 return pairs == 2 && cached == 0

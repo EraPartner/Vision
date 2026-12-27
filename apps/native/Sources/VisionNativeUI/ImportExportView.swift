@@ -77,7 +77,7 @@ public struct ImportExportView: View, Sendable {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelParserDelete() }
             VisionDialogAction(strings.t(.importPageCustomParserDelete), role: .destructive) {
-                Task { await model.confirmParserDelete() }
+                EventTask.start { await model.confirmParserDelete() }
             }
         }
         .visionAlert(
@@ -91,7 +91,7 @@ public struct ImportExportView: View, Sendable {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelRollback() }
             VisionDialogAction(strings.t(.importHistoryRollbackConfirm), role: .destructive) {
-                Task { await model.confirmRollback(strings: strings) }
+                EventTask.start { await model.confirmRollback(strings: strings) }
             }
         }
     }
@@ -380,7 +380,7 @@ struct ImportBankCard: View {
                         .disabled(model.isCancelling)
                 }
                 Button {
-                    Task { await model.startImport() }
+                    EventTask.start { await model.startImport() }
                 } label: {
                     if model.isImporting {
                         HStack(spacing: 6) {

@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 
 @testable import VisionBackend
 
@@ -893,10 +894,9 @@ import VisionNativeCore
         let (_, first) = try await live.send(.get, "/api/info/insights-count")
         #expect(first?.objectValue?["status"] == .string("pending"))
         var status: WireValue?
-        for _ in 0..<50 {
-            try await Task.sleep(for: .milliseconds(100))
+        _ = try await becomesTrue {
             status = try await live.send(.get, "/api/info/insights-count").1?.objectValue?["status"]
-            if status == .string("ready") { break }
+            return status == .string("ready")
         }
         #expect(status == .string("ready"))
     }
@@ -906,6 +906,7 @@ import VisionNativeCore
         let active = Mutex((now: 0, peak: 0))
         func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
             active.withLock { $0.now += 1; $0.peak = max($0.peak, $0.now) }
+            // lint:allow test-sleep the answer takes a moment, so that the searches overlap
             try? await Task.sleep(for: .milliseconds(200))
             active.withLock { $0.now -= 1 }
             let symbol = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?

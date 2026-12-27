@@ -189,7 +189,7 @@ public enum AnalysisMonitorPresentation: Sendable {
         "monitor-check-failed",
     ]
     public static func reason(_ code: String?, fallback: String, strings: any Localizing) -> String {
-        code.flatMap { reasonCodes.contains($0) ? strings.t("monitors.reason.\($0)") : nil } ?? fallback
+        code.flatMap { reasonCodes.contains($0) ? strings.t(.monitorsReason, of: $0) : nil } ?? fallback
     }
     public static func dateTime(_ raw: String?) -> String {
         guard let raw, let date = VisionFormat.parseTimestamp(raw) else { return "—" }

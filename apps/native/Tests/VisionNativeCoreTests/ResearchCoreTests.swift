@@ -320,25 +320,16 @@ struct ResearchCoreTests {
         let search = ResearchSearchModel(service: client, source: .research, cache: cache, debounceMilliseconds: 1)
         search.isOnline = false
         search.searchText = "cached"
-        for _ in 0..<100 {
-            if search.searchedQuery == "cached" { break }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await becomesTrue { search.searchedQuery == "cached" })
         #expect(search.items.first?.symbol == "cached")
         #expect(await transport.requests.count == 1)
         search.searchText = "new"
-        for _ in 0..<100 {
-            if search.searchedQuery == "new" { break }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await becomesTrue { search.searchedQuery == "new" })
         #expect(search.items.isEmpty)
         #expect(search.error == nil)
         #expect(await transport.requests.count == 1)
         search.isOnline = true
-        for _ in 0..<100 {
-            if search.items.first?.symbol == "new" { break }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await becomesTrue { search.items.first?.symbol == "new" })
         #expect(search.items.first?.symbol == "new")
         #expect(await transport.requests.count == 2)
     }
@@ -353,19 +344,13 @@ struct ResearchCoreTests {
         #expect(!search.isOpen)
         #expect(search.items.isEmpty)
         await transport.release()
-        for _ in 0..<100 {
-            if search.searchedQuery == "second", !search.isSearching { break }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await becomesTrue { search.searchedQuery == "second" && !search.isSearching })
         #expect(search.isOpen)
         #expect(search.searchedQuery == "second")
         #expect(search.items.first?.symbol == "second")
         let market = ResearchSearchModel(service: service, source: .market, trim: false, debounceMilliseconds: 1)
         market.searchText = "  raw  "
-        for _ in 0..<100 {
-            if market.searchedQuery == "  raw  ", !market.isSearching { break }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await becomesTrue { market.searchedQuery == "  raw  " && !market.isSearching })
         #expect(await transport.requests.last?.queryItems.first { $0.name == "q" }?.value == "  raw  ")
         #expect(market.meta == nil)
     }

@@ -9,7 +9,7 @@ extension RebalanceView {
                     .buttonStyle(.visionOutline).controlSize(.small)
                 Menu {
                     ForEach(RebalancePreset.allCases, id: \.self) { preset in
-                        Button(strings.t("rebalance.model.\(preset.rawValue)")) { model.loadPreset(preset) }
+                        Button(strings.t(.rebalanceModel, of: preset.rawValue)) { model.loadPreset(preset) }
                     }
                 } label: {
                     Text(strings.t(.rebalanceEditorLoadPreset)).visionChipChrome()
@@ -78,7 +78,7 @@ extension RebalanceView {
                     ).textFieldStyle(.vision).frame(maxWidth: 300).focused($focus, equals: "name")
                 }
                 Button {
-                    Task { await model.savePlan() }
+                    EventTask.start { await model.savePlan() }
                 } label: {
                     HStack {
                         if model.isSaving { ProgressView().controlSize(.small) }

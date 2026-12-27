@@ -30,14 +30,14 @@ struct PortfolioImportSessionView: View {
                 }
                 policySettings
                 FlowLayout(spacing: 12) {
-                    Button(strings.t(.portfolioImportSessionStage)) { Task { await model.stage() } }
+                    Button(strings.t(.portfolioImportSessionStage)) { EventTask.start { await model.stage() } }
                         .buttonStyle(.visionPrimary).disabled(
                             !model.canStage || model.operation != .idle || isLocked)
                     if model.operation == .staging {
                         Button(strings.t(.portfolioImportSessionStop)) { model.stop() }
                             .buttonStyle(.visionOutline)
                     }
-                    Button(strings.t(.portfolioImportSessionPreview)) { Task { await model.preview() } }
+                    Button(strings.t(.portfolioImportSessionPreview)) { EventTask.start { await model.preview() } }
                         .buttonStyle(.visionOutline).disabled(!model.canPreview || isLocked)
                     if !model.statements.isEmpty {
                         Button(strings.t(.portfolioImportSessionClear)) { model.clear() }
@@ -85,7 +85,7 @@ struct PortfolioImportSessionView: View {
                         title: strings.t(.portfolioImportSessionSource)),
                 ], accessibilityLabel: strings.t(.portfolioImportSessionPolicy), expands: true
             ).disabled(locked)
-            Text(strings.t("portfolioImport.session.policyHint." + model.policy.rawValue)).font(.visionCaption).foregroundStyle(
+            Text(strings.t(.portfolioImportSessionPolicyHint, of: model.policy.rawValue)).font(.visionCaption).foregroundStyle(
                 theme.secondaryLabel)
         }
     }

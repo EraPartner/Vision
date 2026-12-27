@@ -25,7 +25,7 @@ struct PortfolioDetailHistoryTable: View {
             if model.historyLoading { ProgressView().frame(maxWidth: .infinity).padding(16) }
             if let error = model.historyError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.openDetail(id: holding.id) } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.openDetail(id: holding.id) } }
                     .buttonStyle(.visionOutline)
             }
             let source = history
