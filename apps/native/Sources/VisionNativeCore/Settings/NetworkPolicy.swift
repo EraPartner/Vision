@@ -18,7 +18,7 @@ public enum UpdateCheck: String, CaseIterable, Sendable {
 /// The network part of Settings › Privacy (ADR-271), as `parseNetworkPolicy` in
 /// apps/node-backend/src/lib/networkPolicy.ts reads it from `app_settings`. The Swift backend
 /// gates its provider fetches with it and the app shell gates its own requests (update checks,
-/// logos, news thumbnails) with `offlineMode`.
+/// logos, news thumbnails) through `NetworkAccess`.
 public struct NetworkPolicy: Equatable, Sendable {
     /// A data source the user can switch off on its own.
     public enum Source: String, CaseIterable, Sendable {
@@ -79,25 +79,43 @@ public struct NetworkPolicy: Equatable, Sendable {
     }
 }
 
-/// The offline switch as the shell's own requests see it: set when `app_settings` is applied,
-/// read by the update checker and the image loaders before they reach the network. A lock, not
-/// actor isolation, so nonisolated loaders can read it synchronously.
+/// The network policy as the shell's own requests see it: set when `app_settings` is applied, read
+/// by the update checker and the image loaders before they reach the network. A lock, not actor
+/// isolation, so nonisolated loaders can read it synchronously.
 public final class NetworkAccess: Sendable {
     public static let shared = NetworkAccess()
 
-    private let offline = Mutex(false)
+    private let policy = Mutex(NetworkPolicy.defaults)
+    /// Sends and keeps no cookies or sign-ins: an image host could otherwise recognise this Mac.
+    /// Logos stay in the URL cache, so that each one is asked for once.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
 
     public init() {}
 
-    public var isOffline: Bool { offline.withLock { $0 } }
+    public func apply(_ next: NetworkPolicy) { policy.withLock { $0 = next } }
 
-    public func setOffline(_ value: Bool) { offline.withLock { $0 = value } }
+    /// Whether a logo or a news picture may be fetched. Which ones are asked for tells the image
+    /// host what the user holds or reads about, so they follow the switch of the prices.
+    public var allowsMarketImages: Bool { policy.withLock { $0.allows(.marketData) } }
 
-    /// The way out for the shell's own requests (the update check, logos, news thumbnails):
-    /// refused while offline mode is on.
+    /// The way out for the update check: refused while offline mode is on.
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        if isOffline { throw NetworkBlockedError(.offline) }
-        return try await URLSession.shared.data(for: request)
+        if policy.withLock({ $0.offlineMode }) { throw NetworkBlockedError(.offline) }
+        return try await Self.session.data(for: request)
+    }
+
+    /// The way out for logos and news pictures: refused in offline mode and while "Prices and
+    /// research" is off.
+    public func marketImage(for request: URLRequest) async throws -> (Data, URLResponse) {
+        guard allowsMarketImages else { throw NetworkBlockedError(.sourceOff) }
+        return try await data(for: request)
     }
 }
 

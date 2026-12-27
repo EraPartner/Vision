@@ -12,6 +12,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     private var model: NativeShellModel?
     /// The window is on its way out, so the model's own close must not close it again.
     private var isClosing = false
+    /// Kept for a section that is built while the lock screen is up, as after a reload.
+    private var isContentHidden = false
     private static let frameName: NSWindow.FrameAutosaveName = "VisionSettings"
     /// Keeps the title over the section, beside the list of sections.
     private static let sidebarEdge = NSToolbarItem.Identifier("sidebarEdge")
@@ -35,6 +37,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
 
     /// The lock screen covers the main window; the settings are taken out of view with it.
     func setContentHidden(_ isHidden: Bool) {
+        isContentHidden = isHidden
         window?.contentView?.isHidden = isHidden
     }
 
@@ -74,6 +77,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
         // The section's name becomes the window's title.
         host.sceneBridgingOptions = [.title]
         host.onSplitView = { [weak self] in self?.showToolbar(beside: $0) }
+        host.isHidden = isContentHidden
         window.contentView = host
     }
 

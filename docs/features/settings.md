@@ -2,8 +2,8 @@
 title: Settings Feature
 type: feature
 status: active
-date: 2026-12-26
-updated: 2026-12-26
+date: 2026-12-27
+updated: 2026-12-27
 tags:
   [
     feature,
@@ -384,14 +384,14 @@ its backend obeys the same network fields and its settings store keeps them. `hi
 | Field (`app_settings`)  | Default  | Effect                                                                                                         |
 | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
 | `offlineMode`           | `false`  | Nothing leaves the Mac except loopback: backends, update check, logos and news images                           |
-| `networkMarketData`     | `true`   | Prices, market lookup and research (Yahoo, Binance, Kinesis, custom price URLs, research providers)            |
+| `networkMarketData`     | `true`   | Prices, market lookup and research (Yahoo, Binance, Kinesis, custom price URLs, research providers), company logos and news pictures |
 | `networkExchangeRates`  | `true`   | ECB and open.er-api.com                                                                                         |
 | `networkInflation`      | `true`   | Statbel and Eurostat                                                                                            |
 | `priceRefresh`          | `hourly` | `hourly`, `daily` or `manual` automatic price fetching; the user's own refresh always works                     |
 | `updateCheck`           | `daily`  | `daily` checks GitHub at launch and once a day; `manual` only from About                                       |
 | `aiLocalOnly`           | `false`  | Refuse an Ollama endpoint that is not on this Mac                                                               |
 | `hideBalances`          | `false`  | Money amounts are drawn as dots; also View › Hide Balances (⇧⌘H), or a Focus with Vision's filter              |
-| `appLock`               | `off`    | `launch`, `idle1`, `idle5` or `idle15`: the window asks for Touch ID or the Mac password                       |
+| `appLock`               | `off`    | `launch`, `idle1`, `idle5` or `idle15`: the window asks for Touch ID or the Mac password. Files, links and shortcuts opened meanwhile wait for the unlock ([[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]]) |
 | `spotlightIndex`        | `false`  | Spotlight finds accounts, payees and categories by name; never an amount. Off deletes the index               |
 
 Reset Preferences in the Swift app keeps these fields.

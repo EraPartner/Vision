@@ -350,3 +350,19 @@ final class StringBox: @unchecked Sendable {
         #expect(!BackupFiles.isRegularFile(directory + "/missing"))
     }
 }
+
+@Suite struct BackupLeftoverTests {
+    /// A forced quit leaves an unencrypted copy of the database in a backup's work folder.
+    @Test func oldWorkFoldersGoAndEverythingElseStays() throws {
+        let parent = try BackupFiles.makeTemporaryDirectory(prefix: "leftovers_")
+        defer { BackupFiles.remove(parent) }
+        let backup = try BackupFiles.makeTemporaryDirectory(prefix: BackupFiles.backupPrefix, in: parent)
+        try Data("ledger".utf8).write(to: URL(fileURLWithPath: backup).appendingPathComponent("database.sqlite3"))
+        let restore = try BackupFiles.makeTemporaryDirectory(prefix: BackupFiles.restorePrefix, in: parent)
+        let other = try BackupFiles.makeTemporaryDirectory(prefix: "other_", in: parent)
+        BackupFiles.clearLeftovers(in: parent)
+        #expect([backup, restore, other].allSatisfy(BackupFiles.exists))
+        BackupFiles.clearLeftovers(in: parent, now: Date(timeIntervalSinceNow: 7200))
+        #expect(!BackupFiles.exists(backup) && !BackupFiles.exists(restore) && BackupFiles.exists(other))
+    }
+}

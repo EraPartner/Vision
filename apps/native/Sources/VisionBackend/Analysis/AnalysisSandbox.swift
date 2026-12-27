@@ -194,7 +194,6 @@ enum AnalysisSandbox {
                 .failure("The analysis sandbox could not be prepared: \(describe(error))", code: "XX000")
             ]
         }
-        defer { sqlite3_close_v2(connection.handle) }
         let stop = StatementStop(cancelled: request.cancelled)
         do {
             try setUp(connection, request, stop)

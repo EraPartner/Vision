@@ -4138,7 +4138,7 @@
  "settings.privacy.inflationHint": "Statbel en Eurostat. Er wordt niets over jou of je geld verstuurd.",
  "settings.privacy.localOnly": "Alleen lokale AI",
  "settings.privacy.marketData": "Koersen en onderzoek",
- "settings.privacy.marketDataHint": "Yahoo Finance, Binance, Kinesis, je eigen koersadressen en de onderzoeksbronnen. Deze verzoeken bevatten de tickers van je posities.",
+ "settings.privacy.marketDataHint": "Yahoo Finance, Binance, Kinesis, je eigen koersadressen en de onderzoeksbronnen. Deze verzoeken bevatten de tickers van je posities. Bedrijfslogo's en nieuwsafbeeldingen laden alleen als dit aan staat.",
  "settings.privacy.offlineBlocked": "Offlinemodus staat aan. Zet hem uit in Instellingen <> Privacy om online te gaan.",
  "settings.privacy.offlineMode": "Offlinemodus",
  "settings.privacy.offlineModeHint": "Vision verstuurt niets via het internet: geen koersen, wisselkoersen, inflatiecijfers, onderzoek, updatecontroles, logo's of nieuwsafbeeldingen. Alles op deze Mac blijft werken, met koersen en wisselkoersen zoals laatst opgehaald. AI blijft werken als Ollama op deze Mac draait.",
