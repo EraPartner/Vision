@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Synchronization
+import VisionNativeCore
 
 /// A SQLite value as a statement returns it or a function receives it.
 public enum SQLValue: Sendable, Equatable, CustomStringConvertible {
@@ -85,8 +86,9 @@ public final class SQLiteConnection {  // lint:allow public-sendable one owner u
         var opened: OpaquePointer?
         let flags =
             (role == .inspect ? SQLITE_OPEN_READONLY : (SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE))
-            | SQLITE_OPEN_NOMUTEX
-        let status = sqlite3_open_v2(path, &opened, flags, nil)
+            | SQLITE_OPEN_NOMUTEX | (role == .inspect ? SQLITE_OPEN_URI : 0)
+        let name = role == .inspect ? Self.inspectionName(path) : path
+        let status = sqlite3_open_v2(name, &opened, flags, nil)
         guard status == SQLITE_OK, let opened else {
             let message = opened.map { String(cString: sqlite3_errmsg($0)) } ?? "out of memory"
             defer { if let opened { sqlite3_close_v2(opened) } }
@@ -100,6 +102,20 @@ public final class SQLiteConnection {  // lint:allow public-sendable one owner u
         // A throwing init of a fully initialized object runs `deinit`, which closes the
         // handle exactly once (ADR-274): no manual close here, no double close.
         try applyPragmas()
+    }
+
+    /// What to open to read `path` without changing it. A file in WAL mode needs a shared-memory
+    /// file beside it, which a read-only connection cannot make: macOS answers "unable to open
+    /// database file". With no log beside it the file is complete and nobody has it open, so it
+    /// is opened as immutable, which needs no other file. The database file of the Electron app
+    /// is such a file.
+    private static func inspectionName(_ path: String) -> String {
+        let files = LocalFileSystem()
+        guard !files.exists(path + "-wal"),
+            let head = try? files.readHead(path, length: DatabaseStatistics.headerBytes),
+            let header = try? DatabaseStatistics.parseHeader(head), header.journalMode == .wal
+        else { return path }
+        return URL(fileURLWithPath: path).absoluteString + "?immutable=1"
     }
 
     deinit {
