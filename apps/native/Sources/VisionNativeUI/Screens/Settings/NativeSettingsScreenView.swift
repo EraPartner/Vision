@@ -49,10 +49,7 @@ struct NativeSettingsScreenView: View {
             guard !Task.isCancelled else { return }
             switch section {
             case "statistics": await model.loadOptions()
-            case "behavior":
-                async let categories: Void = model.loadCategories()
-                async let services: Void = model.loadServices()
-                _ = await (categories, services)
+            case "behavior": await model.loadCategories()
             case "ai":
                 ai.configure(appRaw: model.appRaw)
                 await ai.load()

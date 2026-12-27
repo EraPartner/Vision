@@ -359,8 +359,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             version: AppRuntime.visionVersion
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             appName: Self.appName)
-        // No keep-services callbacks: the Swift app runs no services to keep after quit
-        // (ADR-272), so Settings hides the toggle.
         nativeSettings.clearRecurringLocalState = { [weak self] in
             await DiagnosticLog.shared.attempt("clear the dismissed recurring payments") {
                 try await self?.writeNativeText(nil, field: .recurringDismissals, generation: settingsGeneration)

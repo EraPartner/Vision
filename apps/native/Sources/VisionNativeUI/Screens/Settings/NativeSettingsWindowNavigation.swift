@@ -57,7 +57,7 @@ enum NativeSettingsWindowSection: String, CaseIterable, Identifiable {
                 .settingsGeneralStartupSection, .settingsRemindersTitle, .settingsLaunchAtLogin, .settingsMenuBarItem,
                 .settingsGeneralAutoClearPlanned,
                 .settingsGeneralCostBasisMethod, .settingsBehaviorBrokerageCashCategories,
-                .settingsAppRecurringDismissalsReset, .settingsGeneralKeepServicesOnQuit,
+                .settingsAppRecurringDismissalsReset,
             ]
         case .ai:
             [

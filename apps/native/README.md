@@ -99,8 +99,8 @@ in `settings.json`) and loads the frontend once `/health/detailed` is ready. The
 `database/vision.sqlite3` in the application-data folder and applies pending migrations itself;
 when the database is behind the payload's migrations it first copies it to
 `database/pre-migration-backups` (ADR-242/263), and the splash says "backing up" meanwhile. A
-failed pre-migration backup stops the launch with the localized explanation. On quit it stops the
-backend unless "keep services running on quit" is on. Logs are in
+failed pre-migration backup stops the launch with the localized explanation. Quitting
+closes the in-process backend; nothing keeps running. Logs are in
 `~/Library/Application Support/Vision Native/logs/main.log` and
 `native/vision_native/logs/backend.log` below the same folder.
 
@@ -347,8 +347,7 @@ these steps touches Electron Vision or its data.
 8. **Text context menu.** In any text field, type a misspelled word and right-click it. Expected:
    Cut, Copy and Paste. Note whether spelling guesses, Learn Spelling and Select All appear; this
    settles rows #203 to #205 of the exit checklist.
-9. **Quit backup.** In Settings > Backup, turn on "Back up when quitting" and keep "Keep services
-   running on quit" off. Quit with `⌘Q`. Expected: the app quits within 45 seconds, a new bundle
+9. **Quit backup.** In Settings > Backup, turn on "Back up when quitting". Quit with `⌘Q`. Expected: the app quits within 45 seconds, a new bundle
    is in the backup folder, and no `vision-backend` process of Vision Native Demo is left.
 10. **Demo reset.** Run `swift run --package-path apps/native/Tools vision-native-data demo-reset --execute`, then reopen the app. Expected: the
     canonical Demo data is back.

@@ -24,9 +24,6 @@ public final class NativeSettingsModel {
     public private(set) var cashRaw: TaxValue?
     public private(set) var cashLoading = false
     public private(set) var cashSaving = false
-    public private(set) var keepServicesOnQuit = false
-    public private(set) var servicesLoading = false
-    public private(set) var servicesSaving = false
     public private(set) var notice: ScreenNotice?
     public var isLargeDisplay = false
     public private(set) var sessionTierOverride: VisualEffects?
@@ -39,8 +36,6 @@ public final class NativeSettingsModel {
     public var didChangeIncludeTransfers: (@MainActor () async -> Void)?
     public var didResetPreferences: (@MainActor () async -> Void)?
     public var clearRecurringLocalState: (@MainActor () async -> Void)?
-    public var loadKeepServices: (@MainActor () async throws -> Bool)?
-    public var saveKeepServices: (@MainActor (Bool) async throws -> Void)?
     public var legacyTheme: TaxValue?
     /// The app's settings before anything was chosen. The app target makes them this Mac's
     /// region and language.
@@ -143,7 +138,6 @@ public final class NativeSettingsModel {
     public func cashCategoryId(_ key: String) -> CategoryID? {
         NativeSettingsDefaults.integer(cashRaw?[key]).map(CategoryID.init(rawValue:))
     }
-    public var supportsServices: Bool { loadKeepServices != nil && saveKeepServices != nil }
     /// The stored `visualEffects` tier (a value outside the web app's union reads as `standard`).
     public var visualEffects: VisualEffects {
         VisualEffects(rawValue: appString("visualEffects", fallback: VisualEffects.standard.rawValue))
@@ -424,30 +418,6 @@ public final class NativeSettingsModel {
         } catch { costBasis = false }
         if transfers || costBasis { await didResetPreferences?() }
     }
-    public func loadServices() async {
-        guard !retired, !isSuspendedForRestore, let loadKeepServices, !servicesLoading else { return }
-        let lifecycle = lifecycleRevision
-        servicesLoading = true
-        defer { servicesLoading = false }
-        do {
-            let value = try await loadKeepServices()
-            guard lifecycle == lifecycleRevision, !retired else { return }
-            keepServicesOnQuit = value
-        } catch {
-            // Display default; host writer refuses unknown baseline.
-        }
-    }
-    public func setKeepServicesOnQuit(_ value: Bool) async {
-        guard !retired, !isSuspendedForRestore else { return }
-        guard let saveKeepServices, !servicesSaving else { return }
-        keepServicesOnQuit = value
-        servicesSaving = true
-        defer { servicesSaving = false }
-        do { try await saveKeepServices(value) } catch {
-            keepServicesOnQuit = !value
-            show(.error, "settings.saveFailed")
-        }
-    }
     public func clearNotice(_ id: Int) { if notice?.id == id { notice = nil } }
     /// Useful at orderly shutdown and in integration tests; it never retries a rejected settings queue.
     public func flush() async {
@@ -516,8 +486,6 @@ public final class NativeSettingsModel {
         didChangeIncludeTransfers = nil
         didResetPreferences = nil
         clearRecurringLocalState = nil
-        loadKeepServices = nil
-        saveKeepServices = nil
         let writer = persistence
         Task { await writer.retireForReload() }
     }

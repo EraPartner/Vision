@@ -4095,8 +4095,6 @@
  "settings.general.dateFormat": "Date format",
  "settings.general.decimalPlaces": "Decimal places",
  "settings.general.formatPreview": "Formatting examples",
- "settings.general.keepServicesOnQuit": "Keep services running on quit",
- "settings.general.keepServicesOnQuitHint": "Keep Vision's background services running after you quit. The next launch takes about a second instead of two to three, at the cost of some memory while the app is closed.",
  "settings.general.lang.en": "English",
  "settings.general.lang.nl": "Nederlands",
  "settings.general.language": "Language",

@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-26
-updated: 2026-12-26
+date: 2026-12-27
+updated: 2026-12-27
 tags:
   [
     architecture,
@@ -277,7 +277,7 @@ to begin a database switch, and a staging generation without a persisted switch 
 A persisted plan is rolled back on the next launch. Tools run with `Foundation.Process` get
 `SIGTERM` on timeout or cancellation, then `SIGKILL` after 2 seconds, and their output is read for
 at most 2 more seconds after exit. The in-process connection closes with the app: no service
-outlives it, so `keepServicesOnQuit` has nothing to keep and Settings hides its toggle
+outlives it, so `keepServicesOnQuit` has nothing to keep and Settings has no toggle for it
 (ADR-272). A legacy Bun backend gets `SIGTERM` and, after 10 seconds, `SIGKILL`; Vision Native
 signals a recorded PID only when `ps -o command=` shows its own `vision-backend`, removes stale
 records, and treats PIDs of 1 or less as untrusted.
