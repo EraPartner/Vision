@@ -77,6 +77,8 @@ struct LayerCostTests {
         image.isHidden = true
         let bare = try renderer.pixels(of: low.layer)
         masked.isHidden = false
+        // The view sets the scale of its layers when it enters a window, which this one never does.
+        for layer in [masked, masked.mask].compactMap(\.self) { layer.contentsScale = 2 }
         let before = try renderer.pixels(of: low.layer)
         #expect(difference(bare, before) > 8)
         #expect(difference(picture, before) <= 4)

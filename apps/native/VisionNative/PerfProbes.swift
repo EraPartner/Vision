@@ -44,6 +44,10 @@ enum PerfProbes {
         return PerfProcessSnapshot(cpuSeconds: cpu.user + cpu.system, footprintMb: footprintMb())
     }
 
+    @MainActor static func viewCount(_ root: NSView) -> Int {
+        root.subviews.reduce(1) { $0 + viewCount($1) }
+    }
+
     @MainActor static func census(path: String, of root: CALayer) -> PerfPageCensus {
         let census = LayerCensus(of: root)
         var costs: [String: PerfPageCensus.Cost] = [:]
@@ -123,8 +127,20 @@ struct PerfScroller {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// Everything that scrolls down on the page, the largest first; the sidebar and small lists are left out.
+    static func all(in root: NSView) -> [PerfScroller] {
+        candidates(in: root)
+            .filter { $0.scroller.scrollView.contentView.bounds.width > 400 && $0.area > 100_000 }
+            .sorted { $0.area > $1.area }
+            .map(\.scroller)
+    }
+
     static func largest(in root: NSView) -> PerfScroller? {
-        var best: (scroller: PerfScroller, area: Double)?
+        candidates(in: root).max { $0.area < $1.area }?.scroller
+    }
+
+    private static func candidates(in root: NSView) -> [(scroller: PerfScroller, area: Double)] {
+        var found: [(scroller: PerfScroller, area: Double)] = []
         var pending: [NSView] = [root]
         while let view = pending.popLast() {
             pending.append(contentsOf: view.subviews)
@@ -132,9 +148,8 @@ struct PerfScroller {
             let candidate = PerfScroller(scrollView: scrollView)
             guard candidate.maxOffset > PerfScrollPlan.minimumTravel else { continue }
             let size = scrollView.contentView.bounds.size
-            let area = Double(size.width * size.height)
-            if area > (best?.area ?? 0) { best = (candidate, area) }
+            found.append((candidate, Double(size.width * size.height)))
         }
-        return best?.scroller
+        return found
     }
 }

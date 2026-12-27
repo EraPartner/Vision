@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# TEMPORARY: runs the Demo's own perf run and looks at the process from outside meanwhile.
+# TEMPORARY: opens and scrolls every page of the Demo with the app's own page tour, for this build
+# and for the one kept as the baseline, and samples the pages that miss the most frames.
 set -uo pipefail
 OUT="$RUNNER_TEMP/measure"
-RUN="$OUT/run"
 mkdir -p "$OUT"
-ditto -x -k "$RUNNER_TEMP"/package/*.zip "$RUNNER_TEMP/app"
-APP="$RUNNER_TEMP/app/Vision Native Demo.app"
-{ sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; system_profiler SPDisplaysDataType; } > "$OUT/machine.txt" 2>&1
+{ sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; system_profiler SPDisplaysDataType; } > "$OUT/machine.txt" 2>&1
 
 # The runner image asks for less transparency, which leaves out the aurora and the materials.
-defaults read com.apple.universalaccess > "$OUT/universalaccess.txt" 2>&1
 for key in reduceTransparency reduceMotion; do
   defaults write com.apple.universalaccess "$key" -bool false || sudo defaults write com.apple.universalaccess "$key" -bool false
 done
@@ -18,53 +15,61 @@ import AppKit
 let space = NSWorkspace.shared
 print("reduceTransparency", space.accessibilityDisplayShouldReduceTransparency, "reduceMotion", space.accessibilityDisplayShouldReduceMotion)
 SWIFT
-xcrun swift "$OUT/access.swift" 2>&1 | tail -2 | tee -a "$OUT/machine.txt"
+xcrun swift "$OUT/access.swift" 2>&1 | tail -2 >> "$OUT/machine.txt"
+cat "$OUT/machine.txt"
 
-open -n "$APP" --args -VisionPerfRun "$RUN" -VisionPerfIdleSeconds 5 -VisionPerfRenderSeconds 15 \
-  -VisionPerfSustainedSeconds 600
-PID=""
-for _ in $(seq 1 60); do
-  PID="$(pgrep -x "Vision Native Demo" | head -1)"
-  [ -n "$PID" ] && break
-  sleep 1
-done
-[ -n "$PID" ] || { echo "The app did not start."; exit 1; }
-SERVER="$(pgrep -x WindowServer | head -1)"
+# tour <app> <folder> <pages> [sample]
+tour() {
+  local app="$1" run="$2" pages="$3" pid="" last="" phase started
+  mkdir -p "$run"
+  started="$(date +%s)"
+  open -n "$app" --args -VisionPerfRun "$run" -VisionPerfTour "$pages"
+  for _ in $(seq 1 60); do
+    pid="$(pgrep -x "Vision Native Demo" | head -1)"
+    [ -n "$pid" ] && break
+    sleep 1
+  done
+  [ -n "$pid" ] || { echo "The app did not start."; return 1; }
+  while kill -0 "$pid" 2>/dev/null; do
+    phase="$(cat "$run/phase.txt" 2>/dev/null || true)"
+    if [ "$phase" != "$last" ]; then
+      last="$phase"
+      if [ "${4:-}" = "sample" ]; then
+        sudo sample "$pid" 12 1 -mayDie -file "$run/sample.txt" > /dev/null 2>&1
+      elif [ "${4:-}" = "pictures" ]; then
+        (sleep 2; screencapture -x -t jpg "$run/$(echo "$phase" | tr -c 'a-z\n-' '_').jpg") &
+      fi
+    fi
+    [ $(($(date +%s) - started)) -gt 1200 ] && { echo "The tour hangs in: $last"; kill "$pid"; }
+    sleep 0.5
+  done
+  [ -f "$run/results.json" ] || { echo "No results.json"; return 1; }
+}
 
-last=""
-sustained=0
-while kill -0 "$PID" 2>/dev/null; do
-  phase="$(cat "$RUN/phase.txt" 2>/dev/null || echo start)"
-  now="$(date +%s)"
-  echo "$now $phase $(ps -o time=,rss= -p "$PID" | xargs) windowserver $(ps -o time=,rss= -p "$SERVER" | xargs)" >> "$OUT/ps.txt"
-  if [ "$phase" != "$last" ]; then
-    last="$phase"
-    screencapture -x "$OUT/$phase.png" || true
-    case "$phase" in
-      shipped | still)
-        sudo powermetrics --samplers tasks -n 1 -i 8000 2>&1 | grep -E "^Name|Vision|WindowServer" > "$OUT/tasks-$phase.txt"
-        sudo sample "$PID" 4 -file "$OUT/sample-$phase.txt" > /dev/null 2>&1
-        ;;
-      sustained)
-        sustained="$now"
-        sleep 30
-        sudo vmmap --summary "$PID" > "$OUT/vmmap-early.txt" 2>&1
-        sudo heap -s "$PID" > "$OUT/heap-early.txt" 2>&1
-        ;;
-    esac
-  fi
-  if [ "$sustained" -gt 0 ] && [ $((now - sustained)) -ge 540 ]; then
-    sustained=-1
-    sudo vmmap --summary "$PID" > "$OUT/vmmap-late.txt" 2>&1
-    sudo heap -s "$PID" > "$OUT/heap-late.txt" 2>&1
-    sudo leaks "$PID" > "$OUT/leaks.txt" 2>&1
-  fi
-  sleep 2
+unpack() { mkdir -p "$2" && ditto -x -k "$1" "$2"; }
+unpack "$RUNNER_TEMP/head/app.zip" "$RUNNER_TEMP/app"
+HEAD="$RUNNER_TEMP/app/Vision Native Demo.app"
+BASE=""
+if [ -f baseline/app.zip ]; then
+  unpack baseline/app.zip "$RUNNER_TEMP/base"
+  BASE="$RUNNER_TEMP/base/Vision Native Demo.app"
+fi
+
+tour "$HEAD" "$OUT/warm" /transactions
+if [ -n "$BASE" ]; then tour "$BASE" "$OUT/base-1" all; fi
+tour "$HEAD" "$OUT/head-1" all pictures
+if [ -n "$BASE" ]; then tour "$BASE" "$OUT/base-2" all; fi
+tour "$HEAD" "$OUT/head-2" all
+
+python3 .github/measure/report.py "$OUT"
+n=0
+for page in $(cat "$OUT/worst.txt"); do
+  n=$((n + 1))
+  tour "$HEAD" "$OUT/sample-$n" "$page" sample
+  echo "$page" > "$OUT/sample-$n/page.txt"
 done
 sudo chown -R "$(id -u)" "$OUT"
-ls -la "$OUT" "$RUN"
-[ -f "$RUN/results.json" ] || { echo "No results.json"; exit 1; }
-jq '{error, machine, afterLaunch, renders, phases: [.phases[] | {name, wallMs, cpuSeconds, footprintStartMb, footprintEndMb, frames, cycles, windowVisibleAtEnd, appActiveAtEnd}]}' "$RUN/results.json"
-jq -r '.censuses[] | "CENSUS \(.path) \(.layers) layers", (.costs[:40][] | "  \(.cost) x\(.count) \(.points | floor) pt2 \(.layer) \(.detail)")' "$RUN/results.json" | cut -c1-220
-grep -E "Physical footprint|leaks for" "$OUT"/vmmap-*.txt "$OUT/leaks.txt"
-cat "$OUT"/tasks-*.txt
+cd "$OUT" || exit 1
+find . -name '*.jpg' -exec sips -Z 700 -s formatOptions 45 {} \; > /dev/null 2>&1
+tar -cJf ../measure.tar.xz tour.json worst.txt machine.txt sample-*/sample.txt sample-*/page.txt
+echo "ARCHIVE-BEGIN"; base64 -b 4000 -i ../measure.tar.xz; echo "ARCHIVE-END"

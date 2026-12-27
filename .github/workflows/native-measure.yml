@@ -9,7 +9,7 @@ jobs:
   measure:
     if: contains(github.event.head_commit.message, '[measure]')
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 150
     concurrency:
       group: native-measure
       cancel-in-progress: true
@@ -19,6 +19,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Xcode compares file times: a file that did not change since the last build must look like it.
+      - name: Give every file the time of its last commit
+        run: |
+          git log --format='@%ct' --name-only | python3 -c '
+          import os, sys
+          seen, when = set(), 0
+          for line in sys.stdin:
+              line = line.rstrip("\n")
+              if line.startswith("@"): when = int(line[1:])
+              elif line and line not in seen:
+                  seen.add(line)
+                  if os.path.isfile(line) and not os.path.islink(line): os.utime(line, (when, when))'
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/native/build
+          key: measure-build-${{ github.run_id }}
+          restore-keys: measure-build-
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !contains(github.event.head_commit.message, '[baseline]') }}
+        with:
+          path: baseline
+          key: measure-baseline-${{ github.run_id }}
+          restore-keys: measure-baseline-
       - name: Install XcodeGen
         env:
           XCODEGEN_VERSION: "2.46.0"
@@ -37,6 +61,21 @@ jobs:
             grep -E ': (error|fatal error): ' "$log" | sed "s#^$GITHUB_WORKSPACE/##" | sort -u | head -100 || true
             echo "--- tail ---"; tail -40 "$log" | cut -c1-400; exit 1; }
           tail -3 "$log"
+          grep -E "^(SwiftCompile|SwiftDriver)" "$log" | awk '{print $1, $2}' | sort | uniq -c | sort -rn | head -5
+          mkdir -p "$RUNNER_TEMP/head"
+          cp "$RUNNER_TEMP"/package/*.zip "$RUNNER_TEMP/head/app.zip"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/native/build
+          key: measure-build-${{ github.run_id }}
+      - name: Keep this build as the one to compare with
+        if: contains(github.event.head_commit.message, '[baseline]')
+        run: mkdir -p baseline && cp "$RUNNER_TEMP/head/app.zip" baseline/app.zip
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: contains(github.event.head_commit.message, '[baseline]')
+        with:
+          path: baseline
+          key: measure-baseline-${{ github.run_id }}
       - name: Measure
         run: bash .github/measure/measure.sh
       - name: Keep the results
