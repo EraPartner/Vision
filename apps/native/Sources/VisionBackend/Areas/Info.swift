@@ -130,7 +130,7 @@ enum InfoArea {
     /// The broker performance over typed options (ADR-276): the native service passes the
     /// target currency and the optional bounds directly; the parity envelope keeps the query
     /// parse above.
-    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws  // lint:allow raw-currency the normalized target currency of the route
+    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws
         -> Answer<PortfolioBrokerPerformance>
     {
         let startDate = from ?? "2000-01-01"

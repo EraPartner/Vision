@@ -109,7 +109,6 @@ enum ImportCommitArea {
         let transaction: TransactionID
         let account: AccountID?
         let recipient: RecipientID?
-        // lint:allow raw-id the TypeScript InsertedRow carries the amount's decimal text
         let amountText: String
         let dateText: String
         let currency: String

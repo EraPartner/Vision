@@ -44,7 +44,7 @@ enum SankeyArea {
     /// directly; the parity envelope keeps the query parse above. A `yearFilter` at or below
     /// 2000 means the current year.
     static func sankey(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         yearFilter: Int?
     ) throws -> AggregationsArea.Tallied<StatisticsFlow> {
         let year = yearFilter ?? (Int(session.today().prefix(4)) ?? 1970)

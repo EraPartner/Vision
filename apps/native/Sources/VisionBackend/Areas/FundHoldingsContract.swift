@@ -141,7 +141,7 @@ enum FundHoldingsContract {
                 guard let fields = value?.objectValue else { return [] }
                 var issues: [ValidationIssue] = []
                 let type = fields["type"]?.stringValue
-                if type != "ticker", fields.has("exchange") {  // lint:allow string-literal-compare the contract's identifier enum
+                if type != "ticker", fields.has("exchange") {
                     issues.append(ValidationIssue(path: [.key("exchange")], message: "Only ticker identifiers may declare an exchange"))
                 }
                 if type == "isin", !ExposureArea.isCanonicalISIN(fields["value"]?.stringValue ?? "") {  // lint:allow string-literal-compare as above

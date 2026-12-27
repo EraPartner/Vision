@@ -174,7 +174,7 @@ enum PortfolioImportOverridesArea {
             if rowStatus == "matched" {  // lint:allow string-literal-compare the staging-row status values
                 return true
             }
-            if rowStatus != "error" {  // lint:allow string-literal-compare the staging-row status values
+            if rowStatus != "error" {
                 return false
             }
             return try row.optionalText("error_message") == unresolvedInstrument
@@ -534,7 +534,7 @@ enum PortfolioImportOverridesArea {
                 "SELECT status FROM portfolio_import_batches WHERE id = ?", [.integer(Int64(batch))])
             {
                 let status = try locked.text("status")
-                if status != "awaiting_review" && status != "complete_with_errors" {  // lint:allow string-literal-compare the batch status values
+                if status != "awaiting_review" && status != "complete_with_errors" {
                     throw BackendHTTPError.validation(
                         "Batch \(batch) is not in a reviewable state (status: \(status))")
                 }

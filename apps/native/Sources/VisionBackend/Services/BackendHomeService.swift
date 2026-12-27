@@ -101,7 +101,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {
         try await read { session in
-            try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").value.data  // lint:allow string-literal-compare the in-process caller's fixed actor label
+            try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").value.data
         }
     }
 

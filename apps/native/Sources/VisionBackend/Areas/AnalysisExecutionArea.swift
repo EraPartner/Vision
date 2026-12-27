@@ -58,7 +58,7 @@ enum AnalysisExecutionArea {
     /// is fetched before the database session opens (Astra audit-102 #51). A SQL-mode body
     /// has none.
     static func benchmarkPlan(_ body: WireValue) -> WireObject? {
-        guard let object = body.objectValue, object["mode"]?.stringValue != "sql" else { return nil }  // lint:allow string-literal-compare the TypeScript analysis routes' own mode, status and scope spellings
+        guard let object = body.objectValue, object["mode"]?.stringValue != "sql" else { return nil }
         return object["plan"]?.objectValue
     }
 

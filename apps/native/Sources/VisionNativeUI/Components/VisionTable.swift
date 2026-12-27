@@ -156,8 +156,6 @@ struct VisionTableLayout: Layout {
 
     func makeCache(subviews: Subviews) -> Cache { Cache() }
 
-    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         plan(width: proposal.width, subviews: subviews, cache: &cache).size
     }

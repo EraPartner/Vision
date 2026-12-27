@@ -11,7 +11,6 @@ import VisionNativeCore
 /// out, and a timestamp the run created (one not written in the seed) is compared by form.
 @Suite struct ParityTests {
     struct Step: Decodable {
-        // lint:allow raw-id an OpenAPI operationId, not an entity identifier
         let operationId: String
         let method: String
         let path: String

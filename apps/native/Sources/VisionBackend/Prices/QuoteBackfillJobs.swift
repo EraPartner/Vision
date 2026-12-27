@@ -96,7 +96,7 @@ extension QuoteBackfill {
     /// `getStoredPriceDates(investmentId)`: the sorted set of days that already have a stored
     /// close row.
     static func storedPriceDates(
-        _ session: BackendSession, _ investment: Int  // lint:allow raw-id the investments row id the TypeScript passes as a number
+        _ session: BackendSession, _ investment: Int
     ) throws -> [String] {
         try session
             .rows(

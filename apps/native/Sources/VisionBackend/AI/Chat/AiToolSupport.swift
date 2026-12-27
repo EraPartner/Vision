@@ -279,7 +279,7 @@ enum AiToolSupport {
     /// cash-flow calculation, bucketed by month or quarter.
     static func canonicalCashflow(
         _ cache: AiChatTools.ToolCache?, _ session: BackendSession, from: String, to: String,
-        groupBy: String, accountIds: [Int] = []  // lint:allow raw-id the chat scope's account ids
+        groupBy: String, accountIds: [Int] = []
     ) throws -> (currency: String, rows: [WireValue], unconverted: AggregationsArea.UnconvertedTally) {
         let currency = try displayCurrency(cache, session)
         let key = "monthly-summary:\(currency):\(from):\(to):\(accountIds.map(String.init).joined(separator: ","))"
@@ -321,7 +321,7 @@ enum AiToolSupport {
     /// over the ported route engine: its data payload, limited to the chat scope's accounts
     /// (Astra report 10 #4; the scope was dropped before).
     private static func monthlySummaryData(
-        _ session: BackendSession, currency: String, from: String, to: String, accountIds: [Int]  // lint:allow raw-id the chat scope's account ids
+        _ session: BackendSession, currency: String, from: String, to: String, accountIds: [Int]
     ) throws -> WireObject {
         try AggregationsArea.monthlySummaryData(
             session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],

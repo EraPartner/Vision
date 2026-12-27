@@ -102,12 +102,12 @@ enum ScenarioModel {
 
     /// One typed CSV attachment of the strict schema.
     struct Attachment {
-        let id: String  // lint:allow raw-id the scenario input's own identifier, not a stored entity
+        let id: String
         let sha256: String
         let columns: [WireObject]
         let rows: [WireObject]
 
-        func columnType(_ id: String) -> String? {  // lint:allow raw-id the scenario input's own column identifier
+        func columnType(_ id: String) -> String? {
             columns.first { $0["id"]?.stringValue == id }?["type"]?.stringValue
         }
     }
@@ -134,7 +134,7 @@ enum ScenarioModel {
         }
         let (attachments, joins) = try strictModel(model)
         _ = try validate(.object(model), resultColumns: typed)
-        func attachment(_ id: String) throws -> Attachment {  // lint:allow raw-id the scenario input's own identifier
+        func attachment(_ id: String) throws -> Attachment {
             guard let found = attachments.first(where: { $0.id == id }) else {
                 throw VisualCompiler.Failure(message: "Analysis invariant broken: attachment \(id) is missing")
             }
@@ -318,7 +318,7 @@ enum ScenarioModel {
         for (index, item) in try array(root["attachments"] ?? .array([]), ["attachments"], max: 5).enumerated() {
             let path: [String] = ["attachments", String(index)]
             let keys = try strictObject(item, path, ["id", "fileName", "importedAt", "sha256", "columns", "rows"])
-            let id = try string(keys["id"], path + ["id"], pattern: inputIdPattern)  // lint:allow raw-id the scenario input's own identifier
+            let id = try string(keys["id"], path + ["id"], pattern: inputIdPattern)
             _ = try string(keys["fileName"], path + ["fileName"], min: 1, max: 255)
             let importedAt = try string(keys["importedAt"], path + ["importedAt"])
             if !isISODateTime(importedAt) { throw issue(path + ["importedAt"], "Invalid ISO datetime") }
@@ -380,7 +380,7 @@ enum ScenarioModel {
                     throw issue(["attachments", String(index), "rows", String(rowIndex)], "Scenario rows must exactly match declared columns")
                 }
                 for column in item.columns {
-                    let id = column["id"]?.stringValue ?? ""  // lint:allow raw-id the scenario input's own column identifier
+                    let id = column["id"]?.stringValue ?? ""
                     let type = column["type"]?.stringValue ?? ""
                     if !valueMatches(row[id], type) {
                         throw issue(["attachments", String(index), "rows", String(rowIndex), id], "Scenario value must match \(type)")
