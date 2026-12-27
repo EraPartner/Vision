@@ -209,7 +209,7 @@ struct ImportBankCard: View {
                 }
                 CSVDropzone(
                     file: model.file, label: strings.t(.importPageCsvFile), strings: strings,
-                    choose: { model.chooseFile($0) }, unreadable: { model.fileUnreadable() },
+                    choose: { model.chooseFile($0) }, unreadable: { model.fileUnreadable($0) },
                     remove: { model.removeFile() })
                 bankSource
                 if model.isCustomLike {

@@ -764,6 +764,12 @@ components:
           description: "`grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`."
         employeeSocialSecurity:
           type: number
+        selfEmployedContributions:
+          type: number
+          description:
+            "Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out when
+
+            none are entered."
         specialSocialSecurityContribution:
           type: number
         personalExemptionAmount:
@@ -1383,6 +1389,12 @@ components:
           description: "`grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`."
         employeeSocialSecurity:
           type: number
+        selfEmployedContributions:
+          type: number
+          description:
+            "Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out when
+
+            none are entered."
         specialSocialSecurityContribution:
           type: number
         personalExemptionAmount:
@@ -1897,6 +1909,11 @@ components:
         estimatedTax: { type: number }
         netAfterTax: { type: number }
         isApproximated: { type: boolean }
+        tableYear:
+          type: integer
+          description: >-
+            Additive (ADR-216). The year whose tax table was used, when this
+            year has none of its own.
     BelgianTaxDashboardMonthlyIncome:
       type: object
       required: [period, income, estimatedTax]
@@ -1962,6 +1979,11 @@ components:
             yearlyIncome, monthlyIncomeTax, recordedIncomeByPartner,
             portfolioTaxesForYear, totalTaxIncludingPortfolio and
             totalTaxIncludingPropertyEstimate.
+        tableYear:
+          type: integer
+          description: >-
+            Additive (ADR-216). The year whose tax table was used, when the
+            viewed year has none of its own.
         year: { type: integer }
         currency: { type: string }
         isHistorical: { type: boolean }

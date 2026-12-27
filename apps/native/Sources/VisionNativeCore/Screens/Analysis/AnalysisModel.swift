@@ -70,9 +70,11 @@ public final class AnalysisModel {
             }
         }
     }
-    public var runCurrency = "" { didSet { if runCurrency != oldValue { changed() } } }
-    public var runBenchmark = "" { didSet { if runBenchmark != oldValue { changed() } } }
-    public var runWithoutBenchmark = false { didSet { if runWithoutBenchmark != oldValue { changed() } } }
+    public var runCurrency = "" { didSet { if runCurrency != oldValue { changed(query: isFinancialSource) } } }
+    public var runBenchmark = "" { didSet { if runBenchmark != oldValue { changed(query: isFinancialSource) } } }
+    public var runWithoutBenchmark = false {
+        didSet { if runWithoutBenchmark != oldValue { changed(query: isFinancialSource) } }
+    }
     public var runAnswerDepth = "" { didSet { if runAnswerDepth != oldValue { changed() } } }
     public var runLanguage = "" { didSet { if runLanguage != oldValue { changed() } } }
     public var proposalJson = "" {
@@ -191,7 +193,14 @@ public final class AnalysisModel {
     @ObservationIgnored private var selectedEpoch = UUID()
     @ObservationIgnored private var resultQuery: String?
     @ObservationIgnored private var visualOrigin: AnalysisPlan?
+    /// The SQL and parameters the last takeover wrote; the editor differs once the user typed in it.
+    @ObservationIgnored private var takenSql: [String]?
+    /// The content of the last template, empty page or saved version; nil before the first visit.
+    @ObservationIgnored private var cleanSignature: String?
+    /// The saved analysis a link asked for, until it is open or the user picks something else.
     @ObservationIgnored private var requestedSavedId: SavedAnalysisID?
+    /// The link this visit handled last.
+    @ObservationIgnored private var openedSavedId: SavedAnalysisID?
     public init(
         service: any AnalysisService, historyStore: any AnalysisSQLHistoryStore = AnalysisMemorySQLHistoryStore()
     ) {
@@ -211,6 +220,18 @@ public final class AnalysisModel {
                 "answerDepth": .string(settings.aiAnswerDepth.rawValue), "language": .string(settings.language.rawValue),
             ])
     }
+    private var isFinancialSource: Bool { dataset?.relation.hasPrefix("service:") == true }
+    /// The plan as it runs: a financial source without its own currency or benchmark takes the run
+    /// preferences.
+    private var runPlan: AnalysisPlan {
+        guard isFinancialSource else { return plan }
+        var next = plan
+        let preferences = effectivePreferences
+        if (next.reportingCurrency ?? "").isEmpty { next.reportingCurrency = preferences.currency.rawValue }
+        if next.datasetId == Self.benchmarkDataset, (next.symbol ?? "").isEmpty { next.symbol = preferences.benchmark }
+        return next
+    }
+    private static let benchmarkDataset = "benchmark-history"
     private var currentInputs: AnalysisResultInputs {
         .init(
             formulasJson: formulasJson, assumptionsJson: assumptionsJson, assumptionValuesJson: assumptionValuesJson,
@@ -219,7 +240,7 @@ public final class AnalysisModel {
     private var querySignature: String {
         signature(
             mode == .visual
-                ? .object(["mode": .string(mode.rawValue), "plan": (try? TaxValue(encoding: plan)) ?? .null])
+                ? .object(["mode": .string(mode.rawValue), "plan": (try? TaxValue(encoding: runPlan)) ?? .null])
                 : .object([
                     "mode": .string(mode.rawValue), "sql": .string(sql), "values": .string(sqlValues),
                     "datasets": .array(sqlDatasets.map(TaxValue.string)),
@@ -245,6 +266,37 @@ public final class AnalysisModel {
                     "defaultCurrency": .string(settings.defaultCurrency.description),
                 ]))
     }
+    /// What the user wrote: the library filter and the application's settings are not part of it.
+    private var contentSignature: String {
+        signature(
+            .object([
+                "mode": .string(mode.rawValue), "plan": (try? TaxValue(encoding: plan)) ?? .null,
+                "sql": mode == .sql
+                    ? .array([.string(sql), .string(sqlValues)] + sqlDatasets.map(TaxValue.string)) : .null,
+                "name": .string(name), "references": .string(sourceReferences), "formulas": .string(formulasJson),
+                "assumptions": .string(assumptionsJson), "values": .string(assumptionValuesJson),
+                "workbench": workbench, "scenarioModel": scenarioModel, "chart": chartSpec,
+                "pivot": (try? TaxValue(encoding: pivotConfig)) ?? .null, "currency": .string(runCurrency),
+                "benchmark": .string(runBenchmark), "withoutBenchmark": .bool(runWithoutBenchmark),
+                "depth": .string(runAnswerDepth), "language": .string(runLanguage),
+            ]))
+    }
+    /// The analysis differs from the template, the empty page or the saved version it started from.
+    public var hasUnsavedChanges: Bool { cleanSignature.map { $0 != contentSignature } ?? false }
+    private func markClean() { cleanSignature = contentSignature }
+    /// A change the page makes itself is no work of the user.
+    private func quietly(_ change: () -> Void) {
+        let clean = !hasUnsavedChanges
+        change()
+        if clean { markClean() }
+    }
+    /// Unsaved work holds the page before it is left (`useUnsavedChanges`).
+    public var leaveGuard: NativeLeaveGuard {
+        NativeLeaveGuard(
+            id: Self.path, hasUnsavedChanges: { [weak self] in self?.hasUnsavedChanges ?? false },
+            discard: { [weak self] in self?.markClean() })
+    }
+    public static let path = "/analysis"
     private func signature(_ value: TaxValue) -> String {
         (try? String(decoding: APIBody.encode(value), as: UTF8.self)) ?? "invalid"
     }
@@ -268,7 +320,14 @@ public final class AnalysisModel {
     /// A given destination sets the saved analysis to open: its own, or none on any other page.
     public func load(force: Bool = false, destination: Destination? = nil) async {
         if let destination {
-            if case .analysis(let saved) = destination { requestedSavedId = saved } else { requestedSavedId = nil }
+            var linked: SavedAnalysisID?
+            if case .analysis(let saved) = destination { linked = saved }
+            // The same link again (a changed setting loads the page again) opens nothing: the user may
+            // have picked or changed another analysis since.
+            if linked != openedSavedId {
+                openedSavedId = linked
+                requestedSavedId = linked
+            }
         }
         let epoch = selectedEpoch
         await restoreHistory()
@@ -292,7 +351,7 @@ public final class AnalysisModel {
             let value = try await service.analysisCatalog()
             guard generation == catalogRevision else { return }
             catalog = value
-            prunePlan()
+            quietly { prunePlan() }
         } catch { if generation == catalogRevision { catalogError = error.localizedDescription } }
     }
     public func loadSavedList() async {
@@ -328,10 +387,39 @@ public final class AnalysisModel {
         batching = true
         resetSource()
         workspace = .budgeting
+        resetDraft()
+        drillResult = nil
+        pivotResult = nil
+        openedSavedId = nil
+        catalogRevision = UUID()
+        libraryRevision = UUID()
+        proposalRevision = UUID()
+        drillRevision = UUID()
+        pivotRevision = UUID()
+        isCatalogLoading = false
+        isSavedLoading = false
+        isProposalLoading = false
+        isDrillLoading = false
+        isPivotLoading = false
+        catalogError = nil
+        savedError = nil
+        batching = false
+        markClean()
+        changed(query: true)
+        if let request {
+            let service = service
+            Task { _ = try? await service.analysisCancel(requestId: request) }
+        }
+    }
+    /// Every field of the analysis being written, back to a new analysis; one place, so that nothing of
+    /// the analysis before stays behind in a closed section.
+    private func resetDraft() {
         mode = .visual
         plan = .example
         sql = ""
         sqlValues = "[]"
+        takenSql = nil
+        visualOrigin = nil
         sqlDatasets = ["cash-flows"]
         name = ""
         sourceReferences = ""
@@ -348,31 +436,11 @@ public final class AnalysisModel {
         runAnswerDepth = ""
         runLanguage = ""
         proposalJson = ""
-        drillResult = nil
-        pivotResult = nil
+        interchangeError = nil
         resultDatasetId = nil
         offset = 0
         requestedSavedId = nil
-        interchangeError = nil
-        catalogRevision = UUID()
-        libraryRevision = UUID()
-        proposalRevision = UUID()
-        drillRevision = UUID()
-        pivotRevision = UUID()
-        isCatalogLoading = false
-        isSavedLoading = false
-        isProposalLoading = false
-        isDrillLoading = false
-        isPivotLoading = false
-        catalogError = nil
-        savedError = nil
         resultInputs = currentInputs
-        batching = false
-        changed(query: true)
-        if let request {
-            let service = service
-            Task { _ = try? await service.analysisCancel(requestId: request) }
-        }
     }
     public func refreshHistoryForVisit() async {
         await flushHistory()
@@ -381,12 +449,21 @@ public final class AnalysisModel {
         await restoreHistory()
     }
     public func setMode(_ mode: AnalysisMode) {
-        if mode == .sql {
-            if sql.isEmpty { sql = displayedResult?.generatedSql ?? "" }
-            visualOrigin = plan
-            sqlDatasets = [plan.datasetId] + (plan.joins.isEmpty ? [] : ["accounts"])
+        // SQL the user wrote or edited stays; SQL taken over from a result follows the query.
+        quietly {
+            if mode == .sql, self.mode != .sql, sql.isEmpty || takenSql == [sql, sqlValues] {
+                takeSql(of: queryOutdated ? nil : displayedResult)
+                visualOrigin = plan
+                sqlDatasets = [plan.datasetId] + (plan.joins.isEmpty ? [] : ["accounts"])
+            }
+            self.mode = mode
         }
-        self.mode = mode
+    }
+    /// The SQL of a visual result with the values of its `$1`, `$2`, or an empty editor.
+    private func takeSql(of result: AnalysisResult?) {
+        sql = result?.generatedSql ?? ""
+        sqlValues = json(.array(result?.generatedSqlValues ?? []))
+        takenSql = [sql, sqlValues]
     }
     public func selectDataset(_ id: String) {
         var next = AnalysisPlan.example
@@ -403,16 +480,25 @@ public final class AnalysisModel {
         next.filters.removeAll { !fields.contains($0.fieldId) }
         next.measures.removeAll { id in !dataset.measures.contains { $0.id == id } }
         next.joins.removeAll { id in !dataset.joins.contains { $0.id == id } }
+        next.dropForeignOrders()
         plan = next
     }
     private func toggle(_ values: [String], _ id: String, _ selected: Bool) -> [String] {
         selected ? (values.contains(id) ? values : values + [id]) : values.filter { $0 != id }
     }
     public func toggleField(_ id: String, _ selected: Bool) {
-        plan.fields = toggle(plan.fields, id, selected)
-        if !selected { plan.groups.removeAll { $0 == id } }
+        var next = plan
+        next.fields = toggle(next.fields, id, selected)
+        if !selected { next.groups.removeAll { $0 == id } }
+        next.dropForeignOrders()
+        plan = next
     }
-    public func toggleMeasure(_ id: String, _ selected: Bool) { plan.measures = toggle(plan.measures, id, selected) }
+    public func toggleMeasure(_ id: String, _ selected: Bool) {
+        var next = plan
+        next.measures = toggle(next.measures, id, selected)
+        next.dropForeignOrders()
+        plan = next
+    }
     public func toggleGroup(_ id: String, _ selected: Bool) {
         guard plan.fields.contains(id) else { return }
         plan.groups = toggle(plan.groups, id, selected)
@@ -424,37 +510,60 @@ public final class AnalysisModel {
         let field = dataset?.fields.first { $0.id == plan.filters[index].fieldId }
         if field?.type == "boolean" {
             plan.filters[index].value = .bool(text == "true")
-        } else if field?.type == "integer" {
-            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            plan.filters[index].value =
-                clean.isEmpty
-                ? .number(0)
-                : clean.range(
-                    of: "^-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$", options: .regularExpression
-                ).flatMap { _ in Decimal(string: clean, locale: Locale(identifier: "en_US_POSIX")) }.map(
-                    TaxValue.number) ?? .null
+        } else if isNumberFilter(plan.filters[index]) {
+            // Typed in the user's format, sent with a point; anything else is refused when it runs.
+            let clean = AnalysisNumberText.canonical(text, format: settings.numberFormat)
+            let integer = field?.type == "integer"
+            if integer, clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                plan.filters[index].value = .number(0)
+            } else if integer, AnalysisNumberText.isExact(clean),
+                let number = Decimal(string: clean, locale: Locale(identifier: "en_US_POSIX"))
+            {
+                plan.filters[index].value = .number(number)
+            } else {
+                plan.filters[index].value = .string(clean)
+            }
         } else {
             plan.filters[index].value = .string(text)
+        }
+    }
+    /// A filter that compares numbers. Contains and Starts with look at the text.
+    public func isNumberFilter(_ filter: AnalysisFilter) -> Bool {
+        guard let field = dataset?.fields.first(where: { $0.id == filter.fieldId }) else { return false }
+        return AnalysisPresentation.isNumeric(field.type)
+            && !["contains", "starts-with", "is-null", "is-not-null"].contains(filter.operator)
+    }
+    /// The text of an error; this model's own ones are catalog keys, which the page translates.
+    private static func message(_ error: any Error) -> String {
+        if case .invalidRequest(let key)? = error as? APIError { return key }
+        return error.localizedDescription
+    }
+    private func requireNumberFilters(_ plan: AnalysisPlan) throws {
+        for filter in plan.filters where isNumberFilter(filter) {
+            if let text = filter.value?.stringValue, !text.isEmpty, !AnalysisNumberText.isExact(text) {
+                throw APIError.invalidRequest("analysis.filterNumberInvalid")
+            }
         }
     }
     public func applyTemplate(_ template: AnalysisTemplate, name: String? = nil) {
         resetSource()
         batching = true
+        resetDraft()
         workspace = template.workspace
-        mode = .visual
         plan = template.plan
         self.name = name ?? template.titleKey
         batching = false
+        markClean()
         changed(query: true)
         queueLibrary()
     }
     public func startBlank() {
         resetSource()
         batching = true
-        mode = .visual
+        resetDraft()
         plan = .init(datasetId: datasets.first?.id ?? "cash-flows")
-        name = ""
         batching = false
+        markClean()
         changed(query: true)
     }
     private func resetSource() {
@@ -470,6 +579,7 @@ public final class AnalysisModel {
         error = nil
         savedFeedback = nil
         versions = nil
+        versionsLoading = false
         proposalPreview = nil
     }
     private func parse(_ text: String, shape: String) throws -> TaxValue {
@@ -503,7 +613,8 @@ public final class AnalysisModel {
             ]),
         ])
         if mode == .visual {
-            input["plan"] = try TaxValue(encoding: plan)
+            try requireNumberFilters(plan)
+            input["plan"] = try TaxValue(encoding: runPlan)
         } else {
             input["sql"] = .string(sql)
             input["values"] = try sqlParameterValues()
@@ -550,7 +661,7 @@ public final class AnalysisModel {
             self.offset = offset
             if mode == .visual {
                 batching = true
-                sql = next.generatedSql
+                takeSql(of: next)
                 batching = false
             } else {
                 sqlHistory = Array(([sql] + sqlHistory.filter { $0 != sql }).prefix(10))
@@ -561,7 +672,7 @@ public final class AnalysisModel {
             didChange?()
             return true
         } catch {
-            if generation == runRevision, stamp == executionSignature { self.error = error.localizedDescription }
+            if generation == runRevision, stamp == executionSignature { self.error = Self.message(error) }
             return false
         }
     }
@@ -569,7 +680,7 @@ public final class AnalysisModel {
     public func cancel() async {
         guard let request = activeRequest else { return }
         do { _ = try await service.analysisCancel(requestId: request) } catch {
-            if activeRequest == request { self.error = error.localizedDescription }
+            if activeRequest == request { self.error = Self.message(error) }
         }
     }
     private func queueHistoryWrite() {
@@ -617,16 +728,31 @@ public final class AnalysisModel {
         let numeric = columns.filter { AnalysisPresentation.isNumeric($0.type) }.map(\.id)
         let currentX = chartSpec["x"]?.stringValue ?? ""
         let selected = (chartSpec["y"]?.arrayValue ?? []).compactMap(\.stringValue).filter { numeric.contains($0) }
-        batching = true
-        chartSpec["x"] = .string(ids.contains(currentX) ? currentX : ids.first ?? "")
-        chartSpec["y"] = .array((selected.isEmpty ? Array(numeric.prefix(1)) : selected).map(TaxValue.string))
-        batching = false
+        quietly {
+            let nested = batching
+            batching = true
+            chartSpec["x"] = .string(ids.contains(currentX) ? currentX : ids.first ?? "")
+            chartSpec["y"] = .array((selected.isEmpty ? Array(numeric.prefix(1)) : selected).map(TaxValue.string))
+            batching = nested
+        }
     }
     public func sortResult(column: String) async {
-        guard mode == .visual else { return }
+        guard sortableColumns.contains(column) else { return }
+        let before = plan.orderBy
         let next = plan.orderBy.first?.id == column && plan.orderBy.first?.direction == "asc" ? "desc" : "asc"
-        plan.orderBy = [.init(id: column, direction: next)]
-        _ = await run()
+        quietly { plan.orderBy = [.init(id: column, direction: next)] }
+        let sorted = plan
+        // A failed sort would make every later run fail the same way.
+        let succeeded = await run()
+        if !succeeded, error != nil, plan == sorted { quietly { plan.orderBy = before } }
+    }
+    /// The columns the query itself returns: a formula, a preparation step or a joined file adds
+    /// columns after the sort.
+    public var sortableColumns: Set<String> { mode == .visual ? Set(plan.fields + plan.measures) : [] }
+    /// Next or Previous of the result; a changed query starts at its own first page.
+    public func turnPage(forward: Bool) async {
+        let step = forward ? plan.limit : -plan.limit
+        _ = await run(offset: queryOutdated ? 0 : max(0, offset + step))
     }
     public func sort(by column: String) async { await sortResult(column: column) }
     public func drill(row: AnalysisRow, groups: [String]? = nil) async {
@@ -639,7 +765,7 @@ public final class AnalysisModel {
         let generation = UUID()
         drillRevision = generation
         let stamp = querySignature
-        var plan = plan
+        var plan = runPlan
         if let groups {
             plan.groups = groups
             plan.filters += pivotConfig.filters
@@ -651,7 +777,7 @@ public final class AnalysisModel {
                 plan: plan, row: row, requestId: "analysis-" + UUID().uuidString.lowercased())
             guard generation == drillRevision, stamp == querySignature else { return }
             drillResult = value
-        } catch { if generation == drillRevision { self.error = error.localizedDescription } }
+        } catch { if generation == drillRevision { self.error = Self.message(error) } }
     }
     public func runPivot() async {
         guard mode == .visual, !pivotConfig.values.isEmpty, !isPivotLoading else { return }
@@ -663,7 +789,7 @@ public final class AnalysisModel {
         defer { if generation == pivotRevision { isPivotLoading = false } }
         do {
             let value = try await service.analysisPivot(
-                plan: plan, config: pivotConfig, requestId: "analysis-" + UUID().uuidString.lowercased())
+                plan: runPlan, config: pivotConfig, requestId: "analysis-" + UUID().uuidString.lowercased())
             guard generation == pivotRevision,
                 stamp == signature((try? TaxValue(encoding: pivotConfig)) ?? .null) + querySignature
             else { return }
@@ -689,6 +815,7 @@ public final class AnalysisModel {
             runRevision = UUID()
             activeRequest = nil
             savedFeedback = nil
+            requestedSavedId = nil
             batching = true
             selectedSaved = saved
             name = saved.name
@@ -703,11 +830,21 @@ public final class AnalysisModel {
                 plan.range = financial?["range"]?.stringValue
                 plan.costBasisMethod = financial?["costBasisMethod"]?.stringValue
                 self.plan = plan
+                if isFinancialSource {
+                    // Kept as a preference when it is the saved one, so that Run preferences can override
+                    // it; a source saved without a currency ran, and keeps running, in euro.
+                    let stored = plan.reportingCurrency ?? ReportingFallbackCurrency.euro.rawValue
+                    self.plan.reportingCurrency =
+                        stored == saved.parameters["currency"]?.stringValue ? nil : stored
+                }
+            } else {
+                plan = source.visualOrigin ?? .init(datasetId: source.datasetIds.first ?? "cash-flows")
             }
-            if let sql = source.sql { self.sql = sql }
+            sql = source.sql ?? ""
+            takenSql = nil
             if !source.datasetIds.isEmpty { sqlDatasets = source.datasetIds }
             visualOrigin = source.visualOrigin
-            sqlValues = json(saved.parameters["sqlValues"] ?? .array([]))
+            sqlValues = source.mode == .sql ? json(saved.parameters["sqlValues"] ?? .array([])) : "[]"
             scenarioModel =
                 saved.parameters["scenarioModel"] ?? .object(["attachments": .array([]), "joins": .array([])])
             workbench = saved.parameters["workbench"] ?? .object([:])
@@ -727,13 +864,14 @@ public final class AnalysisModel {
             runAnswerDepth = ""
             runLanguage = ""
             chartSpec = saved.charts.first ?? .object(["kind": .string("bar"), "x": .string(""), "y": .array([])])
-            if let result = saved.lastResult { bindChart(to: result) }
+            if let result = saved.lastResult, saved.lastResultCurrent { bindChart(to: result) }
             result = saved.lastResult
             lastUsableResult = saved.lastResult
             offset = 0
             resultDatasetId = source.mode == .visual ? source.plan?.datasetId : nil
             resultInputs = currentInputs
-            resultQuery = querySignature
+            // The result of an older version's query stays outdated until the next run.
+            resultQuery = saved.lastResultCurrent ? querySignature : ""
             exportInputsKnown = false
             sourceReferences = saved.sourceReferences.map { AnalysisPresentation.rawText($0) }.joined(separator: "\n")
             let datasets = (saved.definition["datasets"]?.arrayValue ?? []).compactMap {
@@ -750,12 +888,13 @@ public final class AnalysisModel {
             versionsLoading = false
             error = saved.lastError?["message"]?.stringValue
             batching = false
+            markClean()
             changed(query: true)
             resultRevision += 1
             queueLibrary()
         } catch {
             batching = false
-            self.error = error.localizedDescription
+            self.error = Self.message(error)
         }
     }
     private func json(_ value: TaxValue) -> String {
@@ -766,7 +905,9 @@ public final class AnalysisModel {
             throw APIError.invalidRequest("analysis.nameRequired")
         }
         let query: TaxValue
+        let plan = runPlan
         if mode == .visual {
+            try requireNumberFilters(plan)
             query = .object(["mode": .string("visual"), "plan": try TaxValue(encoding: plan)])
         } else {
             var raw: TaxValue = .object([
@@ -796,7 +937,7 @@ public final class AnalysisModel {
         parameters["answerDepth"] = .string(preferences.answerDepth.rawValue)
         parameters["language"] = .string(preferences.language.rawValue)
         parameters["timezone"] = .string(timezone)
-        parameters["sqlValues"] = try sqlParameterValues()
+        parameters["sqlValues"] = mode == .sql ? try sqlParameterValues() : .array([])
         parameters["scenarioModel"] = scenarioModel
         parameters["workbench"] = workbench
         parameters["pivotConfig"] = try TaxValue(encoding: pivotConfig)
@@ -832,6 +973,7 @@ public final class AnalysisModel {
         }
         let epoch = selectedEpoch
         let stamp = draftSignature
+        let content = contentSignature
         let selected = selectedSaved
         defer { isSaving = false }
         do {
@@ -839,6 +981,8 @@ public final class AnalysisModel {
             guard selected == nil || value.id == selected?.id else {
                 throw AnalysisDecode.failure("Saved acknowledgement names a different analysis")
             }
+            // What was typed while it saved is unsaved still.
+            if selectedEpoch == epoch { cleanSignature = content }
             if selectedEpoch == epoch, draftSignature == stamp {
                 selectedSaved = value
                 savedFeedback = .init(error: false, message: "analysis.savedActionComplete")
@@ -847,7 +991,7 @@ public final class AnalysisModel {
             await didMutate?()
         } catch {
             if selectedEpoch == epoch, draftSignature == stamp {
-                savedFeedback = .init(error: true, message: error.localizedDescription)
+                savedFeedback = .init(error: true, message: Self.message(error))
             }
             await loadSavedList()
             await didMutate?()
@@ -871,7 +1015,7 @@ public final class AnalysisModel {
             await didMutate?()
         } catch {
             if selectedEpoch == epoch, draftSignature == stamp {
-                savedFeedback = .init(error: true, message: error.localizedDescription)
+                savedFeedback = .init(error: true, message: Self.message(error))
             }
             await loadSavedList()
             await didMutate?()
@@ -894,7 +1038,7 @@ public final class AnalysisModel {
             await loadSavedList()
             await didMutate?()
         } catch {
-            if epoch == selectedEpoch { savedFeedback = .init(error: true, message: error.localizedDescription) }
+            if epoch == selectedEpoch { savedFeedback = .init(error: true, message: Self.message(error)) }
             await loadSavedList()
             await didMutate?()
         }
@@ -909,7 +1053,7 @@ public final class AnalysisModel {
             let value = try await service.analysisVersions(id: selected.id)
             guard epoch == selectedEpoch, selectedSaved?.version == version else { return }
             versions = value
-        } catch { if epoch == selectedEpoch { self.error = error.localizedDescription } }
+        } catch { if epoch == selectedEpoch { self.error = Self.message(error) } }
     }
     public func restoreVersion(_ version: Int) async {
         guard let selected = selectedSaved else { return }
@@ -937,7 +1081,7 @@ public final class AnalysisModel {
                 throw AnalysisDecode.failure("Proposal preview does not match the selected version")
             }
             proposalPreview = value
-        } catch { if generation == proposalRevision { self.error = error.localizedDescription } }
+        } catch { if generation == proposalRevision { self.error = Self.message(error) } }
     }
     public func generateProposal(instruction: String? = nil, model: String? = nil) async {
         guard !isProposalLoading, let selected = selectedSaved else { return }
@@ -957,7 +1101,7 @@ public final class AnalysisModel {
             proposalJson = json(try TaxValue(encoding: value.proposal))
             proposalRevision = generation
             proposalPreview = value
-        } catch { if generation == proposalRevision { self.error = error.localizedDescription } }
+        } catch { if generation == proposalRevision { self.error = Self.message(error) } }
     }
     public func applyProposal() async {
         guard let preview = proposalPreview, let selected = selectedSaved, preview.baseVersion == selected.version,
@@ -1018,7 +1162,7 @@ public final class AnalysisModel {
             resultInputs = currentInputs
             resultRevision += 1
             didChange?()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = Self.message(error) }
     }
     public func updateWorkbenchDraft(_ draft: AnalysisWorkbenchDraft) {
         batching = true

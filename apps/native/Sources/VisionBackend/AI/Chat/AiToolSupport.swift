@@ -58,16 +58,121 @@ enum AiToolSupport {
     /// The expense tools' scan bound: `MAX_ROWS`.
     static let maxRows = 50_000
 
-    /// `shapeTxnRow`: the standard transaction-row shape for list/table payloads.
-    static func shapeTransaction(_ row: TransactionRow) -> WireValue {
-        .object(WireObject([
+    // MARK: - Transactions in the display currency
+
+    /// A transaction with its amount in the display currency at the rate of its own day, as the
+    /// statistics convert it (A13-1).
+    struct ConvertedTransaction: Sendable {
+        let row: TransactionRow
+        /// nil when no stored rate converts the amount: the row is in no total.
+        let amount: PrecisionDecimal?
+    }
+
+    /// Transactions converted to one currency.
+    struct ConvertedTransactions: Sendable {
+        let currency: String
+        let rows: [ConvertedTransaction]
+
+        /// The rows that `included` picks by their stored amount and that have an amount in
+        /// `currency`; the others that it picks are noted in `unconverted`.
+        func amounts(
+            where included: (PrecisionDecimal) -> Bool, _ unconverted: inout AggregationsArea.UnconvertedTally
+        ) -> [(row: TransactionRow, amount: PrecisionDecimal)] {
+            var amounts: [(row: TransactionRow, amount: PrecisionDecimal)] = []
+            for item in rows where included(dec(item.row.amount)) {
+                if let amount = item.amount {
+                    amounts.append((item.row, amount))
+                } else {
+                    unconverted.note(item.row.currency)
+                }
+            }
+            return amounts
+        }
+
+        /// The outgoing rows, each with the positive amount that was spent.
+        func spending(
+            _ unconverted: inout AggregationsArea.UnconvertedTally
+        ) -> [(row: TransactionRow, amount: PrecisionDecimal)] {
+            amounts(where: { $0.lt(.zero) }, &unconverted).map { ($0.row, $0.amount.abs) }
+        }
+    }
+
+    /// `rows` with their amounts in the display currency.
+    static func converted(
+        _ cache: AiChatTools.ToolCache?, _ session: BackendSession, _ rows: [TransactionRow]
+    ) throws -> ConvertedTransactions {
+        let currency = try displayCurrency(cache, session)
+        let converter = try AggregationsArea.RateConverter(
+            session, target: currency, currencies: Array(Set(rows.map { AccountsArea.storedCurrencyCode($0.currency) })))
+        return ConvertedTransactions(
+            currency: currency,
+            rows: rows.map { row in
+                let from = AccountsArea.storedCurrencyCode(row.currency)
+                let amount = dec(row.amount)
+                if from == currency { return ConvertedTransaction(row: row, amount: amount) }
+                return ConvertedTransaction(
+                    row: row, amount: converter.convert(amount.toNumber, from: from, on: row.date).map(dec))
+            })
+    }
+
+    /// The transactions of a range as the totals of the statistics count them: in the display
+    /// currency, and without transfers between own accounts, opening balances and balance
+    /// corrections, unless the setting counts those too (A13-1, A13-2).
+    static func countedTransactions(
+        _ cache: AiChatTools.ToolCache?, _ session: BackendSession, from: String, to: String,
+        categoryId: Int? = nil  // lint:allow raw-id the tool model-emitted args, not a typed row
+    ) throws -> ConvertedTransactions {
+        let transfers = try InsightsArea.settingIncludeTransfers(session)
+        return try converted(
+            cache, session,
+            fetchTransactionsInRange(
+                cache, session, from: from, to: to, categoryId: categoryId, includeTransfers: transfers))
+    }
+
+    /// `meta`, saying what the totals leave out for want of a stored exchange rate.
+    static func meta(
+        _ fields: [(String, WireValue)], _ unconverted: AggregationsArea.UnconvertedTally,
+        note: String = "Amounts without a stored exchange rate are not in any total."
+    ) -> WireValue {
+        var meta = WireObject(fields)
+        if unconverted.count > 0 {
+            meta["unconvertedCount"] = .int(unconverted.count)
+            meta["unconvertedCurrencies"] = .array(unconverted.currencies.sorted().map(WireValue.string))
+            meta["note"] = .string(note)
+        }
+        return .object(meta)
+    }
+
+    /// The `unconverted_count` and `unconverted_currencies` of an aggregation's answer.
+    static func unconverted(_ payload: WireObject) -> AggregationsArea.UnconvertedTally {
+        AggregationsArea.UnconvertedTally(
+            count: Int(payload["unconverted_count"]?.wireNumber ?? 0),
+            currencies: Set((payload["unconverted_currencies"]?.arrayValue ?? []).compactMap(\.stringValue)))
+    }
+
+    /// `shapeTxnRow`: the standard transaction-row shape for list/table payloads. The amount is
+    /// in the display currency, null without a rate; one stored in another currency also shows as
+    /// it is stored, as the planned tools show theirs.
+    static func shapeTransaction(
+        _ item: ConvertedTransaction, in currency: String, withCategory: Bool = true
+    ) -> WireValue {
+        let row = item.row
+        var object = WireObject([
             ("id", .int(row.id.rawValue)),
             ("date", .string(row.date)),
-            ("amount", .number(cents(dec(row.amount)))),
-            ("recipient", .string(row.recipientName ?? unknownRecipientLabel)),
-            ("category", .string(row.categoryName ?? uncategorisedLabel)),
-            ("memo", .string(row.memo ?? "")),
-        ]))
+            ("amount", item.amount.map { .number(cents($0)) } ?? .null),
+            ("currency", .string(currency)),
+        ])
+        let stored = AccountsArea.storedCurrencyCode(row.currency)
+        if stored != currency {
+            object["originalAmount"] = .number(cents(dec(row.amount)))
+            object["originalCurrency"] = .string(stored)
+        }
+        object["recipient"] = .string(row.recipientName ?? unknownRecipientLabel)
+        if withCategory { object["category"] = .string(row.categoryName ?? uncategorisedLabel) }
+        object["memo"] = .string(row.memo ?? "")
+        if row.isTransfer { object["isTransfer"] = .bool(true) }
+        return .object(object)
     }
 
     /// `categoryLabel`.
@@ -90,14 +195,19 @@ enum AiToolSupport {
     static func fetchTransactionsInRange(
         _ cache: AiChatTools.ToolCache?, _ session: BackendSession,
         from: String? = nil, to: String? = nil, limit: Int = maxRows,
-        categoryId: Int? = nil, recipientId: Int? = nil  // lint:allow raw-id the tool model-emitted args, not a typed row
+        categoryId: Int? = nil, recipientId: Int? = nil,  // lint:allow raw-id the tool model-emitted args, not a typed row
+        includeTransfers: Bool = true
     ) throws -> [TransactionRow] {
         let key =
-            "expenses:txn:\(from ?? ""):\(to ?? ""):\(limit):\(categoryId.map(String.init) ?? "*"):\(recipientId.map(String.init) ?? "*")"
+            "expenses:txn:\(from ?? ""):\(to ?? ""):\(limit):\(categoryId.map(String.init) ?? "*"):\(recipientId.map(String.init) ?? "*"):\(includeTransfers)"
         let page: @Sendable (BackendSession) throws -> [TransactionRow] = { session in
-            try transactionPage(
-                session, from: from, to: to, limit: limit, categoryId: categoryId,
-                recipientId: recipientId, search: nil, uncategorised: false)
+            var filters = TransactionWhere()
+            filters.startDate = from
+            filters.endDate = to
+            filters.categoryId = categoryId.map { CategoryID(rawValue: $0) }
+            filters.recipientId = recipientId.map { RecipientID(rawValue: $0) }
+            filters.includeTransfers = includeTransfers
+            return try transactionPage(session, filters, limit: limit)
         }
         guard let cache else { return try page(session) }
         return try cache.memoize(key, page, session)
@@ -107,35 +217,32 @@ enum AiToolSupport {
     static func searchTransactions(
         _ session: BackendSession, search: String, from: String?, to: String?, limit: Int
     ) throws -> [TransactionRow] {
-        try transactionPage(
-            session, from: from, to: to, limit: limit, offset: 0, categoryId: nil,
-            recipientId: nil, search: search, uncategorised: false)
+        var filters = TransactionWhere()
+        filters.startDate = from
+        filters.endDate = to
+        filters.search = search
+        return try transactionPage(session, filters, limit: limit)
     }
 
-    /// `transactionRepository.getUncategorised({limit, offset})`.
-    static func uncategorisedTransactions(_ session: BackendSession, limit: Int) throws -> [TransactionRow] {
-        try transactionPage(
-            session, from: nil, to: nil, limit: limit, offset: 0, categoryId: nil,
-            recipientId: nil, search: nil, uncategorised: true)
+    /// `transactionRepository.getUncategorised({limit, offset})`, with the count of all of them.
+    static func uncategorisedTransactions(
+        _ session: BackendSession, limit: Int
+    ) throws -> (rows: [TransactionRow], total: Int) {
+        var query = TransactionsArea.ListQuery()
+        query.limit = IntegralDouble(value: Double(limit))
+        query.uncategorised = true
+        return try TransactionsArea.uncategorisedWithCount(session, query)
     }
 
-    /// The one query behind every transaction fetch: the ported list engine with the tool's
-    /// filters, without the running balance.
+    /// The one query behind the transaction fetches: the ported list engine with the tool's
+    /// filters, without the running balance. No tool reads the total or the tags
+    /// (consolidated-95 #69).
     static func transactionPage(
-        _ session: BackendSession, from: String?, to: String?, limit: Int, offset: Int = 0,
-        categoryId: Int?, recipientId: Int?, search: String?, uncategorised: Bool  // lint:allow raw-id the tool model-emitted args, not a typed row
+        _ session: BackendSession, _ filters: TransactionWhere, limit: Int
     ) throws -> [TransactionRow] {
         var query = TransactionsArea.ListQuery()
-        query.filters.startDate = from
-        query.filters.endDate = to
-        query.filters.categoryId = categoryId.map { CategoryID(rawValue: $0) }
-        query.filters.recipientId = recipientId.map { RecipientID(rawValue: $0) }
-        query.filters.search = search
+        query.filters = filters
         query.limit = IntegralDouble(value: Double(limit))
-        query.offset = IntegralDouble(value: Double(offset))
-        query.uncategorised = uncategorised
-        if uncategorised { return try TransactionsArea.uncategorisedWithCount(session, query).0 }
-        // No tool reads the total or the tags (consolidated-95 #69).
         return try TransactionsArea.page(session, query)
     }
 
@@ -154,6 +261,12 @@ enum AiToolSupport {
         return try cache.memoize("settings:app_settings", { try readDisplayCurrency($0) }, session)
     }
 
+    /// The language of the app is Dutch.
+    static func usesDutch(_ session: BackendSession) throws -> Bool {
+        let settings = try SettingsArea.get(session, key: "app_settings")
+        return settings.objectValue?["value"]?.objectValue?["language"]?.stringValue == "nl"  // lint:allow string-literal-compare the settings' own language code
+    }
+
     private static func readDisplayCurrency(_ session: BackendSession) throws -> String {
         let settings = try SettingsArea.get(session, key: "app_settings")
         let configured = settings.objectValue?["value"]?.objectValue?["defaultCurrency"]?.stringValue
@@ -167,18 +280,14 @@ enum AiToolSupport {
     static func canonicalCashflow(
         _ cache: AiChatTools.ToolCache?, _ session: BackendSession, from: String, to: String,
         groupBy: String, accountIds: [Int] = []  // lint:allow raw-id the chat scope's account ids
-    ) throws -> (currency: String, rows: [WireValue]) {
+    ) throws -> (currency: String, rows: [WireValue], unconverted: AggregationsArea.UnconvertedTally) {
         let currency = try displayCurrency(cache, session)
         let key = "monthly-summary:\(currency):\(from):\(to):\(accountIds.map(String.init).joined(separator: ","))"
-        let summary: @Sendable (BackendSession) throws -> [WireObject] = { session in
+        let summary: @Sendable (BackendSession) throws -> WireObject = { session in
             try monthlySummaryData(session, currency: currency, from: from, to: to, accountIds: accountIds)
         }
-        let months: [WireObject]
-        if let cache {
-            months = try cache.memoize(key, summary, session)
-        } else {
-            months = try summary(session)
-        }
+        let data = try cache.map { try $0.memoize(key, summary, session) } ?? summary(session)
+        let months = (data["months"]?.arrayValue ?? []).compactMap { $0.objectValue }
 
         var buckets: [String: (bucket: String, income: PrecisionDecimal, spend: PrecisionDecimal, net: PrecisionDecimal, count: Int)] = [:]
         for month in months {
@@ -205,27 +314,18 @@ enum AiToolSupport {
                     ("count", .int(entry.count)),
                 ]))
             }
-        return (currency, rows)
+        return (currency, rows, unconverted(data))
     }
 
     /// `infoRepository.getMonthlyFinancialSummary([], currency, [], false, from, to, accountIds)`
-    /// over the ported route engine: the months array of its data payload, limited to the chat
-    /// scope's accounts (Astra report 10 #4; the scope was dropped before).
+    /// over the ported route engine: its data payload, limited to the chat scope's accounts
+    /// (Astra report 10 #4; the scope was dropped before).
     private static func monthlySummaryData(
         _ session: BackendSession, currency: String, from: String, to: String, accountIds: [Int]  // lint:allow raw-id the chat scope's account ids
-    ) throws -> [WireObject] {
-        let (data, _) = try AggregationsArea.monthlySummaryData(
+    ) throws -> WireObject {
+        try AggregationsArea.monthlySummaryData(
             session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
-            startDate: from, endDate: to, allTime: false, accountIds: accountIds)
-        var months: [WireObject] = []
-        if case .array(let items)? = data["months"] {
-            for item in monthsItems(items) { months.append(item) }
-        }
-        return months
-    }
-
-    /// The months array's objects, as the tally emitted them.
-    private static func monthsItems(_ items: [WireValue]) -> [WireObject] {
-        items.compactMap { $0.objectValue }
+            startDate: from, endDate: to, allTime: false, accountIds: accountIds
+        ).data
     }
 }

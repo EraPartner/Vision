@@ -1727,15 +1727,27 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// Finder "Open With" and dock drops of a CSV. The native import card gets the file
     /// (pre-filled, not started) once the document, settings and onboarding are ready, and the
-    /// shell moves to `/import`, so a cold launch does not lose it.
+    /// shell moves to `/import`, so a cold launch does not lose it. The card takes one file: the
+    /// first that can be read, and a notice names the others.
     func openFiles(_ urls: [URL]) {
-        for url in urls {
-            Task { [weak self] in
-                guard let data = await ShellController.readCSV(url), let self else { return }
-                self.showWindow()
-                _ = self.shellModel.openImportFile(
-                    ImportFile(name: url.lastPathComponent, data: data, mimeType: "text/csv"))
+        Task { [weak self] in
+            var file: ImportFile?
+            var waiting: [String] = []
+            var refused: [String] = []
+            for url in urls {
+                let name = url.lastPathComponent
+                if file != nil {
+                    waiting.append(name)
+                } else if let data = await ShellController.readCSV(url) {
+                    file = ImportFile(name: name, data: data, mimeType: "text/csv")
+                } else {
+                    refused.append(name)
+                }
             }
+            guard let self, !urls.isEmpty else { return }
+            self.showWindow()
+            if let file { _ = self.shellModel.openImportFile(file) }
+            self.shellModel.reportUnopenedFiles(opened: file?.name, waiting: waiting, refused: refused)
         }
     }
 
@@ -2220,6 +2232,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func drainNativeLocalWrites(_ model: NativeShellModel) async {
         // A transaction delete still held for its Undo window reaches the server.
         await model.transactions.flushDeferredDeletes()
+        TransactionAttachmentsModel.removePreviewCopies()
         await model.commandPalette?.flushRecents()
         await model.onboarding?.flushDraft()
         await model.shellNotifications?.flushStorage()
@@ -2398,8 +2411,9 @@ extension ShellController {
             AppRuntime.variant.userDataDirectory(homeDirectory: home), "pre-update-backups")
         do {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            _ = try await backupService.runBundleBackup(destination: directory, frontendStateJson: nil)
-            return NativePreUpdateBackupResult(success: true)
+            let result = await backupService.runBackup(destination: directory, frontendStateJson: nil)
+            return NativePreUpdateBackupResult(
+                success: result["success"] == .bool(true), error: result["error"]?.stringValue)
         } catch {
             return NativePreUpdateBackupResult(success: false, error: error.localizedDescription)
         }

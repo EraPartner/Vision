@@ -128,6 +128,13 @@ public struct AccountFormDraft: Equatable, Sendable {
         inNetWorth = account.inNetWorth
         multiCurrencyCash = account.multiCurrencyCash
         hasCashSleeve = account.hasCashSleeve
+        // A choice that differs from the type's default was made by hand: trying another type
+        // must not lose it (A18-10).
+        let defaults = AccountTypeFlags.of(account.type)
+        if liquidityClass != defaults.liquidityClass { touched.insert(.liquidityClass) }
+        if spendable != defaults.spendable { touched.insert(.spendable) }
+        if hasCashSleeve != defaults.hasCashSleeve { touched.insert(.hasCashSleeve) }
+        if taxWrapper != defaults.taxWrapper { touched.insert(.taxWrapper) }
         displayNameEdited = true
         openingDate = nil
         showAdvanced = true
@@ -274,12 +281,13 @@ public struct AccountFormDraft: Equatable, Sendable {
         return patch
     }
 
-    /// The opening balance to stamp after a create: `nil` when none was entered.
+    /// The opening balance to stamp after a create: `nil` when none was entered. A liability's
+    /// field asks for the debt, which the ledger holds as a negative balance (A18-1).
     public var openingStamp: (balance: Decimal, date: String)? {
         guard hasOpeningBalance, let amount = LocaleNumber.parse(openingBalance, format: numberFormat),
             let openingDate
         else { return nil }
-        return (amount, openingDate.ymd)
+        return (type == .liability ? -AccountMoney.magnitude(amount) : amount, openingDate.ymd)
     }
 }
 
@@ -395,12 +403,19 @@ public struct ReconcileDraft: Equatable, Sendable {
     /// A typed reading that is not an amount, or one without its date, blocks the
     /// resolutions: they would otherwise fall back to the stored reading (Astra report 1,
     /// finding 28).
-    public var readingBlocksResolution: Bool { readingInvalid || readingNeedsDate }
+    /// So does a currency without any statement: there is nothing to reconcile against (A18-9).
+    public var readingBlocksResolution: Bool { readingInvalid || readingNeedsDate || previewDrift == nil }
 
-    /// The live Difference: the reading minus the base, else the stored difference.
-    public var previewDrift: Decimal { parsedReading.map { $0 - base } ?? delta }
+    /// The selected currency has a stored statement balance or a stored difference.
+    private var hasStatement: Bool {
+        selectedStatement != nil || (selectedCurrency == defaultCurrency && account.drift != nil)
+    }
 
-    public var previewIsZero: Bool { AccountMoney.magnitude(previewDrift) < AccountMoney.epsilon }
+    /// The live Difference: the reading minus the base, else the stored difference; `nil` with
+    /// neither a reading nor a statement.
+    public var previewDrift: Decimal? { parsedReading.map { $0 - base } ?? (hasStatement ? delta : nil) }
+
+    public var previewIsZero: Bool { previewDrift.map { AccountMoney.magnitude($0) < AccountMoney.epsilon } ?? false }
 
     /// The stored statement date of the selected currency.
     public var storedStatementDate: String? {

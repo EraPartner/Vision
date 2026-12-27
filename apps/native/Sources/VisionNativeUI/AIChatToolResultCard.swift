@@ -48,8 +48,8 @@ struct AIChatToolResultCard: View {
                                 ForEach(Array(data.columns.enumerated()), id: \.offset) { _, key in
                                     let value = AIChatToolPresentation.value(data.rows[index], key: key)
                                     Text(
-                                        verbatim: AIChatToolDisplay.cell(
-                                            value, locale: shell.settings.numberFormat.locale)
+                                        verbatim: AIChatText.cell(
+                                            value, column: key, locale: shell.settings.numberFormat.locale)
                                     )
                                     .textSelection(.enabled).font(.visionCaption).monospacedDigit()
                                     .frame(width: 150, alignment: value?.decimalValue != nil ? .trailing : .leading)
@@ -82,7 +82,7 @@ struct AIChatToolResultCard: View {
     }
     private func json(_ value: TaxValue) -> some View {
         ScrollView([.horizontal, .vertical]) {
-            Text(verbatim: AIChatToolDisplay.json(value, pretty: true)).font(.visionFootnote.monospaced()).textSelection(
+            Text(verbatim: AIChatText.json(value, pretty: true)).font(.visionFootnote.monospaced()).textSelection(
                 .enabled
             )
             .foregroundStyle(theme.foreground.opacity(0.8))
@@ -164,26 +164,6 @@ struct AIChatToolPresentation: Equatable {
 }
 
 enum AIChatToolDisplay {
-    static func cell(_ value: TaxValue?, locale: Locale) -> String {
-        guard let value, value != .null else { return "—" }
-        switch value {
-        case .number(let number):
-            return BalancePrivacy.amount(
-                number.formatted(
-                    Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...2)).rounded(
-                        rule: .toNearestOrAwayFromZero)))
-        case .string(let string): return string
-        case .bool(let flag): return flag ? "true" : "false"
-        default: return json(value, pretty: false)
-        }
-    }
-    static func json(_ value: TaxValue, pretty: Bool) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting =
-            pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(value) else { return "—" }
-        return String(decoding: data, as: UTF8.self)
-    }
     static func axis(_ value: TaxValue?) -> String {
         guard let value, value != .null else { return "" }
         return AIChatText.javascriptString(value)

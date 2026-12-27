@@ -123,6 +123,11 @@ public struct AnalysisPlan: Codable, Equatable, Sendable {
         self.orderBy = orderBy
         self.limit = limit
     }
+    /// An order on a column the plan no longer returns is refused by the compiler.
+    mutating func dropForeignOrders() {
+        let outputs = Set(fields + measures)
+        orderBy.removeAll { !outputs.contains($0.id) }
+    }
     public static var example: Self {
         .init(
             fields: ["month", "category_general", "currency"],
@@ -206,6 +211,8 @@ public struct AnalysisResult: Codable, Equatable, Sendable {
     public let window: AnalysisWindow
     public let byteLength: Int
     public let generatedSql: String
+    /// The values of the `$1`, `$2` in `generatedSql`.
+    public let generatedSqlValues: [TaxValue]
     public let complete: Bool?
     public let coverage: TaxValue?
     public let provenance: TaxValue?
@@ -230,7 +237,9 @@ public struct AnalysisResult: Codable, Equatable, Sendable {
         declaredColumns = try raw["declaredColumns"].map { try $0.decode([AnalysisColumn].self) }
         window = try AnalysisDecode.required(raw["window"], AnalysisWindow.self)
         byteLength = try AnalysisDecode.count(raw["byteLength"])
-        generatedSql = try AnalysisDecode.string(raw["generatedSql"])
+        // The stored result of a saved analysis had no query text: requiring it hid every saved result.
+        generatedSql = try AnalysisDecode.optionalString(raw["generatedSql"]) ?? ""
+        generatedSqlValues = raw["generatedSqlValues"]?.arrayValue ?? []
         complete = try AnalysisDecode.optionalBool(raw["complete"])
         coverage = raw["coverage"]
         provenance = raw["provenance"]
@@ -310,6 +319,8 @@ public struct AnalysisSaved: Decodable, Equatable, Sendable, Identifiable {
     public let definition: TaxValue
     public let lastResult: AnalysisResult?
     public let lastResultRaw: TaxValue?
+    /// False when an edit or a restore changed the query after the last run.
+    public let lastResultCurrent: Bool
     public let createdAt: String
     public let updatedAt: String
     public init(from decoder: any Decoder) throws {
@@ -337,6 +348,7 @@ public struct AnalysisSaved: Decodable, Equatable, Sendable, Identifiable {
         lastError = raw["lastError"] == .null ? nil : raw["lastError"]
         lastResultRaw = raw["lastResult"] == .null ? nil : raw["lastResult"]
         lastResult = try? lastResultRaw?.decode(AnalysisResult.self)
+        lastResultCurrent = try AnalysisDecode.optionalBool(raw["lastResultCurrent"]) ?? true
         createdAt = try AnalysisDecode.string(raw["createdAt"])
         updatedAt = try AnalysisDecode.string(raw["updatedAt"])
     }
@@ -357,6 +369,15 @@ public struct AnalysisEditProposal: Codable, Equatable, Sendable {
         public let op: String
         public let path: String
         public let value: TaxValue?
+
+        /// A null value is a value: read as a missing one, the applied operation would differ from
+        /// the previewed one.
+        public init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            op = try fields.decode(String.self, forKey: .op)
+            path = try fields.decode(String.self, forKey: .path)
+            value = fields.contains(.value) ? try fields.decode(TaxValue.self, forKey: .value) : nil
+        }
     }
 }
 public struct AnalysisProposalPreview: Decodable, Equatable, Sendable {

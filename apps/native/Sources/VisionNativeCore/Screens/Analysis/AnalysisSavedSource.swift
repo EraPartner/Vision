@@ -32,8 +32,11 @@ public struct AnalysisSavedSource: Equatable, Sendable {
         let filters = (source["filters"]?.arrayValue ?? []).map { filter in
             let left = filter["left"]
             let column = left?["columnId"]?.stringValue ?? "undefined"
+            // Only a joined account column carries the prefix: over Accounts itself `currency` stays
+            // `currency`.
+            let joined = left?["datasetId"] == .string("accounts") && left?["datasetId"] != source["datasetId"]
             return AnalysisFilter(
-                fieldId: left?["datasetId"] == .string("accounts") ? "account." + column : column,
+                fieldId: joined ? "account." + column : column,
                 operator: filter["operator"]?.stringValue ?? "undefined", value: filter["right"]?["value"])
         }
         let order = (source["orderBy"]?.arrayValue ?? []).map {

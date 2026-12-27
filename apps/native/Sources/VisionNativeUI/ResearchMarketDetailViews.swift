@@ -248,38 +248,14 @@ struct ResearchMarketAnalystView: View {
     var body: some View {
         if model.analyst?.meta.source == "unavailable" {
             ResearchUnavailableView(provider: model.analyst?.meta.provider, shell: shell)
-        } else if let data = model.analyst?.data, let presentation = model.analystPresentation {
+        } else if let data = model.analyst?.data, model.analystPresentation != nil || hasTargetsOrActions(data) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text(strings.t(presentation["verdictKey"]?.stringValue ?? "research.analyst.none")).font(
-                        .title3.weight(.semibold)
-                    ).foregroundStyle(verdictTone(presentation["tone"]?.stringValue))
-                    let total = presentation["total"]?.decimalValue ?? 0
-                    Text(
-                        strings.t(
-                            total == 1 ? "market.analystCount" : "market.analystCountPlural",
-                            ["n": ResearchMarketDisplay.number(total, shell: shell, digits: 0)])
-                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    if let presentation = model.analystPresentation { verdict(presentation) }
                     Spacer()
                     ResearchProvenanceBadge(meta: model.analyst?.meta, shell: shell)
                 }
-                ForEach(Array(ratings.enumerated()), id: \.element) { index, rating in
-                    HStack {
-                        Text(strings.t("market." + rating)).frame(width: 110, alignment: .leading)
-                        GeometryReader { geometry in
-                            RoundedRectangle(cornerRadius: 3).fill(theme.foreground.opacity(0.04))
-                            RoundedRectangle(cornerRadius: 3).fill(ratingTone(index)).frame(
-                                width: geometry.size.width
-                                    * CGFloat(
-                                        NSDecimalNumber(decimal: presentation["fractions"]?[rating]?.decimalValue ?? 0)
-                                            .doubleValue))
-                        }.frame(height: 12)
-                        Text(
-                            ResearchMarketDisplay.number(
-                                data.consensus?.raw[rating]?.decimalValue ?? 0, shell: shell, digits: 0)
-                        ).monospacedDigit().frame(width: 40, alignment: .trailing)
-                    }
-                }
+                if let presentation = model.analystPresentation { ratingBars(presentation, data: data) }
                 HStack {
                     target("targetLow", data.targetLow)
                     target("targetMean", data.targetMean)
@@ -320,6 +296,40 @@ struct ResearchMarketAnalystView: View {
             }
         } else {
             Text(strings.t(.researchAnalystNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
+        }
+    }
+    /// A provider can give targets or rating changes without the counts a verdict is made of.
+    private func hasTargetsOrActions(_ data: ResearchAnalystData) -> Bool {
+        data.targetLow != nil || data.targetMean != nil || data.targetHigh != nil || !data.recentActions.isEmpty
+    }
+    @ViewBuilder private func verdict(_ presentation: TaxValue) -> some View {
+        Text(strings.t(presentation["verdictKey"]?.stringValue ?? "research.analyst.none")).font(
+            .title3.weight(.semibold)
+        ).foregroundStyle(verdictTone(presentation["tone"]?.stringValue))
+        let total = presentation["total"]?.decimalValue ?? 0
+        Text(
+            strings.t(
+                total == 1 ? "market.analystCount" : "market.analystCountPlural",
+                ["n": ResearchMarketDisplay.number(total, shell: shell, digits: 0)])
+        ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+    }
+    private func ratingBars(_ presentation: TaxValue, data: ResearchAnalystData) -> some View {
+        ForEach(Array(ratings.enumerated()), id: \.element) { index, rating in
+            HStack {
+                Text(strings.t("market." + rating)).frame(width: 110, alignment: .leading)
+                GeometryReader { geometry in
+                    RoundedRectangle(cornerRadius: 3).fill(theme.foreground.opacity(0.04))
+                    RoundedRectangle(cornerRadius: 3).fill(ratingTone(index)).frame(
+                        width: geometry.size.width
+                            * CGFloat(
+                                NSDecimalNumber(decimal: presentation["fractions"]?[rating]?.decimalValue ?? 0)
+                                    .doubleValue))
+                }.frame(height: 12)
+                Text(
+                    ResearchMarketDisplay.number(
+                        data.consensus?.raw[rating]?.decimalValue ?? 0, shell: shell, digits: 0)
+                ).monospacedDigit().frame(width: 40, alignment: .trailing)
+            }
         }
     }
     @ViewBuilder private func target(_ key: String, _ value: Decimal?) -> some View {

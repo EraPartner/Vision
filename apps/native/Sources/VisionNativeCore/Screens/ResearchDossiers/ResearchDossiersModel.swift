@@ -30,8 +30,7 @@ import Observation
     public private(set) var exportFilename: String?
     public var readyDocuments: [ResearchDossierDocument] { documents.filter { $0.extractionStatus == .ready } }
     public var busy: Bool { mutations > 0 }
-    public var hasUnsavedChanges: Bool { draft.map { $0.payload != baseline?.payload } ?? false }
-    public var isOnline = true { didSet { if !isOnline { invalidateReads() } } }
+    public var hasUnsavedChanges: Bool { draft.map { $0.withoutBlankLines.payload != baseline?.withoutBlankLines.payload } ?? false }
     @ObservationIgnored public var saveExport: (@MainActor (Data, String) async throws -> Bool)?
     @ObservationIgnored public var didMutate: (@MainActor () async -> Void)?
     @ObservationIgnored private let service: any DossiersService
@@ -62,7 +61,7 @@ import Observation
         if let id = selectedId { await loadSelection(id: id) }
     }
     private func loadList() async {
-        guard active, isOnline else { return }
+        guard active else { return }
         let offset = listOffset
         let token = UUID()
         listRevision = token
@@ -102,7 +101,7 @@ import Observation
         listError = nil
     }
     private func loadPickers(force: Bool) async {
-        guard active, isOnline, force || !hasLoadedPickers else { return }
+        guard active, force || !hasLoadedPickers else { return }
         let token = UUID()
         pickerRevision = token
         pickersLoading = true
@@ -201,7 +200,7 @@ import Observation
         _ = await (record, versions)
     }
     private func loadDetail(id: ResearchDossierID, discard: Bool = false) async {
-        guard active, isOnline, selectedId == id else { return }
+        guard active, selectedId == id else { return }
         let token = UUID()
         detailRevision = token
         detailLoading = detail == nil
@@ -227,7 +226,7 @@ import Observation
         }
     }
     private func loadHistory(id: ResearchDossierID) async {
-        guard active, isOnline, selectedId == id else { return }
+        guard active, selectedId == id else { return }
         let token = UUID()
         historyRevision = token
         historyLoading = history.isEmpty
@@ -276,7 +275,7 @@ import Observation
         }
     }
     public func save() async {
-        guard active, isOnline, !busy, let content = draft else { return }
+        guard active, !busy, let content = draft else { return }
         clearMessages()
         guard !content.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             !content.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -302,9 +301,10 @@ import Observation
         do {
             let saved: ResearchDossier
             if let id, let expectedVersion {
-                saved = try await service.updateDossier(id: id, content: content, expectedVersion: expectedVersion)
+                saved = try await service.updateDossier(
+                    id: id, content: content.withoutBlankLines, expectedVersion: expectedVersion)
             } else {
-                saved = try await service.createDossier(content)
+                saved = try await service.createDossier(content.withoutBlankLines)
             }
             if let id, saved.id != id { throw ResearchDecode.failure("Dossier write receipt identity mismatch") }
             if current(visit: visit, selection: context) {
@@ -320,7 +320,7 @@ import Observation
         } catch { if current(visit: visit, selection: context) { showError(error) } }
     }
     private func remove(id: ResearchDossierID) async {
-        guard active, isOnline, !busy else { return }
+        guard active, !busy else { return }
         let context = selection
         let visit = visit
         clearMessages()
@@ -337,7 +337,7 @@ import Observation
         } catch { if current(visit: visit, selection: context) { showError(error) } }
     }
     private func restore(id: ResearchDossierID, version: Int, expectedVersion: Int) async {
-        guard active, isOnline, !busy else { return }
+        guard active, !busy else { return }
         let context = selection
         let visit = visit
         let submitted = draft
@@ -404,7 +404,7 @@ import Observation
     public func exportAll() async { await export(id: nil) }
     public func exportOne() async { if let id = selectedId { await export(id: id) } }
     private func export(id: ResearchDossierID?) async {
-        guard active, isOnline else { return }
+        guard active else { return }
         clearMessages()
         let visit = visit
         let context = selection
@@ -442,9 +442,8 @@ import Observation
         draft?.evidence[index].source = source
     }
     public func setLines(_ field: ResearchDossierLinesField, raw: String) {
-        let lines = raw.components(separatedBy: "\n").filter {
-            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        // Blank lines stay while they are typed; `save` leaves them out.
+        let lines = raw.isEmpty ? [] : raw.components(separatedBy: "\n")
         switch field {
         case .assumptions: draft?.assumptions = lines
         case .openQuestions: draft?.openQuestions = lines

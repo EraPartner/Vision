@@ -19,6 +19,26 @@ struct NativeSettingsAITests {
         #expect(model.selectedAnswerDepth == "detailed")
         model.didDisappear()
     }
+    /// A23-5: closing the section saves a valid new benchmark that is still in the field.
+    @Test func closingTheSectionSavesTheTypedBenchmark() async {
+        let model = NativeSettingsAIModel(service: SettingsAIFixtureService())
+        model.configure(appRaw: .object(["analysisBenchmark": .string("ACWI")]))
+        var saved: [TaxValue?] = []
+        await model.load()
+        model.didDisappear { saved.append($0) }
+        #expect(saved.isEmpty)
+        await model.load()
+        model.updateBenchmarkDraft("spy")
+        model.didDisappear { saved.append($0) }
+        #expect(saved == [.string("SPY")])
+        // Not open any more: the emptied field says nothing.
+        model.didDisappear { saved.append($0) }
+        #expect(saved.count == 1)
+        await model.load()
+        model.updateBenchmarkDraft("not valid")
+        model.didDisappear { saved.append($0) }
+        #expect(saved.count == 1)
+    }
     @Test func benchmarkBlurNormalizesOnlyValidDraftAndClearRemovesPresence() {
         let model = NativeSettingsAIModel(service: SettingsAIFixtureService())
         model.updateBenchmarkDraft(" \u{FEFF}acwi.us \u{FEFF}")

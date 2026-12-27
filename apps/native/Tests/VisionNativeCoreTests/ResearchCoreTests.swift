@@ -3,6 +3,14 @@ import Testing
 
 @testable import VisionNativeCore
 
+extension ResearchReadCache {
+    /// A cache whose clock stands still. A busy runner takes minutes between two reads of a test,
+    /// longer than an answer stays fresh, and the test would count a second request.
+    static func stopped(capacity: Int = ResearchReadCache.defaultCapacity) -> ResearchReadCache {
+        ResearchReadCache(capacity: capacity, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    }
+}
+
 @MainActor @Suite("Native research shared reads and scopes")
 struct ResearchCoreTests {
     @Test func nullableProviderLeavesUnknownFieldsAndDecimalPrecisionSurviveTypedRoundtrip() throws {
@@ -72,7 +80,7 @@ struct ResearchCoreTests {
         }
     }
     @Test func failedRefreshKeepsTheOriginalReceiptTime() async throws {
-        let cache = ResearchReadCache()
+        let cache = ResearchReadCache.stopped()
         let first = try await cache.datedRequest(key: "quotes", freshFor: 60) { 7 }
         await #expect(throws: CancellationError.self) {
             try await cache.datedRequest(key: "quotes", freshFor: 60, force: true) { () -> Int in
@@ -85,7 +93,7 @@ struct ResearchCoreTests {
     }
 
     @Test func readCacheKeepsAtMostItsCapacityAndEvictsTheLeastRecentlyUsed() async throws {
-        let cache = ResearchReadCache(capacity: 3)
+        let cache = ResearchReadCache.stopped(capacity: 3)
         for name in ["a", "b", "c"] {
             _ = try await cache.request(key: name, freshFor: 60) { name }
         }
@@ -99,7 +107,7 @@ struct ResearchCoreTests {
     @Test func readCacheCoalescesSameScopeAndInvalidatedLateReadCannotPopulateFreshCache() async throws {
         let transport = ResearchCoreTransport()
         let client = researchCoreClient(transport)
-        let cache = ResearchReadCache()
+        let cache = ResearchReadCache.stopped()
         await transport.pause(path: "/api/market/quote")
         let key = ResearchReadKey.quotes(symbols: ["SYNTH"])
         let first = Task {
@@ -127,7 +135,7 @@ struct ResearchCoreTests {
     @Test func homeUsesAllQuotesFirstNinePreviewFirstTenNewsAndPreservesMissingPrices() async throws {
         let transport = ResearchCoreTransport()
         await transport.rows(Array(1...12).map { researchWatchlistFixture(id: $0, symbol: "SYNTH\($0)") })
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .stopped())
         await home.load()
         #expect(home.watchlist.count == 12)
         #expect(home.watchlistPreview.count == 9)
@@ -149,7 +157,7 @@ struct ResearchCoreTests {
     }
     @Test func homeOfflineAndLeaveDuringListReadDoNotStartProviderRequests() async throws {
         let transport = ResearchCoreTransport()
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .stopped())
         home.isOnline = false
         await home.load()
         #expect(await transport.requests.map(\.path) == ["/api/watchlist"])
@@ -165,7 +173,7 @@ struct ResearchCoreTests {
     }
     @Test func failedHomeReadRetainsPriorRowsWithFailureAndClearsOnSuccessfulReadback() async throws {
         let transport = ResearchCoreTransport()
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .stopped())
         await home.load()
         let rows = home.watchlist
         await transport.failWatchlist(true)
@@ -216,7 +224,7 @@ struct ResearchCoreTests {
                 "created_at": .string("2026-01-01T00:00:00Z"), "updated_at": .string("2026-01-01T00:00:00Z"),
             ]),
         ])
-        let model = ResearchMarketsModel(service: researchCoreClient(transport))
+        let model = ResearchMarketsModel(service: researchCoreClient(transport), cache: .stopped())
         await model.load()
         #expect(model.investmentsError == nil)
         #expect(model.isHeld("arch"))
@@ -229,7 +237,7 @@ struct ResearchCoreTests {
     }
     @Test func lateMarketsSelectionCannotShowOldScopeAndVisitResetsOnlyLocalFilters() async throws {
         let transport = ResearchCoreTransport()
-        let model = ResearchMarketsModel(service: researchCoreClient(transport))
+        let model = ResearchMarketsModel(service: researchCoreClient(transport), cache: .stopped())
         await transport.pause(path: "/api/market/quote")
         let load = Task { await model.load() }
         await transport.waitForPause()
@@ -245,7 +253,7 @@ struct ResearchCoreTests {
     @Test func explicitHomeRefreshPreservesSearchDraftAndUnrelatedFreshProviderCache() async throws {
         let transport = ResearchCoreTransport()
         let client = researchCoreClient(transport)
-        let cache = ResearchReadCache()
+        let cache = ResearchReadCache.stopped()
         let key = ResearchReadKey.search(source: .research, query: "unrelated")
         let first: ResearchSnapshot<ResearchSearchData> = try await cache.request(key: key, freshFor: 60) {
             try await client.researchSearch(query: "unrelated")
@@ -302,7 +310,7 @@ struct ResearchCoreTests {
     @Test func offlineProviderSearchUsesCapturedHitsAndResumesCurrentQueryOnlyWhenOnline() async throws {
         let transport = ResearchCoreTransport()
         let client = researchCoreClient(transport)
-        let cache = ResearchReadCache()
+        let cache = ResearchReadCache.stopped()
         let _: ResearchSnapshot<ResearchSearchData> = try await cache.request(
             key: ResearchReadKey.search(source: .research, query: "cached"), freshFor: 60
         ) {

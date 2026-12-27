@@ -10,6 +10,8 @@ public struct AIResearchDocument: Codable, Equatable, Sendable, Identifiable {
     public let extractionStatus: AIDocumentExtractionStatus
     public let extractionError: String?
     public let createdAt: String
+    /// The document was too long: its end is not in the search.
+    public var isCutOff: Bool { extractionStatus == .ready && extractionError != nil }
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
         self.raw = raw

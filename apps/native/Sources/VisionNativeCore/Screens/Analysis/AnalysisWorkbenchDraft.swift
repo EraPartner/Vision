@@ -51,17 +51,27 @@ public struct AnalysisWorkbenchDraft: Equatable, Sendable {
     }
     public var summaryFormulas: [TaxValue] { formulas.filter { $0["scope"]?.stringValue == "summary" } }
 
+    /// The first number after the list's length that no item has: a removed one leaves a gap.
+    private static func freeId(_ prefix: String, in items: [TaxValue]) -> String {
+        let used = Set(items.compactMap { $0["id"]?.stringValue })
+        var number = items.count + 1
+        while used.contains(prefix + String(number)) { number += 1 }
+        return prefix + String(number)
+    }
     public mutating func addFormula() {
         formulas.append(
             .object([
-                "id": .string("formula_\(formulas.count + 1)"), "label": .string(""),
+                "id": .string(Self.freeId("formula_", in: formulas)), "label": .string(""),
                 "expression": .string(""), "scope": .string("row"),
             ]))
     }
     public mutating func addAssumption() {
+        let id = Self.freeId("input_", in: assumptions)
+        // The value a removed assumption of this name left behind.
+        assumptionValues[id] = nil
         assumptions.append(
             .object([
-                "id": .string("input_\(assumptions.count + 1)"), "label": .string(""), "defaultValue": .string("0"),
+                "id": .string(id), "label": .string(""), "defaultValue": .string("0"),
             ]))
     }
     public mutating func setAssumptionValue(at index: Int, text: String) {

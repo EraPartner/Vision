@@ -2,8 +2,8 @@
 title: Feature - Belgian Tax
 type: feature
 status: active
-date: 2026-12-22
-updated: 2026-11-05
+date: 2026-12-25
+updated: 2026-12-25
 tags:
   [
     feature,
@@ -232,7 +232,9 @@ marked `verified` or `needs_source`.
 
 - Years on or after the latest supported year → use LATEST table.
 - Years between EARLIEST and LATEST → use the nearest supported year (no interpolation).
-- Years before EARLIEST → use EARLIEST table, and `isApproximatedTaxYear(year)` returns `true` (triggering an "approximated" note in the UI).
+- Years before EARLIEST → use EARLIEST table.
+
+`isApproximatedTaxYear(year)` is `true` for every year without a table of its own, before and after the supported years. The dashboard answer then holds the year whose amounts were used (`tableYear`, for the viewed year and per yearly bar), and the page says "Vision has no tax table for 2027 and uses the amounts of 2026" at the top and below the yearly chart.
 
 New years are added by appending a `BelgianTaxYearTable` entry — no calculator changes required.
 
@@ -274,10 +276,10 @@ WIB 92 art. 51 (amounts from the FPS Finance indexation notice per assessment ye
 The Tax Profile now includes a step to select which transaction categories are subject to tax. The `taxIncomeCategoryIds: number[]` array is persisted in the profile and used by the **Tax Overview** page to:
 
 1. Filter the monthly and yearly charts to show only income from selected categories.
-2. In the **monthly chart**: calculate each month's share of the trailing-12-month taxable income total, then prorate the annual PIT across months by that share (instead of annualizing each month's income in isolation).
-3. In the **yearly chart**: thread each year's own bracket table for year-aware PIT recalculation.
+2. In the **monthly chart**: calculate each month's share of the taxable income of the last 12 calendar months (months without income count as months), then prorate the annual PIT across months by that share (instead of annualizing each month's income in isolation).
+3. In the **yearly chart**: thread each year's own bracket table for year-aware PIT recalculation. Every year shown is a whole year: the window starts on 1 January of the viewed year, or of the year 23 months back when that is earlier.
 4. Display an **empty-state CTA** when no income sources are configured, prompting the user to select categories.
-5. Show an **"approximated year" note** for years before the earliest supported tax year (EARLIEST_TAX_YEAR).
+5. Show a note that names both years for every year without its own tax table.
 
 The selector is a step of `TaxProfileDialog` (step 4 of 6: `Household → Income → Home → Income sources → Deductions → Region`).
 
@@ -447,10 +449,13 @@ cohabitation and its end, factual cohabitation, factual separation, divorce, dea
 2. **Activities**: 13.07% employee and 11.05% civil-servant contributions per activity;
    self-employed contributions entered for profits, fees and helping-spouse activities are
    deducted before the forfait (art. 52, 7°). The engine deducts the amount entered
-   (`socialContributionsPaid`); `estimateSelfEmployedContributions(netProfessionalIncome, table)`
-   in `socialSecurity.ts` estimates the RSVZ main-occupation contributions (20.50% up to the
-   first threshold on at least the minimum income, 14.16% up to the second, per-year thresholds
-   in `selfEmployedContributions`) for the phase B2 UI and is not used by the engine.
+   (`socialContributionsPaid`): the tax profile shows "Social contributions paid" for these kinds
+   and clears it when the activity gets another kind. The amount is part of the total tax burden
+   (`selfEmployedContributions`), so it is not counted as take-home. An empty field deducts nothing;
+   `estimateSelfEmployedContributions(netProfessionalIncome, table)` estimates the RSVZ
+   main-occupation contributions (20.50% up to the first threshold on at least the minimum income,
+   14.16% up to the second, per-year thresholds in `selfEmployedContributions`) and is not used by
+   the engine or the profile.
 3. **Forfait per category and partner** (art. 51 al. 3): two part-time jobs share one capped
    forfait; trading profits form their own category (open item); helping spouses get 5%.
    Union dues count only inside an actual remuneration claim. A category never goes below 0.
@@ -677,8 +682,9 @@ With partner B in the year's household:
 - **Recorded income.** When some of the income recorded in the selected income categories is
   on a `partner` or `joint` account in the estimated period (the bar's year, or the reserve's
   window), the yearly chart and the monthly reserve tax each partner on their share of it,
-  including a share of 0: A's share goes on A's primary activity, B's share replaces the gross
-  of B's first activity that carries a gross figure. Without such income, A receives the whole
+  including a share of 0. A partner's share replaces the income of all their activities, in
+  proportion to the entered amounts: a second job or a side business is part of the recorded
+  income, not on top of it. Without such income, A receives the whole
   recorded income and B keeps the entered gross, so users who do not set account owners are
   unaffected. When B has no activity with a gross figure (for example a migrated spouse with
   only a net amount), the whole recorded income stays on A, as before.
@@ -719,7 +725,7 @@ The Belgian Tax Overview and Portfolio Tax pages share a year switcher that lets
 ### Storage
 
 - `belgian_tax_household_v2` — live, active household (always represents the user's current income year). Until phase B2 this was `belgian_tax_profile`, which is now only read once for the upgrade (see [Storage and upgrade](#storage-and-upgrade)).
-- Year rollover (2026-11-05): after hydration the provider calls `_advanceLiveYear(current calendar year)`. When the live household is older, its year is archived as a snapshot (when none exists) and the live household becomes the saved snapshot of the current year, or the old live household moved to it; the viewed year follows and the change is saved like a live edit. It never moves the live year backwards and skips a failed or unreadable load. Until then nothing advanced the live year, so in 2026 the page still opened on 2025 and showed 2026 as a saved historical profile.
+- Year rollover (2026-11-05): after hydration the provider calls `_advanceLiveYear(current calendar year)`. When the live household is older, its year is archived as a snapshot (when none exists) and the live household becomes the saved snapshot of the current year, or the old live household moved to it; the viewed year follows and the change is saved like a live edit. It never moves the live year backwards and skips a failed or unreadable load. Until then nothing advanced the live year, so in 2026 the page still opened on 2025 and showed 2026 as a saved historical profile. The Swift app checks on every visit of a tax page whether a new Gregorian year began (2026-12-25), also while it stays open, and shows the reason when the move fails.
 - `belgian_tax_household_snapshots_v2` — JSONB `Record<incomeYear, BelgianTaxHouseholdV2>` of frozen snapshots (formerly `belgian_tax_profile_snapshots_v1`). Created automatically when the live household's `taxYear` advances; can also be seeded retroactively for years that show up in the year list only because of transaction data.
 
 ### Store and compatibility hook surface
@@ -753,7 +759,7 @@ union and carry each year's frozen-first calculation.
 
 - `TaxYearSwitcher` — dropdown trigger replacing the static "Tax year" badge on both `/tax` and `/portfolio/tax`. Each item shows a chip: **Current**, **Saved**, or **Data only**. Compact filed/frozen markers in this switcher and the comparison surfaces share `TaxYearStatusIcon`, with filed status taking precedence. A footer action "Create profile for {year}" appears when the viewed year is historical and has no snapshot yet.
 - `HistoricalYearBanner` — shown above the page body when `isViewingHistorical` (via `HistoricalYearBannerSection`, still the composition used by `/portfolio/tax`). Two modes: `snapshot` (reconstructed from the saved profile) and `estimate` (live profile applied to that year's tax tables); the estimate mode exposes a primary CTA to seed the snapshot. On `/tax` this banner is no longer a separate element — `TaxFilingMasthead` renders the same modes and actions inline (see below).
-- `TaxProfileDialog` is a right-hand `Sheet` with a segmented step picker (see [[docs/components/form-dialogs#TaxProfileDialog]]) and accepts an optional `targetYear` prop. When that year has a snapshot, the dialog reads/writes the snapshot and renders an amber warning banner; the snapshot's `taxYear` is locked.
+- `TaxProfileDialog` is a right-hand `Sheet` with a segmented step picker (see [[docs/components/form-dialogs#TaxProfileDialog]]) and accepts an optional `targetYear` prop. When that year has a snapshot, the dialog reads/writes the snapshot and renders an amber warning banner; the snapshot's `taxYear` is locked. A past year without a snapshot is estimated from the live profile: in the Swift app the editor then edits the live year, follows that year's filing lock and says so, with the way to create a profile for the past year (2026-12-25). The form checks the storage limits itself (municipal surcharge 0 to 9 percent, amounts from zero) and can be closed without saving when a save is refused.
 
 ### Overview-page composition — filing-year masthead + computation flow (Aug 2026)
 

@@ -93,11 +93,20 @@ enum AnalysisProposals {
                     "operations.\(index).path",
                     "Invalid string: must match pattern /^\\/(name|parameters|charts|querySpec)(\\/.*)?$/")
             }
+            guard hasItsValue(name, entry) else {
+                throw SavedAnalysesArea.routeValidation(
+                    "operations.\(index).value", "Invalid input: an add or replace operation needs a value")
+            }
             operations.append(Operation(name: name, path: path, value: entry["value"]))
         }
         return Proposal(
             savedAnalysisId: savedAnalysisId, baseVersion: Int(baseVersion), operations: operations,
             echo: body.envelopeValue)
+    }
+
+    /// Only `remove` works without a value: read as null, a missing one emptied the field.
+    private static func hasItsValue(_ name: String, _ operation: WireObject) -> Bool {
+        operation["value"] != nil || name == "remove"  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
     }
 
     /// `/^\/(name|parameters|charts|querySpec)(\/.*)?$/`.
@@ -166,8 +175,9 @@ enum AnalysisProposals {
         return .object(plan)
     }
 
-    /// `querySpecFromDefinition`: the source back as the update's querySpec.
-    private static func querySpec(from definition: WireValue) -> WireValue {
+    /// `querySpecFromDefinition`: the source back as the update's querySpec. The plan of a financial
+    /// report also names its stored period, currency and cost basis, as the app's own plan does.
+    private static func querySpec(from definition: WireValue, financial: WireObject?) -> WireValue {
         guard case .object(let keys) = definition, let source = keys["source"]?.objectValue else {
             return .null
         }
@@ -184,7 +194,13 @@ enum AnalysisProposals {
         }
         var spec = WireObject()
         spec["mode"] = .string("visual")
-        spec["plan"] = visualPlan(from: source)
+        var plan = visualPlan(from: source).objectValue ?? WireObject()
+        if AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue) {
+            for key in SavedAnalysesArea.financialPlanKeys {
+                if let value = financial?[key], value != .null { plan[key] = value }
+            }
+        }
+        spec["plan"] = .object(plan)
         return .object(spec)
     }
 
@@ -193,7 +209,8 @@ enum AnalysisProposals {
         var json = WireObject()
         json["name"] = .string(saved.name)
         json["workspace"] = .string(saved.workspace)
-        json["querySpec"] = querySpec(from: saved.definition)
+        json["querySpec"] = querySpec(
+            from: saved.definition, financial: saved.parameters.objectValue?["financialPlan"]?.objectValue)
         json["parameters"] = saved.parameters
         json["charts"] = saved.charts
         json["refreshMode"] = .string(saved.refreshMode)
@@ -245,11 +262,16 @@ enum AnalysisProposals {
                     }
                     return .array(array)
                 }
-                try checkArrayIndex(key, array.count, path)
+                // `add` inserts before the named position, or after the last one, and replaces nothing
+                // (RFC 6902). The TypeScript service overwrote the item there. Swift only.
+                let inserts = operation.name == "add"  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
+                try checkArrayIndex(key, array.count + (inserts ? 1 : 0), path)
                 let index = Int(key) ?? 0
                 switch operation.name {
                 case "remove":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
                     array.remove(at: index)
+                case "add":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
+                    array.insert(operation.value ?? .null, at: index)
                 default:
                     array[index] = operation.value ?? .null
                 }
@@ -344,8 +366,7 @@ enum AnalysisProposals {
                 message: "Saved analysis changed since this proposal was created")
         }
         let before = editable(saved)
-        let after = try apply(before, proposal.operations)
-        guard case .object(let afterKeys) = after else {
+        guard case .object(let afterKeys) = settled(try apply(before, proposal.operations), before) else {
             throw VisualCompiler.Failure(
                 message: "Proposal path does not exist: \(proposal.operations.first?.path ?? "")")
         }
@@ -362,7 +383,53 @@ enum AnalysisProposals {
         if let message = DefinitionContract.validate(definition) {
             throw SavedAnalysesArea.analysisError(400, message)
         }
-        return (saved, after)
+        return (saved, .object(afterKeys))
+    }
+
+    /// The edited shape as the update stores it, so that the preview shows what is applied.
+    ///
+    /// Charts and formulas the proposal sets to null or removes are empty ones. The update reads a
+    /// null or missing field as "keep the current one", so they would stay after the user applied
+    /// a preview without them.
+    private static func settled(_ after: WireValue, _ before: WireValue) -> WireValue {
+        guard case .object(var keys) = after else { return after }
+        settleFinancialPlan(&keys, before)
+        if (keys["charts"] ?? .null) == .null { keys["charts"] = .array([]) }
+        if case .object(var parameters)? = keys["parameters"],
+            before.objectValue?["parameters"]?.objectValue?["formulaModel"]?.objectValue != nil
+        {
+            var model = parameters["formulaModel"]?.objectValue ?? WireObject()
+            for (key, empty) in [
+                ("formulas", WireValue.array([])), ("assumptions", .array([])),
+                ("assumptionValues", .object(WireObject())),
+            ] where (model[key] ?? .null) == .null {
+                model[key] = empty
+            }
+            parameters["formulaModel"] = .object(model)
+            keys["parameters"] = .object(parameters)
+        }
+        return .object(keys)
+    }
+
+    /// The period, currency and cost basis of a financial report stand both in its plan and in the
+    /// parameters its runs read. A proposal that changes them in the plan changes the runs too.
+    private static func settleFinancialPlan(_ keys: inout WireObject, _ before: WireValue) {
+        guard var spec = keys["querySpec"]?.objectValue, var plan = spec["plan"]?.objectValue,
+            AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
+        else { return }
+        let old = before.objectValue?["querySpec"]?.objectValue?["plan"]?.objectValue
+        var parameters = keys["parameters"]?.objectValue ?? WireObject()
+        var financial = parameters["financialPlan"]?.objectValue ?? WireObject()
+        for key in SavedAnalysesArea.financialPlanKeys {
+            let value = plan[key].flatMap { $0 == .null ? nil : $0 }
+            if value != old?[key] { financial[key] = value }
+            plan[key] = financial[key]
+        }
+        spec["plan"] = .object(plan)
+        keys["querySpec"] = .object(spec)
+        if financial.entries.isEmpty, !parameters.has("financialPlan") { return }
+        parameters["financialPlan"] = .object(financial)
+        keys["parameters"] = .object(parameters)
     }
 
     /// `applyAnalysisProposal`: the preview's `after` written through the update.
@@ -477,7 +544,7 @@ extension AnalysisProposals {
         do {
             let response = try await stack.client.chat(
                 model: activeModel, messages: messages, tools: nil,
-                options: WireObject([("num_ctx", .int(choice.numCtx))]), keepAlive: keepAlive, format: "json")
+                options: WireObject([("num_ctx", .int(choice.numCtx))]), keepAlive: keepAlive, format: .string("json"))
             return response.content
         } catch {
             throw upstreamFailure
@@ -504,7 +571,7 @@ extension AnalysisProposals {
             guard case .object(let entry) = raw,
                 entry.keys.allSatisfy({ ["op", "path", "value"].contains($0) }),
                 case .string(let name)? = entry["op"], ["add", "replace", "remove"].contains(name),
-                case .string(let path)? = entry["path"], isContractPath(path)
+                case .string(let path)? = entry["path"], isContractPath(path), hasItsValue(name, entry)
             else { throw upstreamFailure }
             operations.append(Operation(name: name, path: path, value: entry["value"]))
             var echo = WireObject([("op", .string(name)), ("path", .string(path))])

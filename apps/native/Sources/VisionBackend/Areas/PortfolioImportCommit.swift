@@ -128,10 +128,16 @@ enum PortfolioImportCommitArea {
         return batch
     }
 
-    /// `setBatchAccount`: one unit — the cash repair, then the batch's account. The
-    /// repaired rows and the batch move together or not at all.
+    /// `setBatchAccount`: one unit — the cash repair, then the batch's account and the
+    /// identity its open rows get from it. The rows and the batch move together or not at all.
     static func setBatchAccount(_ session: BackendSession, _ batchId: Int, _ accountId: Int?) throws {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         var repaired = 0
+        let staged = try session.row(
+            "SELECT account_id FROM portfolio_import_batches WHERE id = ?", [.integer(Int64(batchId))])
+        if let accountId, try staged?.optionalInt64("account_id") != Int64(accountId) {
+            try PortfolioImportUploadsArea.restampIdentities(
+                session, batchId: batchId, account: AccountID(rawValue: accountId))
+        }
         if accountId != nil {
             repaired = try session.rows(
                 """
@@ -763,7 +769,7 @@ extension PortfolioImportCommitArea {
         _ row: ReconciliationSourceRow, _ event: AssetTransferEvent, batchId: Int  // lint:allow raw-id the ids the partition engine replays
     ) -> PortfolioCore.Txn {
         PortfolioCore.Txn(
-            id: Double(row.id.rawValue), type: "asset_transfer", date: event.day,
+            id: PortfolioCore.candidateId, type: "asset_transfer", date: event.day,
             units: .text(event.units), amount: .text("0"), fees: .text("0"), taxes: .text("0"),
             accountId: nil, sourceAccountId: Double(event.sourceAccountID.rawValue),
             destinationAccountId: Double(event.destinationAccountID.rawValue),
@@ -966,7 +972,7 @@ extension PortfolioImportCommitArea {
         hashes: [String]
     ) -> PortfolioCore.Txn {
         PortfolioCore.Txn(
-            id: Double(row.id.rawValue), type: "asset_adjustment", date: event.day,
+            id: PortfolioCore.candidateId, type: "asset_adjustment", date: event.day,
             units: .text(event.units), amount: .text("0"), fees: .text("0"), taxes: .text("0"),
             accountId: Double(event.accountID.rawValue),
             adjustmentKind: event.kind.rawValue, basisPolicy: event.basisPolicy.rawValue,
@@ -1754,7 +1760,7 @@ extension PortfolioImportCommitArea {
                                 .text(SQLArguments.wireText(normalized.taxes)),
                                 .text(row.currency ?? row.investmentCurrency ?? "EUR"),
                                 row.note.map { SQLValue.text($0) } ?? .null,
-                                normalized.fxRateToEur.map {
+                                (normalized.fxRateToEur ?? fxRate).map {
                                     SQLValue.text(SQLArguments.wireText($0))
                                 } ?? .null,
                                 batchAccountId.map { SQLValue.integer(Int64($0)) } ?? .null,
@@ -2309,6 +2315,7 @@ extension PortfolioImportCommitArea {
             defer { snapshots.schedule() }
             return try await database.run { session in
                 let result = try commitReviewedPortfolioImport(session, batchId, accountId)
+                afterCommit(session, followUps, written: result.imported + result.duplicates)
                 return HandlerResult(status: 200, data: .object([
                     "batch_id": .int(batchId),
                     "total": .int(result.imported + result.duplicates + result.errors),
@@ -2321,16 +2328,20 @@ extension PortfolioImportCommitArea {
         backend.serve(OpenAPIOperations.CommitReviewedPortfolioImports.self) { request in
             let scope = try PortfolioImportReconciliationArea.scopeBody(request)
             let result = try await database.run { session in
-                try commitReviewedPortfolioImports(session, scope)
+                let result = try commitReviewedPortfolioImports(session, scope)
+                afterCommit(session, followUps, written: result.imported + result.adopted)
+                return result
             }
             snapshots.schedule()
-            // Adopted cash transactions changed: refresh the aggregates and the transfer
-            // matches, as Bun's `commitReviewedPortfolioImports` does (Astra audit-102 #6).
-            if result.adopted > 0, let followUps {
-                followUps.views.schedule()
-                followUps.scheduleReconcile()
-            }
             return HandlerResult(status: 200, data: result.json)
         }
+    }
+
+    /// The same tail as a bank import's commit when rows were written: broker cash pairs with the
+    /// bank row of the same transfer at once, and the forecast and the summaries see it. Swift
+    /// only for imported rows; the TypeScript did it for adopted cash alone (Astra audit-102 #6).
+    static func afterCommit(_ session: BackendSession, _ followUps: LedgerFollowUps?, written: Int) {
+        guard written > 0, let followUps else { return }
+        LedgerFollowUps.afterImportCommit(session, imported: written, views: followUps.views)
     }
 }

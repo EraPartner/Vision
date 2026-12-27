@@ -2,7 +2,7 @@
 title: Transactions
 type: feature
 status: active
-date: 2026-12-24
+date: 2026-12-25
 updated: 2026-12-24
 tags: [feature, transactions, finance, phase-q, recipient-groups, bulk-actions, optimistic-updates, optimistic-create, june-2026, context-menu, quick-look, keyboard-nav, duplicate, filter-by-recipient, deep-link, electron-native, new-transaction, render-loop-fix, category-ids-filter, multi-value-filter, balance-write-protection, tag-editing-fix, amount-filter, search-suggestions, date-search, tag-search, url-state, inspector, add-transaction-sheet, transactions-toolbar, adr-181]
 aliases: [transactions-feature, income, expenses, financial-records, money-tracking]
@@ -551,6 +551,8 @@ See [[docs/components/hooks#useTransactions|useTransactions hook]], [[docs/adr/0
 The delete confirmation (`txPage.delete.desc`) used to say that the action cannot be undone, although the success toast offers Undo and ⌘Z restores the transaction within eight seconds (`lib/undo.ts`). The dialog now says that Undo usually works for a few seconds. Undo re-creates the transaction under a new ID, as a manual entry, from the cached row: date, account, recipient, memo, amount, currency, category, comment and active tags. Attachments and splits are deleted with the original, and links to planned payments are not restored, so the dialog names those losses. The bank-stamped balance, the import provenance and any transfer pairing are not restored either, because the create path does not accept them. `useDeleteTransaction` offers no Undo when the cached row has no account, and the server refuses the restore when the account is inactive, so the copy says Undo usually works.
 
 2026-10-06 ([[docs/adr/179-primitives-adopt-role-tokens|ADR-179]]): the success toast is produced by `undoToast` (`lib/undoToast.ts`). Its Undo button and ⌘Z share the single Undo slot in `lib/undo.ts`: pressing the button clears the slot before restoring, and ⌘Z dismisses the toast before restoring, so a restore can never run twice. The confirmation dialog stays until Undo also restores attachments, splits and planned-payment links, because the list row does not show whether a transaction has any.
+
+In the Swift app a delete waits for the Undo window, so Undo normally finds the transaction untouched. A search, another page or a reload sends the waiting delete first. Undo then puts the stored row back under its own ID, with its tags, bank balance, bank sequence, import, exclusion and transfer link, so the account balance is the same as before the delete. The splits and their repayments, a dismissed transfer match and the links to the entry or file it came from return too. Only attachments are then gone, because their files are deleted (links to planned payments block the delete).
 
 ---
 

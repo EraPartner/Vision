@@ -894,8 +894,10 @@ struct NativeScreenContainer: View {
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "csv" else { return false }
                 Task {
-                    guard let file = await ImportFile.read(url) else { return }
-                    _ = model.openImportFile(file)
+                    switch await ImportFile.read(url) {
+                    case .success(let file): _ = model.openImportFile(file)
+                    case .failure(let failure): model.imports.fileUnreadable(failure)
+                    }
                 }
                 return true
             }

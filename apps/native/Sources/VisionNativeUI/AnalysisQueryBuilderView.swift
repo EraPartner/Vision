@@ -153,6 +153,10 @@ struct AnalysisQueryBuilderView: View {
                             VisionSelectOption(value: "false", title: strings.t(.commonNo)),
                         ],
                         accessibilityLabel: strings.t(.analysisFilterValue, context))
+                } else if model.isNumberFilter(filter) {
+                    AnalysisNumberField(
+                        title: strings.t(.analysisFilterValue, context), value: valueText(index),
+                        format: shell.settings.numberFormat)
                 } else {
                     TextField(strings.t(.analysisFilterValue, context), text: valueText(index)).textFieldStyle(
                         .vision)

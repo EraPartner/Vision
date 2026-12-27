@@ -170,6 +170,56 @@ public enum AIChatEvent: Equatable, Sendable {
     case error(detail: String, code: String?)
 }
 public enum AIChatText {
+    private static func matches(_ column: String, _ pattern: String) -> Bool {
+        column.range(of: pattern, options: .regularExpression) != nil
+    }
+    /// Ids and years: neither an amount nor a number to group.
+    private static func isLabel(_ column: String) -> Bool {
+        matches(column, "(^|[_.])([iI]d|[yY]ear)$|[a-z](Id|Year)$")
+    }
+    private static func isExactQuantity(_ column: String) -> Bool {
+        matches(column, "(^|[_.])([uU]nits?|[qQ]uantity|[pP]rice|[rR]ate)($|[_.A-Z])|[a-z](Units?|Quantity|Price|Rate)($|[_.A-Z])")
+    }
+    /// One value of a tool's table. Amounts take two decimals; units, prices, rates and anything below
+    /// one keep eight, so 0.0042 bitcoin is not 0.
+    public static func cell(_ value: TaxValue?, column: String, locale: Locale) -> String {
+        switch value {
+        case nil, .null: return "—"
+        case .number(let number):
+            if isLabel(column) { return VisionFormat.plain(number) }
+            let digits = isExactQuantity(column) || abs(number) < 1 ? 8 : 2
+            return BalancePrivacy.amount(
+                number.formatted(
+                    Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...digits)).rounded(
+                        rule: .toNearestOrAwayFromZero)))
+        case .string(let text):
+            // Some tools answer an amount as text.
+            return AnalysisNumberText.isExact(text) && !isLabel(column) ? BalancePrivacy.amount(text) : text
+        case .bool(let flag): return flag ? "true" : "false"
+        case .some(let value): return json(value, pretty: false)
+        }
+    }
+    /// A value as JSON, its numbers masked while balances are hidden.
+    public static func json(_ value: TaxValue, pretty: Bool) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting =
+            pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(BalancePrivacy.isHidden ? masked(value, column: "") : value) else {
+            return "—"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+    private static func masked(_ value: TaxValue, column: String) -> TaxValue {
+        switch value {
+        case .number where !isLabel(column): return .string(BalancePrivacy.mask)
+        case .string(let text) where AnalysisNumberText.isExact(text) && !isLabel(column):
+            return .string(BalancePrivacy.mask)
+        case .array(let values): return .array(values.map { masked($0, column: column) })
+        case .object(let fields):
+            return .object(Dictionary(uniqueKeysWithValues: fields.map { ($0.key, masked($0.value, column: $0.key)) }))
+        default: return value
+        }
+    }
     public static func javascriptString(_ value: TaxValue) -> String {
         switch value {
         case .null: return "null"

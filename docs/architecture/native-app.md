@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-24
-updated: 2026-12-24
+date: 2026-12-25
+updated: 2026-12-25
 tags:
   [
     architecture,
@@ -1124,8 +1124,8 @@ filing year cards, the breakdown rows read from the stored result so a frozen fi
 its recorded figures, and the unconverted currencies/figures flags), and the portfolio tax
 dashboard (`getBelgianPortfolioTaxDashboard`: the canonical summary built twice with the
 new `throughDate` filter for the tax year's realized gain, the first 500 investment
-metadata rows without an activity filter as `getAllWithCount({active: false})`, the newest
-1000 transactions per listed investment, the dated restatement, and `PortfolioTaxDashboard`
+metadata rows without an activity filter as `getAllWithCount({active: false})`, the listed
+investments' transactions of the viewed year, the dated restatement, and `PortfolioTaxDashboard`
 over the stored adjustments and classifications with their setting records). The routes'
 zod shapes — the four-digit year (the plain pattern of the overview, the 1900..2200 bounds
 of the dashboards), the three-letter upper-cased currency, the excluded id lists, the
@@ -1621,12 +1621,13 @@ shuffled provider keys) pins them, replayed by `InflationPlanParityTests`.
 
 The startup import-batch retention sweep runs in-process too
 (`Startup/ImportBatchPruning.swift`, the third P27 sub-phase): `pruneOldImportBatches` of
-`startup/warmup.ts` over both batch tables, the SQL compiled by its Kysely template
-verbatim — the thirty-day cutoff through `sub_interval(now(), '30 days')`, the terminal
+`startup/warmup.ts` over both batch tables, the SQL compiled by its Kysely template — the
+thirty-day cutoff through `sub_interval(now(), '30 days')`, the terminal
 statuses, and the portfolio sweep's preserve predicates (the reconciliation journal's own
 link and its `sourceBindings` containment, the income and repair journals, transfers,
 adjustments, adjustment sources, Kinesis cash receipts, the native detail keys and the
-account-internal annotation route). A table's failed sweep is swallowed, as the TypeScript
+account-internal annotation route). Swift only: a broker import that is not undone and has rows
+in the ledger is kept too. A table's failed sweep is swallowed, as the TypeScript
 logs it and keeps warming; the warmup port owns when it ticks. The `import-prune` plan
 corpus (49 scenarios over scratch copies of the migrated schema: the cutoff boundary at the
 millisecond, every terminal and non-terminal status, each preservation link alone and in
@@ -2359,7 +2360,8 @@ commit receipt, the bank import card, Import history, the export card, Setup and
 Review import screen (`ImportRoutes.reviewIsNative`). The export card downloads the raw body through
 `APIClient.download` and hands it to `TransactionExportModel.save`, which the app target implements
 with an `NSSavePanel`. The review model (`ImportReviewModel`) sends one override request per row
-when a group's payee or category changes, then reloads the preview; Commit and Discard replace the
+when a group's payee or category changes, then reloads the preview, which alone says what a group
+shows afterwards; Commit and Discard replace the
 route with `/import` (`NativeShellModel.replace(with:)`) and the commit hands its receipt to
 `ImportsModel.showCommitReceipt`. One `ImportNoticeCenter` stacks the toasts of both pages. `ImportsModel` loads the built-in adapters once, the saved
 parsers (one-minute stale time) and the history pages (ten per page, 30-second stale time), each
@@ -2370,7 +2372,8 @@ source and waits for a choice on none or an ambiguous fit. A built-in bank runs 
 pipeline through `BackendImportsService.importStream`: the typed file and bank name go in, the
 area's typed run events come back as progress panels and one terminal outcome (a failure throws
 `ImportStreamFailure`), and Cancel cancels the task. A custom or saved parser runs
-`importCustom` the same way. The payee and category imports also take the typed file. The
+`importCustom` the same way, Cancel included. A file chosen while an import runs stays in the card
+when that import ends. The payee and category imports also take the typed file. The
 review's preview, override and commit requests stay hand-written (the override body sends an
 explicit `null`).
 `CSVPreview` reads the detected columns and sample rows from the first 16 KB of the file on the
@@ -2381,7 +2384,7 @@ parser edit otherwise registers the shell's leave guard. A CSV opened from Finde
 dropped on a native screen goes to `NativeShellModel.openImportFile`, which pre-fills the native
 card within 30 seconds (after a running import ends) and moves to `/import`; a cold launch holds the
 file in `NativeShellIntentCoordinator` until the document, settings and onboarding are ready (files
-over 25 MiB are refused, `CSVHandoff`). The import never starts by itself.
+over 25 MiB are refused, `CSVHandoff`; a drop or a pick in the app says so). The import never starts by itself.
 
 ### Transactions (phase 3e)
 
@@ -2398,7 +2401,8 @@ client-side over the loaded rows, and column visibility is kept under `transacti
 `widget_visibility` setting against the baseline of its last read. Row edits,
 category and payee picks and the Status toggle patch the row first and roll back when the `PATCH`
 fails (`TransactionPatch` sends explicit `null`s). Delete asks first, removes the row and offers
-Undo for 8 seconds, which recreates the transaction. The inspector (`TransactionInspectorModel`)
+Undo for 8 seconds, which puts the same row back, also when a read sent the held delete before
+(`deleteTransaction` answers the restore that Undo runs). The inspector (`TransactionInspectorModel`)
 docks beside the list from a 1024-point page width and is a sheet below it, which then presents
 the Split dialog, the Delete alert and the Add sheet over itself; its tips call the
 bulk update for the payee's uncategorised rows (Use for all) and set the payee's default category
@@ -2770,7 +2774,7 @@ native CSV, with the seven configurable Portfolio Tax widgets, recorded/manual c
 rejects late context revisions. Custom DTOs decode financial values directly as `Decimal`; charts
 convert coordinates only. All fiscal/FX amounts, cost bucket precedence, null dividend uncertainty,
 estimates and rate badges are computed by shared TypeScript. Source parity keeps the first 500
-name-ordered investment metadata rows and newest 1000 ordinary transactions per investment, active
+name-ordered investment metadata rows with their transactions of the viewed year, active
 canonical values and the explicit archived/current-FX presentation. Historical selections filter
 recorded costs, manual keys, dividends/buy legs and annual tables while retaining current all-time
 gains/current-value estimates and selected frozen-first PIT. See

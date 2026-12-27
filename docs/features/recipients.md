@@ -79,8 +79,9 @@ Merging recipients is now transactional and atomic. When recipient A is merged i
 If any step fails, the entire merge rolls back.
 
 In the Swift app a merge changes no category. Before step 1, P takes the default category of the
-first merged recipient that has one, when P has none. The transactions and planned payments of A
-that have no category of their own get the default of A as their category when P has another default.
+first merged recipient that has one, when P has none and no transaction or planned payment of P is
+without a category (a default would give them one). The transactions and planned payments of A that
+have no category of their own get the default of A as their category when that is not the default of P.
 
 A merge keeps no list of what it moved, so it cannot be undone. **Unmerge** (in the Swift app
 **Unlink**) only clears `primary_recipient_id`: A is a payee of its own again for later imports, and

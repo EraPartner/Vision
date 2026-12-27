@@ -99,15 +99,13 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
         #expect(error?.message == "broken")
     }
 
-    @Test(.timeLimit(hangGuard(minutes: 1))) func timeoutEscalatesToKillAndBoundsInheritedPipes() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 2))) func timeoutEscalatesToKillAndBoundsInheritedPipes() async throws {
         // 0.5 s timeout + 2 s kill grace + at most 2 s for the orphaned sleep's pipe. The
         // bound only has to prove the kill and the drain finished before the child's own
-        // sleep ended: suites running in parallel delayed this to 29 s on the CI runner, and
-        // to 59 s under ThreadSanitizer, where the test's task waits for a pool thread. So the
-        // instrumented run sleeps longer and allows proportionally more, still well under
-        // its sleep; the uninstrumented run keeps its bound just under its one-minute limit.
-        let sleepSeconds = threadSanitizerIsActive ? 600 : 120
-        let bound: TimeInterval = threadSanitizerIsActive ? 300 : 55
+        // sleep ended. Waiting for a pool thread delayed this to 70 s on the CI runner and to
+        // 323 s under ThreadSanitizer, so the bound is well above that and half of the sleep.
+        let bound: TimeInterval = threadSanitizerIsActive ? 900 : 240
+        let sleepSeconds = Int(bound) * 2
         let started = Date()
         let error = await #expect(throws: ProcessRunError.self) {
             try await runner.run(
@@ -120,11 +118,13 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
         #expect(elapsed < bound)
     }
 
-    @Test(.timeLimit(hangGuard(minutes: 1))) func cancellationTerminatesTheChild() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 2))) func cancellationTerminatesTheChild() async throws {
         let runner = self.runner
+        let bound: TimeInterval = threadSanitizerIsActive ? 900 : 240
         let task = Task {
             try await runner.run(
-                "/bin/sh", ["-c", "sleep 30"], options: RunOptions(environment: childEnvironment, timeout: 60))
+                "/bin/sh", ["-c", "sleep \(Int(bound) * 2)"],
+                options: RunOptions(environment: childEnvironment, timeout: bound * 2))
         }
         try await Task.sleep(nanoseconds: 300_000_000)
         let started = Date()
@@ -135,9 +135,9 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
             return
         }
         #expect((error as? ProcessRunError)?.message == "sh was cancelled")
-        // The bound only has to prove the cancel killed the child before its 30 s sleep ended
-        // on its own; CPU-bound suites running in parallel delayed this to 16 s on the CI runner.
-        #expect(Date().timeIntervalSince(started) < 25)
+        // The bound only has to prove the cancel killed the child before its sleep ended on its
+        // own; waiting for a pool thread delays this in a parallel run.
+        #expect(Date().timeIntervalSince(started) < bound)
     }
 }
 

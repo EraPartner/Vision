@@ -350,18 +350,13 @@ enum AiToolsResearch {
         guard let budget = context.researchBudget else {
             throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
         }
-        guard AiSettings.webResearchEnabled else {
-            throw AiChatTools.ToolValidationError(
-                message: "Tool execution failed", field: nil)
-        }
         if budget.searches >= AiSettings.webResearchMaxSearches {
             throw AiChatTools.ToolValidationError(
                 message: "Public web search limit reached", field: "query")
         }
         _ = budget.spendSearch()
-        // The Brave-backed web search itself stays with the research sub-phase's port; the
-        // chat context never enables web research, so the disabled paths above answer here.
-        throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
+        // The search was never ported, and the investigation screen says so (A13-9).
+        throw AiChatTools.ToolValidationError(message: "Public web search is not available in Vision", field: nil)
     }
 
     static let publicPage = AiChatTools.Tool(
@@ -390,7 +385,7 @@ enum AiToolsResearch {
                 message: "Public page retrieval limit reached", field: "url")
         }
         _ = budget.spendPage()
-        throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
+        throw AiChatTools.ToolValidationError(message: "Public web search is not available in Vision", field: nil)
     }
 
     // MARK: - getSavedAnalysisContext

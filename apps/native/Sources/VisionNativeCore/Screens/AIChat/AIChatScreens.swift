@@ -5,7 +5,9 @@ import Observation
 @MainActor @Observable public final class AIChatScreens {
     public let chat: AIChatModel
     public let investigation: AIInvestigationModel
-    public var isOnline = true { didSet { chat.isOnline = isOnline } }
+    /// The internet connection. Nothing here waits for it: the conversations are on this Mac, and so is
+    /// a local model. Only its return refreshes the page, for an Ollama on another computer.
+    public var isOnline = true
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var visitRevision = UUID()
     public init(
@@ -64,4 +66,18 @@ import Observation
         investigation.didDisappear()
     }
     public func invalidate() { chat.invalidate() }
+    /// A typed question that was not sent holds the page, as unsaved work does elsewhere.
+    public var leaveGuard: NativeLeaveGuard {
+        NativeLeaveGuard(
+            id: Self.path,
+            hasUnsavedChanges: { [weak self] in
+                guard let self else { return false }
+                return chat.hasUnsentDraft || investigation.hasUnsentQuestion
+            },
+            discard: { [weak self] in
+                self?.chat.draft = ""
+                self?.investigation.discardQuestion()
+            })
+    }
+    public static let path = "/ai-chat"
 }

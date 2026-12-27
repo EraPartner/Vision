@@ -18,6 +18,8 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
         public let inverse: String
         /// `100 CUR` in euros, with the money decimal places.
         public let hundredInEuro: String
+        /// The day of the rate, when it is older than the newest one the page names (A18-8).
+        public let olderRateDate: String?
 
         public var id: String { currency.rawValue }
     }
@@ -44,8 +46,9 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
     ) {
         let locale = settings.numberFormat.locale
         let live = data.rates
-        let rateDate = live.first?.rateDate
-        let fetchedAt = live.first?.fetchedAt
+        // The newest of all: the first currency may come from a source that failed (A18-8).
+        let rateDate = live.map(\.rateDate).max()
+        let fetchedAt = data.lastFetchedAt ?? live.map(\.fetchedAt).max()
         let formattedRateDate = rateDate.map { VisionFormat.appDate($0, format: settings.dateFormat) } ?? "—"
         let formattedFetchedAt = fetchedAt.map {
             VisionFormat.appDateTime($0, format: settings.dateFormat, locale: locale, timeZone: timeZone)
@@ -67,16 +70,19 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
             strings.t(.exchangeRatesColEurToUnit), strings.t(.exchangeRatesColHundredInEur),
         ]
 
-        func row(_ currency: CurrencyCode, _ rate: Decimal) -> Row {
-            Row(
-                currency: currency,
+        func row(_ item: OpenAPI.ExchangeRate) -> Row {
+            let rate = item.rateToEur
+            return Row(
+                currency: item.currency,
                 rate: VisionFormat.decimal(rate, fractionDigits: 6, locale: locale),
                 inverse: VisionFormat.inverse(rate, fractionDigits: 4, locale: locale),
                 hundredInEuro: BalancePrivacy.revealed {
                     VisionFormat.currency(
                         100 * rate, code: LedgerCurrency.eur, locale: locale,
                         fractionDigits: settings.showDecimalPlaces)
-                })
+                },
+                olderRateDate: item.rateDate == rateDate
+                    ? nil : VisionFormat.appDate(item.rateDate, format: settings.dateFormat))
         }
 
         if live.isEmpty {
@@ -88,7 +94,7 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
                     description: strings.t(
                         "exchangeRates.latestEcbDesc",
                         ["count": String(live.count), "date": formattedRateDate, "fetchedAt": formattedFetchedAt ?? ""]),
-                    rows: live.map { row($0.currency, $0.rateToEur) }))
+                    rows: live.map(row)))
         }
     }
 }

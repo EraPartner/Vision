@@ -3,7 +3,7 @@ title: "Native parity inventory: Transactions, splits and Who owes you"
 type: reference
 status: active
 date: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-25
 tags:
   [
     reference,
@@ -34,6 +34,8 @@ The split editor keeps the action footer visible when the participants exceed th
 Native transfer entry reads fresh account balances on selection. Each side compares its posting date with its own ledger anchor. Earlier entries leave the current balance unchanged. Same-day ties depend on bank sequence and record ID, so the estimate is withheld. Future dates, incomplete balances, mixed currencies, inactive accounts and holdings-only accounts also get no projected balance. The inspector links to the account and transfer peer.
 
 Clear filter removes the route filter, search and column filters while keeping the sort. Reset table keeps the route and resets the search, column filters and sort. Column widths have a separate reset. Escape closes nested editors before the inspector. A payee rule draft follows the inspector when it moves between the dock and drawer. Split previews show shares to the cent.
+
+Column filters match the text the table shows (date format, decimal sign, status) as well as the stored value, and load further pages until enough rows match. A column filter unchecks the rows it hides and turns off "Select all matching". Picking a category or payee in a row being edited also saves the date and amount typed there. A link to one transaction filters on its id, lists it even when it is excluded and opens its inspector. The Details currency is upper-cased and must be a currency code. The Add sheet kept from an earlier day starts fresh when nothing was entered.
 
 ### `/transactions` — Transactions
 
@@ -246,7 +248,7 @@ Fields (Details, each read-only until its pencil is pressed; edits PATCH `/api/t
 - Date (`txPage.field.date`): DatePicker; must be a valid YYYY-MM-DD (`ymdDateString`).
 - Description (`txPage.field.description`): text input; empty sends `memo: null`.
 - Amount (`txPage.field.amount`): decimal text input; `moneyAmount` with app number format, error `addTxn.invalidAmount`.
-- Currency (`txPage.field.currency`): text input; blank means no change.
+- Currency (`txPage.field.currency`): text input; blank means no change (the Swift app asks for a code).
 - Account (`txPage.field.bankAccount` "Account"): AccountCombobox (active accounts); blank sends `account_id: null`; unknown name aborts.
 - Balance (`txPage.field.balance`): read-only, only shown when present (import-stamped, ADR-094).
 - Comment (`txPage.field.comment`): textarea; empty sends `comment: null`.

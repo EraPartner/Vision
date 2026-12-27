@@ -467,9 +467,10 @@
         "ok": false,
         "error": {
           "code": "VALIDATION_ERROR",
-          "message": "Unsupported or unrecognised file content. Allowed: PNG, JPEG, GIF, WEBP, PDF."
+          "message": "Unsupported or unrecognised file content. Allowed: PNG, JPEG, HEIC, TIFF, GIF, WEBP, PDF."
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A01-9: HEIC and TIFF pictures are accepted too."
     },
     {
       "operationId": "uploadAttachment",
@@ -490,9 +491,10 @@
         "ok": false,
         "error": {
           "code": "VALIDATION_ERROR",
-          "message": "Unsupported file extension .exe. Allowed: .png, .jpg, .jpeg, .gif, .webp, .pdf."
+          "message": "Unsupported file extension .exe. Allowed: .png, .jpg, .jpeg, .heic, .heif, .tif, .tiff, .gif, .webp, .pdf."
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A01-9: HEIC and TIFF pictures are accepted too."
     },
     {
       "operationId": "uploadAttachment",

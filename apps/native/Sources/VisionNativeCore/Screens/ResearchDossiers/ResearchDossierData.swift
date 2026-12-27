@@ -155,6 +155,16 @@ public struct ResearchDossierContent: Codable, Equatable, Sendable {
         }
         workspace = known
     }
+    /// What is saved: a line that is still blank is no assumption or question.
+    var withoutBlankLines: Self {
+        func filled(_ lines: [String]) -> [String] {
+            lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+        var content = self
+        content.assumptions = filled(assumptions)
+        content.openQuestions = filled(openQuestions)
+        return content
+    }
     /// The screen destructures only content fields from a hydrated record before writing.
     public var payload: TaxValue {
         .object([

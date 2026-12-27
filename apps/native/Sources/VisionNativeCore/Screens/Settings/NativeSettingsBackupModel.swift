@@ -40,6 +40,8 @@ import Observation
     @ObservationIgnored public var didRestore: (@MainActor () async -> Void)?
     public var usesExternalNotices: Bool { didNotice != nil }
     public private(set) var settingsError: String?
+    /// The question before the saved passphrase goes.
+    public var isClearPassphrasePresented = false
     public var isAvailable: Bool { service.isAvailable }
     public var backupLoading: Bool { settingsLoading || encryptionLoading }
     public var passphraseControlsDisabled: Bool {
@@ -215,6 +217,12 @@ import Observation
         if directory == backupDir { await refreshHistory() }
     }
     public func savePassphrase() async { await setPassphrase(backupPassphrase, showReminder: true) }
+    public var canClearPassphrase: Bool {
+        !passphraseControlsDisabled && encryptionStatus?.hasStoredPassphrase == true
+    }
+    /// Clear saved passphrase: asks first, as older backups still need the passphrase and Vision
+    /// cannot show it again.
+    public func requestClearPassphrase() { if canClearPassphrase { isClearPassphrasePresented = true } }
     public func clearPassphrase() async { await setPassphrase("", showReminder: false) }
     private func setPassphrase(_ value: String, showReminder: Bool) async {
         guard !passphraseControlsDisabled else { return }
@@ -356,6 +364,7 @@ import Observation
     }
     public func didDisappear() {
         isActive = false
+        isClearPassphrasePresented = false
         visit = UUID()
         settingsRevision = UUID()
         workflow = UUID()

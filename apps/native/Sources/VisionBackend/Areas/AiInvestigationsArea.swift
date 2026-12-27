@@ -3,9 +3,8 @@ import VisionNativeCore
 
 /// The AI investigation routes of `routes/aiResearch.ts`: the create with its strict request
 /// schema, the read with the steps, the resume with its waiting and scope guards, the
-/// cancel and the delete. The jobs the create and the resume start run to completion beside
-/// the answered row, the way the Bun backend's background task does by the time the next
-/// request reads the job, so the corpus replays the finished state on the next step.
+/// cancel and the delete. The create and the resume answer the queued row and start the run beside
+/// it, the way the Bun backend's background task did.
 /// `GET /investigations` is not in the native client's allow-list and stays on Bun.
 enum AiInvestigationsArea {
     /// `z.uuid()`'s own message, `parseInput(uuid, req.params.id)` throws.
@@ -21,11 +20,8 @@ enum AiInvestigationsArea {
             let parsed = try AiInvestigationService.Request.parse(
                 try RequestBody.parseWire(request.body))
             let job = try await service.create(parsed)
-            let answer = job.json
-            // The run the Bun backend starts beside its 202: the corpus reads the finished
-            // job on the next step, never between the two.
-            _ = try? await service.run(id: job.id)
-            return HandlerResult(status: 202, data: answer)
+            await service.start(id: job.id)
+            return HandlerResult(status: 202, data: job.json)
         }
         backend.serve(OpenAPIOperations.GetAiInvestigation.self) { request in
             let id = try pathId(request)
@@ -63,11 +59,9 @@ enum AiInvestigationsArea {
                 if let forwarded = failure.forwarded { throw forwarded }
                 throw failure
             }
-            let answer = job.json
-            // The run the resume starts beside its 202; the runner itself returns the
-            // terminal job untouched.
-            _ = try? await service.run(id: id, skipAttemptedExternal: true)
-            return HandlerResult(status: 202, data: answer)
+            // The runner itself leaves a job that is done untouched.
+            await service.start(id: id, skipAttemptedExternal: true)
+            return HandlerResult(status: 202, data: job.json)
         }
         backend.serve(OpenAPIOperations.CancelAiInvestigation.self) { request in
             let id = try pathId(request)

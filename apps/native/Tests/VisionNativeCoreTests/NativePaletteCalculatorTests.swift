@@ -75,7 +75,7 @@ import Testing
         #expect(await answer("0 * -1", .us) == "-0")
     }
 
-    @Test func conversionsUseStoredRowsAndKeepAmountsWithoutRates() async {
+    @Test func conversionsUseStoredRowsAndGiveNoAnswerWithoutARate() async {
         let data = rates(["USD": 0.5, "EUR": 2])
         let eur = await NativePaletteCalculator.answer(
             query: "12 USD", format: .us, currency: "EUR", decimals: 2, readRates: { data })
@@ -85,15 +85,15 @@ import Testing
         #expect(plain(usd?.text) == "50 $")
         let missing = await NativePaletteCalculator.answer(
             query: "5 USD to XYZ", format: .us, currency: "EUR", decimals: 2, readRates: { rates([:]) })
-        #expect(plain(missing?.text) == "XYZ 5.00")
+        #expect(missing == nil)
     }
 
     @Test func malformedCodesAreRejectedByTheTypeAndDigitCountsFallBackToTwoDecimalsAndTheCode() async {
         // A malformed default currency cannot reach the calculator: `CurrencyCode` refuses it.
         for malformed in ["bad-code", "", "eur", "EURO"] { #expect(CurrencyCode(rawValue: malformed) == nil) }
         let answer = await NativePaletteCalculator.answer(
-            query: "5 USD", format: .us, currency: "EUR", decimals: 200, readRates: { nil })
-        #expect(answer == .init(kind: .fx, text: "5.00 EUR"))
+            query: "5 USD", format: .us, currency: "EUR", decimals: 200, readRates: { rates(["USD": 0.5]) })
+        #expect(answer == .init(kind: .fx, text: "2.50 EUR"))
     }
 
     @Test func identicalCurrenciesSkipTheRateRead() async {

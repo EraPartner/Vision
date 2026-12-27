@@ -282,7 +282,7 @@ public struct PortfolioHoldingsView: View {
     private var holdingsTable: some View {
         let columns = tableColumns
         let keys = columns.map(\.key)
-        let rows = query.apply(holdings, keys: keys, value: rawValue)
+        let rows = query.displayed(TableValueDisplay(shell.settings)).apply(holdings, keys: keys, value: rawValue)
         return AdminCard(padding: 24) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -328,7 +328,10 @@ public struct PortfolioHoldingsView: View {
                 LocalDataTable(
                     title: "", subtitle: "", columns: columns, rows: rows, totalCount: holdings.count,
                     query: $query,
-                    filterValues: { key in LocalTableQuery.uniqueValues(holdings, key: key, value: rawValue) },
+                    filterValues: { key in
+                        LocalTableQuery.uniqueValues(
+                            holdings, key: key, display: TableValueDisplay(shell.settings), value: rawValue)
+                    },
                     strings: strings
                 ) {
                     Text(strings.t(.tableNoFilterResults))
@@ -530,7 +533,11 @@ public struct PortfolioHoldingsView: View {
                                             .monospacedDigit().foregroundStyle(theme.secondaryLabel)
                                         Text(bond.name).padding(.vertical, 8)
                                         Spacer()
-                                        Text(money(bond.currentValue, currency: bond.currency)).monospacedDigit()
+                                        if bond.valuationUnavailable {
+                                            Text(strings.t(bond.missingValueText)).foregroundStyle(theme.secondaryLabel)
+                                        } else {
+                                            Text(money(bond.currentValue, currency: bond.currency)).monospacedDigit()
+                                        }
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }

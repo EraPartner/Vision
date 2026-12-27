@@ -59,6 +59,7 @@ struct TransactionAddSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(theme.foreground)
         .task { await model.pickers.load() }
+        .task { await form.refreshUsualCategory() }
         .onAppear { amountFocused = true }
     }
 

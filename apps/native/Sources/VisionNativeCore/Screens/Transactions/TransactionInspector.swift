@@ -57,6 +57,8 @@ public final class TransactionInspectorModel: Identifiable {
     public var editingAccountId: AccountID?
     /// `addTxn.invalidAmount` under the amount field.
     public private(set) var amountError = false
+    /// The currency being edited is not a code (`validation.currencyCode`).
+    public private(set) var currencyError = false
     public internal(set) var isSaving = false
     /// The chips shown, ahead of the row while a tag change is saved.
     public internal(set) var tagSlugs: [String]
@@ -162,6 +164,7 @@ public final class TransactionInspectorModel: Identifiable {
     /// The pencil: the field switches to an editor with the row's value.
     public func startEdit(_ field: TransactionDetailField, row: TransactionRow, format: NumberFormat) {
         amountError = false
+        currencyError = false
         editingField = field
         editingAccountId = field == .bank ? row.accountId : nil
         editingDate = nil
@@ -180,6 +183,7 @@ public final class TransactionInspectorModel: Identifiable {
     /// Cancel: the field leaves edit mode.
     public func cancelEdit() {
         amountError = false
+        currencyError = false
         editingField = nil
         editingValue = ""
         editingDate = nil
@@ -206,12 +210,13 @@ public final class TransactionInspectorModel: Identifiable {
         case .memo:
             patch.memo = .some(trimmed.isEmpty ? nil : trimmed)
         case .currency:
-            // currency is NOT NULL: a blank entry changes nothing.
-            if !trimmed.isEmpty {
-                // Like the web's `isCurrencyCode`: anything but three capitals changes nothing.
-                guard let code = CurrencyCode(rawValue: trimmed) else { return nil }
-                patch.currency = code
+            // The currency is required, and read as in the Add form (A17-11).
+            guard let code = CurrencyCode(rawValue: trimmed.uppercased()) else {
+                currencyError = true
+                return nil
             }
+            currencyError = false
+            patch.currency = code
         case .bank:
             if trimmed.isEmpty {
                 patch.accountId = .some(nil)
@@ -244,8 +249,8 @@ public final class TransactionAttachmentsModel {
     /// `txPage.attachmentsError`.
     public private(set) var loadFailed = false
     public private(set) var isUploading = false
-    /// `txPage.uploadError` until the next upload.
-    public private(set) var uploadFailed = false
+    /// `txPage.uploadError` with the reason, until the next upload.
+    public private(set) var uploadError: APIError?
     /// The attachment the Delete attachment alert asks about.
     public private(set) var pendingDelete: OpenAPI.Attachment?
     public private(set) var deletingId: AttachmentID?
@@ -317,11 +322,11 @@ public final class TransactionAttachmentsModel {
     }
 
     /// Upload: the file goes up, then the list refetches. A failure shows
-    /// `txPage.uploadError` until the next upload.
+    /// `txPage.uploadError` and why until the next upload.
     public func upload(_ file: AttachmentUpload) async {
         guard !isUploading else { return }
         isUploading = true
-        uploadFailed = false
+        uploadError = nil
         defer { isUploading = false }
         do {
             _ = try await service.uploadAttachment(transactionId: transactionId, file: file)
@@ -329,7 +334,7 @@ public final class TransactionAttachmentsModel {
         } catch is CancellationError {
             return
         } catch {
-            uploadFailed = true
+            uploadError = APIError.wrapping(error)
         }
     }
 
@@ -374,9 +379,7 @@ public final class TransactionAttachmentsModel {
             return
         }
         guard let data = try? await service.downloadAttachment(id: attachment.id) else { return }
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VisionAttachments", isDirectory: true)
-            .appendingPathComponent(attachment.id.rawValue, isDirectory: true)
+        let folder = Self.previewFolder(attachment.id)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(Self.safeName(attachment.filename))
@@ -386,6 +389,22 @@ public final class TransactionAttachmentsModel {
         } catch {
             previewURL = nil
         }
+    }
+
+    /// Where Quick Look's copies stand, one folder per attachment.
+    private nonisolated static var previewRoot: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("VisionAttachments", isDirectory: true)
+    }
+
+    private nonisolated static func previewFolder(_ id: AttachmentID) -> URL {
+        previewRoot.appendingPathComponent(id.rawValue, isDirectory: true)
+    }
+
+    /// Removes the copies of one attachment, or all of them (at launch and on quit): a receipt
+    /// that was looked at must not stay behind in the temporary folder (A17-14).
+    public nonisolated static func removePreviewCopies(of id: AttachmentID? = nil) {
+        // lint:allow discarded-error usually there is no copy, and the system clears the folder too
+        try? FileManager.default.removeItem(at: id.map(previewFolder) ?? previewRoot)
     }
 
     /// Quick Look closed.
@@ -440,6 +459,9 @@ public final class TransactionAttachmentsModel {
         do {
             try await service.deleteAttachment(id: attachment.id)
             thumbnails[attachment.id] = nil
+            previewCopies[attachment.id] = nil
+            previewURL = nil
+            Self.removePreviewCopies(of: attachment.id)
             await load(force: true)
         } catch is CancellationError {
             return

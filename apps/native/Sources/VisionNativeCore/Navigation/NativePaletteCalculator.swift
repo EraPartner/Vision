@@ -46,8 +46,8 @@ public enum NativePaletteCalculator {
         return value
     }
 
-    /// `nativePaletteAnswer`: arithmetic first unless the query is a conversion; a missing
-    /// rate keeps the source amount, as `useCurrencyConverter` does. Only stored rates convert.
+    /// `nativePaletteAnswer`: arithmetic first unless the query is a conversion; without
+    /// a stored rate for both currencies there is no answer.
     public static func answer(
         query: String, format: NumberFormat, currency: CurrencyCode, decimals: Int,
         readRates: @Sendable () async -> OpenAPI.ExchangeRates?
@@ -66,7 +66,8 @@ public enum NativePaletteCalculator {
         let fromRate = rates[fx.from] ?? 0
         let toRate = rates[target] ?? 0
         let usable = { (rate: Double) in rate != 0 && !rate.isNaN }
-        let value = usable(fromRate) && usable(toRate) ? fx.amount * fromRate / toRate : fx.amount
+        guard usable(fromRate), usable(toRate) else { return nil }
+        let value = fx.amount * fromRate / toRate
         guard value.isFinite else { return nil }
         return NativeCommandPaletteAnswer(
             kind: .fx, text: formatCurrency(value, code: target, locale: format.locale, decimals: decimals))

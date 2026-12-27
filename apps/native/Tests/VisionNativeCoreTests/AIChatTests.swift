@@ -133,6 +133,23 @@ struct AIChatTests {
         #expect(store.snapshot(id: "a").assistantDraft == "retained partial")
         #expect(store.snapshot(id: "a").lastRequest?.message == "second")
     }
+    /// The tables of the stopped attempt leave the screen: the retry makes its own (A13-19).
+    @Test func aRetryDropsTheToolResultsAfterTheQuestion() async throws {
+        let service = ChatFixtureService()
+        let store = AIChatStreamStore(service: service)
+        store.cache(
+            try chatDetail(
+                "a",
+                messages: [
+                    chatMessage("t0", role: "tool", content: ""), chatMessage("q", role: "user", content: "question"),
+                    chatMessage("t1", role: "tool", content: ""),
+                ]))
+        let retry = Task { await store.send(.init(conversationID: "a", message: "question", retryLastTurn: true)) }
+        await service.waitForStream("a")
+        #expect(store.details["a"]?.messages.map(\.id) == ["t0", "q"])
+        store.stop(id: "a")
+        await retry.value
+    }
     @Test func tokensReadAtOnceAndPublishTogetherOnTheNextFrame() async throws {
         let service = ChatFixtureService()
         let store = AIChatStreamStore(service: service)
@@ -300,7 +317,30 @@ struct AIChatTests {
         await model.retryStatus()
         #expect(await service.modelReads == 3)
     }
-    @Test func coordinatorOfflineGatesBothStatusLanesButKeepsManualDocumentReadAndRetiresRefresh() async throws {
+    @Test func theFirstQuestionComesBackWhenNoConversationCouldBeMade() async throws {
+        let service = ChatFixtureService()
+        await service.failCreate()
+        let screens = AIChatScreens(
+            chat: AIChatModel(service: service),
+            investigation: AIInvestigationModel(
+                service: AIInvestigationClientService(
+                    client: APIClient(
+                        baseURL: { URL(string: "http://synthetic.invalid") }, transport: ChatWireTransport()),
+                    documents: UnavailableAIResearchDocumentUploads())))
+        let model = screens.chat
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
+        #expect(!screens.leaveGuard.hasUnsavedChanges())
+        model.draft = "A long question"
+        await model.send()
+        #expect(model.draft == "A long question")
+        #expect(model.notice?.key == "aiChat.createFailed")
+        #expect(screens.leaveGuard.hasUnsavedChanges())
+        screens.leaveGuard.discard()
+        #expect(model.draft.isEmpty)
+        screens.investigation.question = "Another"
+        #expect(screens.leaveGuard.hasUnsavedChanges())
+    }
+    @Test func coordinatorOfflineStillReadsThisMacAndRetiresRefresh() async throws {
         let transport = ChatWireTransport()
         let screens = AIChatScreens(
             client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
@@ -308,8 +348,10 @@ struct AIChatTests {
         screens.isOnline = false
         await screens.load(route: DestinationURL.Link(path: "/ai-chat"))
         let requests = await transport.recorded
-        #expect(!screens.chat.isOnline)
-        #expect(requests.map(\.url.path) == ["/api/ai-research/documents"])
+        #expect(
+            Set(requests.map(\.url.path)).isSuperset(of: [
+                "/api/ai-research/documents", "/api/ai/status", "/api/ai/conversations",
+            ]))
         screens.didDisappear()
         await screens.refresh(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(await transport.recorded.count == requests.count)
@@ -589,6 +631,8 @@ private actor ChatFixtureService: AIChatService {
         }
         return value
     }
+    private var createFails = false
+    func failCreate() { createFails = true }
     func pauseCreate() { createPaused = true }
     func waitForCreate() async {
         if createGate != nil { return }
@@ -599,6 +643,7 @@ private actor ChatFixtureService: AIChatService {
         createGate = nil
     }
     func chatCreate(model: String?) async throws -> AIChatConversationDetail {
+        if createFails { throw APIError.network("Synthetic create failure") }
         if createPaused {
             createPaused = false
             await withCheckedContinuation {

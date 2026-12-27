@@ -24,6 +24,7 @@ import Testing
                   done
                   ;;
                 *crash*) echo '{"error":"gone"}'; exit 3 ;;
+                *silent*) : > "$0.silent"; while IFS= read -r line; do :; done; exit 0 ;;
                 *refuse*continue*) echo '{"error":"context"}'; echo '{"end":1}'; continue ;;
                 *lookup*)
                   echo '{"message":{"content":"","tool_calls":[{"function":{"name":"getX","arguments":{}}}]},"done":true}'
@@ -256,6 +257,24 @@ import Testing
             #expect(pool.hasIdleHelper(chat: "a"))
             for _ in 0..<6000 where pool.hasIdleHelper(chat: "a") { try await Task.sleep(for: .milliseconds(50)) }
             #expect(!pool.hasIdleHelper(chat: "a"))
+        }
+    }
+
+    /// Stop ends the wait for a model that does not answer, and the chat goes on (A13-26).
+    @Test(.timeLimit(hangGuard(minutes: 2))) func stopAndTheTimeLimitEndAnAnswer() async throws {
+        try await withHelper { path in
+            let pool = AppleHelperPool(idleFor: 60)
+            let silent = ask("silent")
+            let turn = Task { try await pool.stoppableAnswer(path: path, chat: "a", body: silent, timeoutMs: 600_000) }
+            while !FileManager.default.fileExists(atPath: path + ".silent") { await Task.yield() }
+            turn.cancel()
+            await #expect(throws: CancellationError.self) { try await turn.value }
+            #expect(!pool.hasIdleHelper(chat: "a"))
+            let next = try await pool.stoppableAnswer(path: path, chat: "a", body: ask("hello"), timeoutMs: 600_000)
+            #expect(next.code == 0 && next.body.contains("answer"))
+            await #expect(throws: OllamaError.self) {
+                try await pool.stoppableAnswer(path: path, chat: "b", body: silent, timeoutMs: 100)
+            }
         }
     }
 }

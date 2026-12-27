@@ -408,6 +408,32 @@ import VisionNativeCore
         #expect(MarketLookupService.lastSessions(1, of: bars, utcOffset: 0).count == 24)
     }
 
+    /// A24-11: Friday 10:00 in New York shows Friday, not also Thursday from 10:00.
+    @Test func aChartOfOneDayLeavesOutYesterdayWhileTheMarketIsOpen() {
+        let friday = 1_767_916_800_000.0
+        let thursday = friday - 86_400_000
+        let times = (0...13).map { thursday + (14.5 + Double($0) / 2) * 3_600_000 }
+            + [friday + 14.5 * 3_600_000, friday + 15 * 3_600_000]
+        let bars = times.map { WireObject([("date", .number($0))]) }
+        let shown = MarketLookupService.lastSessions(1, of: bars, utcOffset: -5 * 3600)
+        #expect(shown.compactMap { $0["date"]?.wireNumber } == Array(times.suffix(2)))
+    }
+
+    /// A24-15: a month back is counted from the day on the user's own clock.
+    @Test func aChartRangeStartsAtTheLocalDay() async throws {
+        let provider = Provider { Self.sessions($0) }
+        // 1 April 2026, 01:00 in Brussels: still 31 March in New York.
+        let now = SQLTimestamps.Instant(ms: 1_774_998_000_000)
+        for (zone, start) in [("Europe/Brussels", "1772323200"), ("America/Los_Angeles", "1772496000")] {
+            let file = try ParityTests.migratedDatabase(seed: [])
+            let time = SQLTimestamps(timeZone: try #require(TimeZone(identifier: zone)))
+            let market = MarketLookupService(
+                fetcher: .open(provider), database: BackendDatabase(path: file.path, time: time, wall: { now }))
+            _ = try await market.getChart("ASML.AS", range: "1mo", interval: "1d")
+            #expect(provider.values("period1").last == start)
+        }
+    }
+
     // MARK: A09-22: a series that stopped
 
     @Test func anEconomicSeriesSaysWhereItEnds() async throws {

@@ -16,6 +16,8 @@ public final class TaxScreens {
     public private(set) var exportError: String?
     public private(set) var profileOpenError: String?
     public private(set) var routeLoadError: String?
+    /// Why the live tax year is still behind the calendar year; the pages keep showing the old one.
+    public private(set) var liveYearError: String?
     public private(set) var isExporting = false
     @ObservationIgnored public var save: (@MainActor (Data, String) async throws -> Bool)?
     @ObservationIgnored public var didInvalidate: (@MainActor () -> Void)?
@@ -27,7 +29,8 @@ public final class TaxScreens {
     @ObservationIgnored private var isOpeningProfile = false
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var advanceTask: Task<Void, Never>?
-    @ObservationIgnored private var liveYearAdvanced = false
+    /// The calendar year the live household was last checked against.
+    @ObservationIgnored private var advancedForYear: Int?
 
     public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(
@@ -71,20 +74,20 @@ public final class TaxScreens {
         deductions.invalidate()
     }
 
-    /// The live household is the current income year (BelgianTaxProfileProvider): once per
-    /// session, a new calendar year archives the previous one and saves the advanced live
-    /// household. Concurrent callers share one attempt; a failure is retried on the next call.
+    /// The live household is the current income year (BelgianTaxProfileProvider): a new
+    /// calendar year archives the previous one and saves the advanced live household, also when
+    /// it starts while Vision is open. Concurrent callers share one attempt; a failure is retried on the next call.
     public func advanceLiveYearIfNeeded() async {
-        if liveYearAdvanced { return }
+        if advancedForYear == TaxYearSelection.calendarYear(at: now()) { return }
         if let advanceTask {
             await advanceTask.value
             return
         }
         let task = Task { [weak self] in
             guard let self else { return }
+            let year = TaxYearSelection.calendarYear(at: now())
             do {
                 let source = try await computations.taxOverview(year: nil)
-                let year = Calendar.current.component(.year, from: now())
                 if let patch = try TaxYearMutation.advanceLiveYear(overview: source, to: year, at: now()) {
                     try await settings.saveTaxSettings(patch)
                     // Retire reads of the old live year without cancelling a pending route load.
@@ -93,9 +96,12 @@ public final class TaxScreens {
                     widgets.invalidate()
                     deductions.invalidate()
                 }
-                liveYearAdvanced = true
+                advancedForYear = year
+                liveYearError = nil
             } catch {
                 // Pages still load the stored live year; the next tax page visit retries.
+                DiagnosticLog.shared.failure("tax live year", error)
+                liveYearError = error.localizedDescription
             }
         }
         advanceTask = task
@@ -107,7 +113,7 @@ public final class TaxScreens {
     /// Belgian tax is assessed in euros: the tax screens read and show every figure in EUR,
     /// whatever the reporting currency, so a euro amount is never labelled as another
     /// currency (Astra report 1, finding 6).
-    public static let currency: CurrencyCode = .eur
+    public nonisolated static let currency: CurrencyCode = .eur
 
     /// Loads the year the screen shows for `requested` and returns it, for the screen to mirror;
     /// `nil` when a newer request took over or the live year is unavailable.

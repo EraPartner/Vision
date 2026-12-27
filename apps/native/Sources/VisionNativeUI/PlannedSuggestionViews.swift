@@ -34,7 +34,7 @@ struct PlannedMatchSuggestionsBanner: View {
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                     MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
                                     Button(strings.t(.plannedPageSuggestionsReview)) {
-                                        model.openLinkDialog(for: payment)
+                                        model.openLinkDialog(for: payment, numberFormat: settings.numberFormat)
                                     }
                                     .buttonStyle(.vision(.outline, size: .sm))
                                     .disabled(!model.canMarkAsPaid(payment))

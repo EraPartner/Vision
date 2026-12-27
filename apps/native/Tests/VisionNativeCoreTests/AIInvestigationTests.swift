@@ -169,6 +169,47 @@ struct AIInvestigationTests {
         #expect(!model.runDisabled && model.input()["publicSymbols"] == .array([.string("AAPL")]))
         model.didDisappear()
     }
+    /// The model of the settings runs the investigation, as it runs the chat (A13-8).
+    @Test func theModelOfTheSettingsRunsTheInvestigation() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .seconds(60))
+        model.configure(settings: .init(defaultCurrency: "EUR", aiDefaultModel: " apple-foundation "))
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(await service.creates.first?["model"] == .string("apple-foundation"))
+        #expect(model.selectedModel == "apple-foundation")
+        model.didDisappear()
+    }
+    /// A job that waits for an answer has no poll, so the cancelled job itself is shown (A13-6).
+    @Test(.timeLimit(hangGuard(minutes: 2)))
+    func cancelEndsAJobThatWaitsForAnAnswer() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
+        defer { model.didDisappear() }
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(model.isInvestigating && model.runDisabled)
+        try await waitForPublishedState(model, .waiting)
+        #expect(!model.runDisabled)
+        await model.cancel()
+        #expect(model.job?.state == .cancelled && !model.canCancel)
+    }
+    /// The run goes on without the screen, which finds it again on the next visit (A13-7).
+    @Test func theNextVisitShowsTheJobThatWasLeftRunning() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .seconds(60))
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(model.job?.state == .running)
+        model.didDisappear()
+        #expect(model.job == nil)
+        await model.load()
+        #expect(model.job?.state == .waiting)
+        model.didDisappear()
+    }
     @Test func mountReadsDocumentsOnceAndARepeatedLoadDoesNotRefetchThem() async throws {
         let service = InvestigationFixtureService()
         await service.failDocumentOnce()

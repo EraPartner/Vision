@@ -4,6 +4,7 @@ import VisionNativeCore
 struct AnalysisMonitorsRulesView: View {
     let model: AnalysisMonitorsModel
     let strings: any Localizing
+    @State private var replacement: PendingReplacement?
     @Environment(\.visionTheme) private var theme
     var body: some View {
         if model.rulesLoading || model.rulesError != nil || model.rules?.items.isEmpty == false || model.rulesOffset > 0
@@ -24,7 +25,7 @@ struct AnalysisMonitorsRulesView: View {
                         ForEach(page.items) { rule in
                             HStack(alignment: .top, spacing: 8) {
                                 Button {
-                                    Task { await model.select(rule.id) }
+                                    replaceEdit(unless: rule.id == model.selectedId) { await model.select(rule.id) }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(rule.title).font(.headline).multilineTextAlignment(.leading)
@@ -61,11 +62,22 @@ struct AnalysisMonitorsRulesView: View {
                         if model.rulesError == nil && (page.total > 200 || model.rulesOffset > 0) {
                             AnalysisMonitorsPager(
                                 offset: model.rulesOffset, total: page.total, pageSize: 200, strings: strings,
-                                change: model.changeRulesPage)
+                                change: { offset in replaceEdit { await model.changeRulesPage(offset) } })
                         }
                     }
                 }
             }
+            .discardChangesAlert($replacement, strings: strings)
+        }
+    }
+    /// Another rule or page replaces the edit on the right; unsaved changes are asked about first.
+    private func replaceEdit(unless same: Bool = false, _ proceed: @escaping @MainActor () async -> Void) {
+        guard model.hasUnsavedEdit, !same else {
+            Task { await proceed() }  // lint:allow fire-and-forget-task the model shows the read's progress and its error
+            return
+        }
+        replacement = PendingReplacement {
+            Task { await proceed() }  // lint:allow fire-and-forget-task the model shows the read's progress and its error
         }
     }
 }
@@ -162,7 +174,10 @@ struct AnalysisMonitorsNotificationsView: View {
                 Text(
                     strings.t(
                         "monitors.valueChange",
-                        ["previous": item.previousValue ?? "—", "current": item.currentValue ?? "—"])
+                        [
+                            "previous": AnalysisMonitorPresentation.value(item.previousValue),
+                            "current": AnalysisMonitorPresentation.value(item.currentValue),
+                        ])
                 )
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel).monospacedDigit().textSelection(.enabled)
             }

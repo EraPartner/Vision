@@ -159,6 +159,12 @@ public struct PortfolioOverviewView: View {
             MoneyText(
                 amount: summary.totals.totalPortfolioValue, currency: currency, settings: shell.settings,
                 signed: false, colored: false, rolling: true, display: .largeTitle)
+            let leftOut = summary.summaries.count { $0.valuationUnavailable }
+            if leftOut > 0 {
+                Text(strings.tc("portfolio.hero.leftOut", leftOut))
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let gain = periodGain(summary) {
                 HStack(spacing: 6) {
                     Text(money(gain.amount, signed: true)).fontWeight(.medium).foregroundStyle(amountTone(gain.amount))
@@ -442,15 +448,19 @@ public struct PortfolioOverviewView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 5) {
-                        MoneyText(
-                            amount: metrics.currentValue, currency: currency, settings: shell.settings,
-                            signed: false,
-                            colored: false)
-                        HStack(spacing: 5) {
-                            MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
-                            let percent = model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
-                            Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
-                        }.font(.visionCaption)
+                        if holding.valuationUnavailable {
+                            Text(strings.t(holding.missingValueText)).foregroundStyle(theme.secondaryLabel)
+                        } else {
+                            MoneyText(
+                                amount: metrics.currentValue, currency: currency, settings: shell.settings,
+                                signed: false,
+                                colored: false)
+                            HStack(spacing: 5) {
+                                MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
+                                let percent = model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
+                                Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
+                            }.font(.visionCaption)
+                        }
                     }
                 }
             }

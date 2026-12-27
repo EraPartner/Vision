@@ -68,6 +68,12 @@ struct TransactionsTableCard: View {
     }
 
     private var card: some View {
+        cardContent
+            // A match on a later page is found (A17-3).
+            .task(id: model.columnFilters) { await model.fillNarrowed() }
+    }
+
+    private var cardContent: some View {
         AdminCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // VirtualDataTable's `actions`: a `CardHeader` row (`justify-end`, `flex-wrap
