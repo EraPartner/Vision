@@ -38,17 +38,39 @@ struct NativeNoticeCenterTests {
             .init(id: 1, kind: .success, key: "deleted"), source: UUID(), lifetime: 8,
             actionTitleKey: "common.undo", isUndo: true, action: { undone = true })
         clock.advance(6)
-        center.setHeld(true)
+        center.setHeld(.reached, true)
         clock.advance(30)
         center.expire()
         #expect(center.entries.count == 1 && center.hasUndo)
-        center.setHeld(false)
+        center.setHeld(.reached, false)
         clock.advance(1.5)
         center.expire()
         #expect(center.entries.count == 1)
         clock.advance(1)
         center.expire()
         #expect(center.entries.isEmpty && !undone)
+    }
+    /// A notice that comes while another app is in front has its whole time left on return, also
+    /// when the pointer happens to be on it.
+    @Test func aNoticeWaitsUntilTheUserIsBack() {
+        let clock = NoticeTestClock()
+        let center = NativeNoticeCenter(now: clock.now, automaticExpiry: false)
+        center.setHeld(.away, true)
+        center.publish(.init(id: 1, kind: .success, key: "imported"), source: UUID(), lifetime: 4)
+        clock.advance(600)
+        center.expire()
+        center.setHeld(.reached, true)
+        center.setHeld(.away, false)
+        clock.advance(60)
+        center.expire()
+        #expect(center.entries.count == 1)
+        center.setHeld(.reached, false)
+        clock.advance(3)
+        center.expire()
+        #expect(center.entries.count == 1)
+        clock.advance(2)
+        center.expire()
+        #expect(center.entries.isEmpty)
     }
     @Test func sourceCountersDoNotCollideAndActionUpgradeDoesNotDuplicateNotice() {
         let center = NativeNoticeCenter(now: { Date(timeIntervalSince1970: 100) }, automaticExpiry: false)

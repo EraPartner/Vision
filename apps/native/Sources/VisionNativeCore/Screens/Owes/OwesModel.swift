@@ -127,7 +127,7 @@ public final class OwesModel {
     @ObservationIgnored private var cacheGeneration = 0
 
     public init(
-        service: any SplitsService, calendar: Calendar = PlannedDates.local,
+        service: any SplitsService, calendar: Calendar = PlannedDates.autoupdating,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service

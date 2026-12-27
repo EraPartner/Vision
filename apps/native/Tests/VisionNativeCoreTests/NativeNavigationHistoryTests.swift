@@ -32,6 +32,21 @@ struct NativeNavigationHistoryTests {
         #expect(history.request(.traverse(0), adminMode: true, hasUnsavedChanges: false) == .unchanged)
     }
 
+    @Test func theVisitsOnEachSideAreListedNearestFirst() {
+        var history = NativeNavigationHistory()
+        for raw in ["/transactions", "/accounts/2", "/planned"] {
+            history.request(.push(link(raw)), adminMode: true, hasUnsavedChanges: false)
+        }
+        #expect(history.visits(.forward).isEmpty)
+        history.request(.traverse(-1), adminMode: true, hasUnsavedChanges: false)
+        #expect(history.visits(.back).map(\.delta) == [-1, -2])
+        #expect(history.visits(.back).map(\.link) == [link("/transactions"), home])
+        #expect(history.visits(.forward).map(\.delta) == [1])
+        // A delta from the list goes to that visit.
+        history.request(.traverse(-2), adminMode: true, hasUnsavedChanges: false)
+        #expect(history.link == home && history.visits(.forward).count == 3)
+    }
+
     @Test func repeatedAndStateOnlyPushesRemainDistinctVisitsWithoutDiscardingDrafts() {
         let first = link("/transactions?search=a+b")
         let second = link("/transactions?search=c")
@@ -117,88 +132,16 @@ struct NativeNavigationHistoryTests {
         #expect(NativeNavigationHistory.resolve(link("/planned"), adminMode: nil) == link("/planned"))
     }
 
-    @Test func settingsOpenDeferredForHydrationStillOwnsItsPushedEntry() {
-        let initial = link("/admin/db")
-        var history = NativeNavigationHistory(initial: initial)
-        #expect(history.openSettings(section: "backup", adminMode: nil) == .waitingForSettings)
-        #expect(history.link == initial && history.count == 1)
-        #expect(
-            history.settingsDidLoad(adminMode: true, hasUnsavedChanges: false)
-                == .committed(link("/admin/db?settings=backup")))
-        #expect(history.count == 2 && history.index == 1)
-        history.closeSettings(adminMode: true)
-        #expect(history.link == initial && history.count == 2 && history.index == 0)
-    }
-
-    @Test func deferredSettingsOwnershipSurvivesLeaveConfirmationButNotCancellationOrRedirect() {
-        var guarded = NativeNavigationHistory(initial: link("/ADMIN/DB?keep=1"))
-        #expect(guarded.openSettings(adminMode: nil, hasUnsavedChanges: true) == .waitingForSettings)
-        // ADR-278: `/ADMIN/DB` is the database screen itself, so opening its settings no longer
-        // leaves it and the leave guard has nothing to confirm; the pushed entry stays owned.
-        #expect(
-            guarded.settingsDidLoad(adminMode: true, hasUnsavedChanges: true)
-                == .committed(link("/admin/db?keep=1&settings=general")))
-        guarded.confirmPending(adminMode: true)
-        #expect(guarded.count == 2 && guarded.index == 1)
-        guarded.closeSettings(adminMode: true)
-        #expect(guarded.index == 0 && guarded.link == link("/admin/db?keep=1"))
-
-        var cancelled = NativeNavigationHistory(initial: link("/admin/db"))
-        cancelled.openSettings(adminMode: nil)
-        cancelled.cancelPending()
-        cancelled.request(.push(link("/planned?settings=about")), adminMode: true, hasUnsavedChanges: false)
-        cancelled.closeSettings(adminMode: true)
-        #expect(cancelled.index == 1 && cancelled.link == link("/planned") && cancelled.count == 2)
-
-        var redirected = NativeNavigationHistory(initial: link("/admin/db"))
-        redirected.openSettings(adminMode: nil)
-        redirected.settingsDidLoad(adminMode: false, hasUnsavedChanges: false)
-        #expect(redirected.link == home && redirected.count == 2)
-        redirected.request(.push(link("/planned?settings=about")), adminMode: false, hasUnsavedChanges: false)
-        redirected.closeSettings(adminMode: false)
-        #expect(redirected.index == 2 && redirected.link == link("/planned") && redirected.count == 3)
-    }
-
-    @Test func settingsFirstOpenPushesSectionChangesReplaceAndCloseReturnsExactly() {
-        let initial = link("/transactions?search=a+b")
-        var history = NativeNavigationHistory(initial: initial)
-        history.openSettings(adminMode: true, hasUnsavedChanges: true)
-        #expect(history.count == 2 && history.link.settingsSection == "general")
-        history.openSettings(section: "backup", adminMode: true)
-        #expect(history.count == 2 && history.link.settingsSection == "backup")
-        history.openSettings(section: "bogus", adminMode: true)
-        #expect(history.count == 2 && history.link.settingsSection == "general")
-        history.closeSettings(adminMode: true)
-        #expect(history.count == 2 && history.index == 0 && history.link == initial)
-        // Returning with Forward is a direct-link-style close after the original window closed.
-        history.request(.traverse(1), adminMode: true, hasUnsavedChanges: true)
-        history.closeSettings(adminMode: true)
-        #expect(history.index == 1 && history.count == 2 && history.link.settingsSection == nil)
-    }
-
-    @Test func settingsDirectLinkClosesByReplacementAndKeepsTheReport() {
-        var history = NativeNavigationHistory(
-            initial: link("/tax?year=2024&settings=backup&settings=about&export=pdf&q=a+b"))
-        history.openSettings(section: "about", adminMode: true)
-        #expect(history.count == 1)
-        history.closeSettings(adminMode: true)
-        #expect(history.count == 1 && history.link == link("/tax?year=2024&export=pdf&q=a+b"))
-        #expect(history.link.showsReport)
-    }
-
-    @Test func reportAndSettingsChangesDoNotConsumeAnotherEntryOrDropDrafts() {
+    @Test func reportChangesDoNotConsumeAnotherEntryOrDropDrafts() {
         let initial = link("/tax?year=2024")
         var history = NativeNavigationHistory(initial: initial)
-        history.openSettings(adminMode: true)
         var report = history.link
         report.showsReport = true
         #expect(history.request(.replace(report), adminMode: true, hasUnsavedChanges: true) == .committed(report))
         var closed = history.link
         closed.showsReport = false
         history.request(.replace(closed), adminMode: true, hasUnsavedChanges: true)
-        #expect(history.count == 2 && history.destination == .tax(year: 2024))
-        history.closeSettings(adminMode: true)
-        #expect(history.index == 0 && history.link == initial)
+        #expect(history.count == 1 && history.link == initial)
     }
 
     @Test func entriesKeepTheirIdentityAndOnlyTraversalCountsAsBackOrForward() {

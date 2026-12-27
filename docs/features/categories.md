@@ -2,7 +2,7 @@
 title: Categories
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-24
 tags: [feature, categories, transactions, organization, hierarchy]
 description: Parent-linked transaction categories with stable IDs, ordered paths, and legacy GENERAL:DETAIL compatibility
 aliases:
@@ -45,6 +45,11 @@ Each row's ••• menu identifies the category by name. An inactive category 
 and the menu's _Mark inactive_ / _Mark active_ item changes the status at once and shows an undo toast.
 Closing the edit, merge, or delete-confirmation dialog returns focus to the control that opened
 it. If that control has left the tree, focus returns to the **View** menu button.
+
+The tree works as a Mac outline ([[docs/adr/295-mac-app-second-pass|ADR-295]]). A click or the up and
+down arrows choose rows, Shift extends the choice and Command toggles a row. The right and left arrows
+open and close a branch, Return edits the category, Delete asks to delete it and `⌘C` copies the chosen
+rows. A category dragged onto another one moves under it, with everything below it; Undo moves it back.
 
 ## Category Model
 

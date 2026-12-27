@@ -1,7 +1,7 @@
 import Foundation
 
 /// An HSL colour from CSS component strings ("158 64% 52%").
-public struct HSLColor: Equatable, Sendable {
+public struct HSLColor: Codable, Equatable, Sendable {
     public let hue: Double
     public let saturation: Double
     public let lightness: Double

@@ -186,14 +186,19 @@ public actor SettingsWriter {
 public struct BackupSettingsValue: Equatable, Sendable {
     public var backupDir: String
     public var backupOnQuit: Bool
+    /// Once a day while the app stays open. A setting saved before it existed follows `backupOnQuit`.
+    public var backupDaily: Bool
 
-    public init(backupDir: String, backupOnQuit: Bool) {
+    public init(backupDir: String, backupOnQuit: Bool, backupDaily: Bool? = nil) {
         self.backupDir = backupDir
         self.backupOnQuit = backupOnQuit
+        self.backupDaily = backupDaily ?? backupOnQuit
     }
 
     public var jsonValue: JSONValue {
-        .object(["backupDir": .string(backupDir), "backupOnQuit": .bool(backupOnQuit)])
+        .object([
+            "backupDir": .string(backupDir), "backupOnQuit": .bool(backupOnQuit), "backupDaily": .bool(backupDaily),
+        ])
     }
 }
 
@@ -209,7 +214,8 @@ public enum BackupSettings {
         let configured = raw?["backupDir"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let directory = configured.isEmpty ? defaultDirectory : configured
         let onQuit = configured.isEmpty ? !defaultDirectory.isEmpty : raw?["backupOnQuit"] == .bool(true)
-        return BackupSettingsValue(backupDir: directory, backupOnQuit: onQuit)
+        return BackupSettingsValue(
+            backupDir: directory, backupOnQuit: onQuit, backupDaily: raw?["backupDaily"]?.boolValue)
     }
 
     /// The `will-quit` handler's `resolveBackupSettings`: the stored database value when the
@@ -238,7 +244,8 @@ public enum BackupSettings {
                 await mirror(
                     BackupSettingsValue(
                         backupDir: stored["backupDir"]?.stringValue ?? "",
-                        backupOnQuit: stored["backupOnQuit"] == .bool(true)))
+                        backupOnQuit: stored["backupOnQuit"] == .bool(true),
+                        backupDaily: stored["backupDaily"]?.boolValue))
                 return resolved(stored, defaultDirectory: defaultDirectory)
             }
         }

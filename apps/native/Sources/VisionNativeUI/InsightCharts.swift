@@ -52,6 +52,7 @@ struct InsightTimelineChart: View {
     @State private var scrub = ChartScrub()
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// The sorted keys and their positions and the lines thinned for drawing, rebuilt only when
     /// the series change (a hover re-renders this view with the same series, and every pointer
     /// move asks for the keys).
@@ -104,6 +105,7 @@ struct InsightTimelineChart: View {
         let zeroLine: Bool
         let sparkline: Bool
         let ticks: [Tick]
+        let withoutColor: Bool
         let look: ChartLook
     }
 
@@ -111,7 +113,8 @@ struct InsightTimelineChart: View {
         PlotKey(
             series: series, currency: currency, title: title, bars: bars, areas: areas, stackedBars: stackedBars,
             stackedAreas: stackedAreas, areaSeries: areaSeries, customColors: customColors, yAxis: yAxis,
-            zeroLine: zeroLine, sparkline: sparkline, ticks: xTicks, look: ChartLook(theme, settings))
+            zeroLine: zeroLine, sparkline: sparkline, ticks: xTicks, withoutColor: withoutColor,
+            look: ChartLook(theme, settings))
     }
 
     /// One bar: drawn as a rectangle so grouped and stacked bars keep a band layout on the
@@ -175,6 +178,19 @@ struct InsightTimelineChart: View {
     private func lineColor(_ line: InsightChartSeries) -> Color {
         seriesColor(at: series.firstIndex { $0.id == line.id } ?? 0)
     }
+    /// A forecast has its own dashes already, and a lone series nothing to be told apart from.
+    private func pattern(at position: Int) -> ChartPattern? {
+        guard withoutColor, series.count > 1, !series[position].dashed else { return nil }
+        return bars || (stacksAreas && drawsArea(series[position])) ? .fill(position) : .line(position)
+    }
+    private func dash(_ line: InsightChartSeries) -> [CGFloat] {
+        if line.dashed { return [5, 4] }
+        return series.firstIndex { $0.id == line.id }.flatMap(pattern(at:))?.dash ?? []
+    }
+    private func seriesStyle(at position: Int) -> AnyShapeStyle {
+        let color = seriesColor(at: position)
+        return pattern(at: position)?.style(color, ink: theme.background) ?? AnyShapeStyle(color)
+    }
 
     /// The web chart's value domain: bars keep the baseline in view, stacked areas run from the
     /// lowest total to the highest, everything else is fitted to the data (not zero-based).
@@ -214,7 +230,7 @@ struct InsightTimelineChart: View {
         let items = series.indices.map { position in
             ChartLegendItem(
                 id: series[position].id, label: series[position].label, color: seriesColor(at: position),
-                dashed: series[position].dashed)
+                dashed: series[position].dashed, pattern: pattern(at: position))
         }
         guard !legendOrder.isEmpty else { return items }
         let rank = Dictionary(uniqueKeysWithValues: legendOrder.enumerated().map { ($1, $0) })
@@ -358,9 +374,30 @@ struct InsightTimelineChart: View {
                         strings, kind: stackedBars ? .stackedBar : bars ? .bar : areas ? .area : .line,
                         categoryCount: keys.count, seriesLabels: series.map(\.label))
             }
+            .chartAudioGraph { audioGraph }
             if placement == .bottomLeading { ChartLegendRow(items: legendItems) }
             if placement == .bottomCenter { ChartLegendRow(items: legendItems, centered: true) }
         }
+        .chartImageActions(title: title, isEnabled: !sparkline)
+    }
+
+    private var audioGraph: ChartAudioGraph {
+        let index = keyIndex
+        return ChartAudioGraph(
+            title: title, categories: keys.map(periodLabel),
+            series: series.map { line in
+                ChartAudioGraph.Series(
+                    name: line.label,
+                    points: line.points.compactMap { point in
+                        index[point.key].map {
+                            ChartAudioGraph.Point(
+                                position: $0, value: coordinate(point.value),
+                                text: MoneyText.text(
+                                    point.value, currency: currency, settings: settings, signed: false))
+                        }
+                    })
+            },
+            isContinuous: !bars)
     }
 
     /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
@@ -387,7 +424,7 @@ struct InsightTimelineChart: View {
                 let area = drawsArea(line)
                 let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
                 let strokeWidth: CGFloat = line.id == "actual" ? 2.5 : (area ? 2 : 1.5)
-                let stroke = StrokeStyle(lineWidth: strokeWidth, dash: line.dashed ? [5, 4] : [])
+                let stroke = StrokeStyle(lineWidth: strokeWidth, dash: dash(line))
                 ForEach(line.points) { point in
                     // Bars are drawn above as BarRects.
                     if !(bars && !line.dashed), let x = index[point.key].map(Double.init) {
@@ -429,7 +466,7 @@ struct InsightTimelineChart: View {
             }
         }
         .chartForegroundStyleScale(
-            domain: series.map(\.label), range: series.indices.map { seriesColor(at: $0) }
+            domain: series.map(\.label), range: series.indices.map { seriesStyle(at: $0) }
         )
         .chartLegend(.hidden)
         .chartXScale(domain: xDomain)
@@ -677,8 +714,6 @@ struct HomeCategoryChart: View {
                 .chartOverlay { proxy in
                     GeometryReader { geometry in
                         Rectangle().fill(.clear).contentShape(Rectangle())
-                            // A wedge under the pointer is a link, as the web's sector `<a>` is.
-                            .pointerStyle(selectedId != nil ? .link : nil)
                             .onContinuousHover { phase in
                                 switch phase {
                                 case .active(let location):
@@ -717,6 +752,19 @@ struct HomeCategoryChart: View {
                 .chartAccessibilitySummary { strings in
                     ChartAccessibility.proportion(strings, kind: .donut, names: slices.map(\.name))
                 }
+                .chartAudioGraph {
+                    ChartAudioGraph(
+                        title: strings.t(.categoriesTitle), categories: slices.map(\.name),
+                        series: [
+                            ChartAudioGraph.Series(
+                                name: strings.t(.categoriesTitle),
+                                points: slices.enumerated().map {
+                                    ChartAudioGraph.Point(
+                                        position: $0, value: Double($1.count), text: String($1.count))
+                                })
+                        ],
+                        isContinuous: false)
+                }
                 .accessibilityActions {
                     ForEach(slices) { slice in
                         Button(slice.name) { navigate(slice.destination) }
@@ -727,6 +775,7 @@ struct HomeCategoryChart: View {
                     centered: true)
             }
         }
+        .chartImageActions(title: strings.t(.categoriesTitle), isEnabled: !slices.isEmpty)
     }
     private func slice(at point: CGPoint, proxy: ChartProxy, geometry: GeometryProxy)
         -> HomeCategorySlice?

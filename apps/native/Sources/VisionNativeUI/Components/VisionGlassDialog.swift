@@ -1,12 +1,9 @@
 public import SwiftUI
 public import VisionNativeCore
 
-// The centred glass dialog primitive and its migration helpers (phase 2a, package B).
-//
-// SwiftUI's `.sheet`, `.alert` and `.confirmationDialog` draw system chrome. The web draws a
-// centred `glass-thick` panel over a scrim, so these modifiers present the same content in-window
-// through `VisionModalPresenter` (VisionModalHost.swift). Each one keeps the SwiftUI signature it
-// replaces, so a call site migrates by renaming.
+// The centred glass dialog and the side sheet: Vision's form dialogs, drawn in the window as a
+// `glass-thick` panel over a scrim by `VisionModalPresenter` (VisionModalHost.swift). A question
+// with buttons is not one of them; it is a system alert (VisionAlert.swift).
 
 // MARK: - Dismissal
 
@@ -27,8 +24,7 @@ private struct VisionDismissDialogKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Closes the nearest enclosing `visionDialog`, `visionAlert`, `visionConfirmationDialog` or
-    /// `visionSideSheet`.
+    /// Closes the nearest enclosing `visionDialog` or `visionSideSheet`.
     public var visionDismissDialog: VisionDialogDismiss {
         get { self[VisionDismissDialogKey.self] }
         set { self[VisionDismissDialogKey.self] = newValue }
@@ -49,71 +45,6 @@ extension View {
     /// unaffected, like a sheet's.
     public func visionInteractiveDismissDisabled(_ disabled: Bool = true) -> some View {
         preference(key: VisionInteractiveDismissDisabledKey.self, value: disabled)
-    }
-}
-
-// MARK: - Actions
-
-/// The role of a `VisionDialogAction`, mirroring `ButtonRole` for the two roles dialogs use.
-public enum VisionDialogActionRole: Sendable {
-    /// The outline Cancel of `AlertDialogCancel`; it answers Escape.
-    case cancel
-    /// A destructive `AlertDialogAction` (`variant="destructive"`).
-    case destructive
-}
-
-/// One button of an alert or confirmation dialog: `AlertDialogCancel` (outline, `buttonVariants`
-/// outline) or `AlertDialogAction` (the default button, destructive for `.destructive`). It runs
-/// its action and then closes the dialog. Replaces `Button(_:role:action:)` inside
-/// `.alert`/`.confirmationDialog` actions. List the Cancel first: the footer right-aligns the row
-/// with the default action last (`AlertDialogFooter`).
-///
-/// A plain action answers Return unless `isDefault` is `false`; give it `false` when a dialog
-/// has several such actions. A destructive action (delete, discard, leave without saving) never
-/// answers Return unless `isDefault` is `true`: Return must not confirm data loss by default,
-/// like `NSAlert`, where the destructive button is not the key equivalent.
-public struct VisionDialogAction: View {
-    private let title: String
-    private let role: VisionDialogActionRole?
-    private let isDefault: Bool?
-    private let action: @MainActor () -> Void
-    @Environment(\.visionDismissDialog) private var dismiss
-
-    public init(
-        _ title: String, role: VisionDialogActionRole? = nil, isDefault: Bool? = nil,
-        action: @escaping @MainActor () -> Void = {}
-    ) {
-        self.title = title
-        self.role = role
-        self.isDefault = isDefault
-        self.action = action
-    }
-
-    /// The key that answers an action: Escape for Cancel, Return for a plain action, none for a
-    /// destructive one unless asked.
-    static func shortcut(role: VisionDialogActionRole?, isDefault: Bool?) -> KeyboardShortcut? {
-        switch role {
-        case .cancel: return .cancelAction
-        case .destructive: return isDefault == true ? .defaultAction : nil
-        case nil: return (isDefault ?? true) ? .defaultAction : nil
-        }
-    }
-
-    private var shortcut: KeyboardShortcut? { Self.shortcut(role: role, isDefault: isDefault) }
-
-    public var body: some View {
-        let button = Button(role: role == .destructive ? .destructive : (role == .cancel ? .cancel : nil)) {
-            action()
-            dismiss()
-        } label: {
-            Text(title)
-        }
-        .keyboardShortcut(shortcut)
-        if role == .cancel {
-            button.buttonStyle(.visionOutline)
-        } else {
-            button.buttonStyle(.visionPrimary)
-        }
     }
 }
 
@@ -163,7 +94,7 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
         self.sideEdge = sideEdge
     }
 
-    /// `DialogContent` and `AlertDialogContent` defaults.
+    /// `DialogContent` defaults.
     public static let standard = VisionDialogMetrics()
 
     /// `SheetContent side="right"` defaults (sheet.tsx): `w-3/4 sm:max-w-sm`, `p-6 gap-4`.
@@ -184,8 +115,7 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
 
 // MARK: - Panels
 
-/// The centred glass panel of `DialogContent`/`AlertDialogContent` (components/ui/dialog.tsx,
-/// alert-dialog.tsx): `glass-thick`, `rounded-sheet` continuous corners, `p-6 gap-5`, `max-w-lg`,
+/// The centred glass panel of `DialogContent` (components/ui/dialog.tsx): `glass-thick`, `rounded-sheet` continuous corners, `p-6 gap-5`, `max-w-lg`,
 /// `max-h-[90vh]` with the content scrolling inside. It draws the panel only; the scrim, the
 /// enter and exit motion and the key handling are the presenter's.
 public struct VisionGlassDialog<Content: View>: View {
@@ -353,15 +283,20 @@ public struct VisionSideSheet<Content: View>: View {
 
     private let available: CGSize
     private let metrics: VisionDialogMetrics
+    private let topInset: CGFloat
     private let content: Content
 
-    /// - Parameter metrics: The width, padding and gap; `.sideSheet` is `SheetContent`'s own, and
-    ///   `.sideSheet(maxWidth:)` the `w-full sm:max-w-[…] p-0 gap-0` the web call sites pass.
+    /// - Parameters:
+    ///   - metrics: The width, padding and gap; `.sideSheet` is `SheetContent`'s own, and
+    ///     `.sideSheet(maxWidth:)` the `w-full sm:max-w-[…] p-0 gap-0` the web call sites pass.
+    ///   - topInset: The window toolbar's height. The glass runs up under it, the content starts below.
     public init(
-        available: CGSize, metrics: VisionDialogMetrics = .sideSheet, @ViewBuilder content: () -> Content
+        available: CGSize, metrics: VisionDialogMetrics = .sideSheet, topInset: CGFloat = 0,
+        @ViewBuilder content: () -> Content
     ) {
         self.available = available
         self.metrics = metrics
+        self.topInset = topInset
         self.content = content()
     }
 
@@ -374,6 +309,7 @@ public struct VisionSideSheet<Content: View>: View {
         let width = min(available.width * metrics.sideWidthFraction, metrics.maxWidth ?? .infinity)
         VStack(alignment: .leading, spacing: metrics.spacing) { content }
             .padding(metrics.padding)
+            .padding(.top, topInset)
             .frame(width: width, height: available.height, alignment: .topLeading)
             .clipShape(
                 UnevenRoundedRectangle(
@@ -385,35 +321,6 @@ public struct VisionSideSheet<Content: View>: View {
                 VisionGlassSurface(material: .thick, cornerRadius: radius)
                     .padding(leading ? .leading : .trailing, -radius)
             )
-    }
-}
-
-/// The body of an `AlertDialog`: a `type-title-2` title, a `type-body` description in
-/// label-secondary, and the footer of actions. Sits inside `VisionGlassDialog`, which supplies
-/// the padding.
-struct VisionAlertPanel<Actions: View>: View {
-    let title: String
-    let message: String?
-    @ViewBuilder let actions: Actions
-    @Environment(\.visionTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: CGFloat(DesignTokens.Overlay.dialogGap)) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.visionCardTitle)
-                    .foregroundStyle(theme.foreground)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if let message, !message.isEmpty {
-                    Text(message)
-                        .font(.visionBody)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            VisionDialogFooter { actions }
-        }
     }
 }
 
@@ -462,68 +369,6 @@ extension View {
             VisionItemModal(
                 kind: .dialog, item: item, metrics: metrics, dismissDisabled: dismissDisabled,
                 accessibilityTitle: accessibilityTitle, onDismiss: onDismiss, build: content))
-    }
-
-    /// A centred alert. Mirrors components/ui/alert-dialog.tsx `AlertDialog` (the strong scrim,
-    /// no close X, Cancel outline then the default action) and replaces
-    /// `.alert(_:isPresented:actions:message:)`. A click on the scrim does not close it, like
-    /// Radix; Escape runs the Cancel action, or just closes when there is none.
-    ///
-    /// Before and after, from `TransactionsView`:
-    ///
-    ///     // Before
-    ///     .alert(title, isPresented: $confirmDelete) {
-    ///         Button(cancel, role: .cancel) {}
-    ///         Button(delete, role: .destructive) { model.delete() }
-    ///     } message: { Text(message) }
-    ///     // After
-    ///     .visionAlert(title: title, message: message, isPresented: $confirmDelete) {
-    ///         VisionDialogAction(cancel, role: .cancel)
-    ///         VisionDialogAction(delete, role: .destructive) { model.delete() }
-    ///     }
-    public func visionAlert<Actions: View>(
-        title: String, message: String? = nil, isPresented: Binding<Bool>,
-        @ViewBuilder actions: @escaping () -> Actions
-    ) -> some View {
-        modifier(
-            VisionModalPresenter(
-                kind: .alert, isPresented: isPresented, metrics: .standard, dismissDisabled: false,
-                accessibilityTitle: title, onDismiss: nil
-            ) {
-                VisionAlertPanel(title: title, message: message, actions: actions)
-            })
-    }
-
-    /// An alert driven by an optional item, for `.alert(_:isPresented:presenting:actions:message:)`.
-    public func visionAlert<Item: Identifiable, Actions: View>(
-        title: String, message: @escaping (Item) -> String? = { _ in nil }, item: Binding<Item?>,
-        @ViewBuilder actions: @escaping (Item) -> Actions
-    ) -> some View {
-        modifier(
-            VisionItemModal(
-                kind: .alert, item: item, metrics: .standard, dismissDisabled: false,
-                accessibilityTitle: title, onDismiss: nil
-            ) { current in
-                VisionAlertPanel(title: title, message: message(current), actions: { actions(current) })
-            })
-    }
-
-    /// A centred confirmation. The web has one confirm surface (`useConfirmDialog`, an
-    /// `AlertDialog`), so this is `visionAlert` under the name of
-    /// `.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`.
-    public func visionConfirmationDialog<Actions: View>(
-        title: String, message: String? = nil, isPresented: Binding<Bool>,
-        @ViewBuilder actions: @escaping () -> Actions
-    ) -> some View {
-        visionAlert(title: title, message: message, isPresented: isPresented, actions: actions)
-    }
-
-    /// `visionConfirmationDialog` for `.confirmationDialog(_:isPresented:presenting:actions:message:)`.
-    public func visionConfirmationDialog<Item: Identifiable, Actions: View>(
-        title: String, message: @escaping (Item) -> String? = { _ in nil }, item: Binding<Item?>,
-        @ViewBuilder actions: @escaping (Item) -> Actions
-    ) -> some View {
-        visionAlert(title: title, message: message, item: item, actions: actions)
     }
 
     /// A right-edge drawer. Mirrors components/ui/sheet.tsx `Sheet` + `SheetContent

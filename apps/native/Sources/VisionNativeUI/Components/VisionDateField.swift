@@ -108,6 +108,7 @@ struct VisionDatePopover: View {
     @State var draft: String
     @State var inputError = false
     @FocusState private var inputFocused: Bool
+    @FocusState private var calendarFocused: Bool
     @Environment(\.visionTheme) var theme
 
     init(
@@ -143,6 +144,10 @@ struct VisionDatePopover: View {
                     .textFieldStyle(.vision)
                     .focused($inputFocused)
                     .onSubmit { commitDraft() }
+                    .onKeyPress(.downArrow) {
+                        calendarFocused = true
+                        return .handled
+                    }
                     .onChange(of: draft) {
                         if inputError { inputError = false }
                     }
@@ -167,7 +172,7 @@ struct VisionDatePopover: View {
             // graphical DatePicker drew a small boxed grid that read as an AppKit control.
             VisionCalendarGrid(
                 selected: day, calendar: calendar, firstWeekday: settings.startOfWeek.firstWeekday,
-                locale: LanguageLocale.locale(strings.language),
+                locale: LanguageLocale.locale(strings.language), keyboard: $calendarFocused,
                 previousLabel: strings.t(.commonPrevious), nextLabel: strings.t(.commonNext),
                 monthLabel: strings.t(.datePickerMonth), yearLabel: strings.t(.datePickerYear),
                 onSelect: select
@@ -242,6 +247,8 @@ struct VisionDatePopover: View {
 
 /// A month grid of day buttons in the screen theme, starting on the week day the
 /// `AppSettings.startOfWeek` preference picks (monday by default, like the web `DatePicker`).
+/// The days are one Tab stop: the arrow keys go to a day, Page Up and Page Down to another month
+/// (with ⌥ another year), Home and End to the ends of the week, and Return or Space chooses.
 struct VisionCalendarGrid: View {
     let selected: PlannedDay?
     let calendar: Calendar
@@ -253,13 +260,19 @@ struct VisionCalendarGrid: View {
     var yearLabel = ""
     let onSelect: (PlannedDay) -> Void
     @State private var month: Date
+    /// The day the arrow keys are on.
+    @State private var cursor: PlannedDay
+    private let keyboard: FocusState<Bool>.Binding
     @Environment(\.visionTheme) private var theme
 
+    /// `keyboard` is true while the arrow keys move through the days.
     init(
         selected: PlannedDay?, calendar: Calendar, firstWeekday: Int, locale: Locale,
+        keyboard: FocusState<Bool>.Binding,
         previousLabel: String, nextLabel: String, monthLabel: String = "", yearLabel: String = "",
         onSelect: @escaping (PlannedDay) -> Void
     ) {
+        self.keyboard = keyboard
         self.monthLabel = monthLabel
         self.yearLabel = yearLabel
         self.selected = selected
@@ -272,6 +285,7 @@ struct VisionCalendarGrid: View {
         let anchor = selected?.date(calendar: calendar) ?? Date()
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: anchor)) ?? anchor
         _month = State(initialValue: start)
+        _cursor = State(initialValue: PlannedDay(anchor, calendar: calendar))
     }
 
     private static let cell: CGFloat = 32
@@ -294,16 +308,64 @@ struct VisionCalendarGrid: View {
                         .frame(width: Self.cell, height: 22)
                 }
             }
-            ForEach(0..<(days.count / 7), id: \.self) { week in
-                HStack(spacing: 0) {
-                    ForEach(0..<7, id: \.self) { weekday in
-                        let date = days[week * 7 + weekday]
-                        dayButton(date, today: today)
+            VStack(spacing: 6) {
+                ForEach(0..<(days.count / 7), id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            let date = days[week * 7 + weekday]
+                            dayButton(date, today: today)
+                        }
                     }
                 }
             }
+            .focusable()
+            .focused(keyboard)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat], action: press)
+            .onChange(of: cursor) { _, day in
+                guard let date = day.date(calendar: calendar) else { return }
+                AccessibilityNotification.Announcement(spokenDay(date)).post()
+            }
         }
         .fixedSize()
+        // A day typed in the field is the day the keyboard goes on from.
+        .onChange(of: selected) { _, day in
+            guard let day else { return }
+            cursor = day
+            show(year: day.year, month: day.month)
+        }
+    }
+
+    private func press(_ press: KeyPress) -> KeyPress.Result {
+        if press.key == .return || press.key == .space {
+            onSelect(reached)
+            return .handled
+        }
+        guard press.modifiers.isDisjoint(with: [.command, .control]),
+            let step = Self.step(press.key, byYear: press.modifiers.contains(.option))
+        else { return .ignored }
+        cursor = step.day(from: reached, calendar: calendar, firstWeekday: firstWeekday)
+        show(year: cursor.year, month: cursor.month)
+        return .handled
+    }
+
+    /// The day the keyboard is on: the first of the month on screen once the month buttons have
+    /// left the last day behind.
+    private var reached: PlannedDay {
+        let shown = PlannedDay(month, calendar: calendar)
+        return cursor.year == shown.year && cursor.month == shown.month ? cursor : shown
+    }
+
+    private static func step(_ key: SwiftUI.KeyEquivalent, byYear: Bool) -> CalendarStep? {
+        if key == .leftArrow { return .days(-1) }
+        if key == .rightArrow { return .days(1) }
+        if key == .upArrow { return .weeks(-1) }
+        if key == .downArrow { return .weeks(1) }
+        if key == .pageUp { return byYear ? .years(-1) : .months(-1) }
+        if key == .pageDown { return byYear ? .years(1) : .months(1) }
+        if key == .home { return .weekStart }
+        if key == .end { return .weekEnd }
+        return nil
     }
 
     private func dayButton(_ date: Date, today: PlannedDay) -> some View {
@@ -325,11 +387,18 @@ struct VisionCalendarGrid: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.chip + 2, style: .continuous)
                         .fill(isSelected ? theme.primary : isToday ? theme.primary.opacity(0.14) : .clear)
                 )
+                .visionFocusRing(
+                    keyboard.wrappedValue && inMonth && day == reached, cornerRadius: DesignTokens.Radius.chip + 2)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale)))
+        .focusable(false)
+        .accessibilityLabel(spokenDay(date))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func spokenDay(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale))
     }
 
     private func stepButton(_ symbol: String, label: String, by months: Int) -> some View {

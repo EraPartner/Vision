@@ -1,13 +1,12 @@
 import Foundation
 public import VisionNativeCore
 
-/// The web app's `t()` over the generated string tables (`Resources/Strings/<language>.json`,
-/// built by scripts/native-strings.ts from i18n/source). A key the table lacks renders as
-/// the key itself, like `t()`.
+/// The app's texts, from the string tables (`Resources/Strings/<language>.json`). A key the table
+/// lacks renders as the key itself.
 ///
 /// Each language is its own flat `{ key: text }` file, read on first use of that language
 /// only: the app never parses or keeps the other language.
-public struct CatalogStrings: Localizing {
+public nonisolated struct CatalogStrings: Localizing {
     public let language: NativeLanguage
     private let table: [String: String]
 
@@ -15,6 +14,9 @@ public struct CatalogStrings: Localizing {
         self.language = language
         table = Catalog.table(language)
     }
+
+    /// The same table for the menu bar, the launch screen and notifications.
+    public var shell: ShellStrings { ShellStrings(language: language, table: table) }
 
     /// `true` when the table has text for `key` in this language.
     public func contains(_ key: String) -> Bool {

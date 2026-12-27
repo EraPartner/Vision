@@ -92,7 +92,7 @@ struct PortfolioTickerView: View {
                 .buttonStyle(.vision(.ghost, size: .iconSm)).padding(.horizontal, 4)
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityLabel(shell.strings.t(.portfolioTickerManage))
-                .visionTooltip(shell.strings.t(.portfolioTickerManage))
+                .help(shell.strings.t(.portfolioTickerManage))
                 .popover(isPresented: $manager) { management }
             }
             .fixedSize(horizontal: false, vertical: true)

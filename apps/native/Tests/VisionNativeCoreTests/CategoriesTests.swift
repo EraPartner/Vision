@@ -349,6 +349,35 @@ enum CategoriesFixture {
         #expect(await service.bodies == ["{\"description\":null,\"name\":\"Groceries\",\"parentId\":null}"])
     }
 
+    @Test func aCategoryDroppedOnAnotherOneMovesThere() async throws {
+        let service = FakeCategoriesService(nodes: CategoriesFixture.tree())
+        let (model, shell) = try await CategoriesFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        // Not where it is, not into its own subtree, not under an inactive one.
+        #expect(!model.canMove(2, under: 1) && !model.canMove(1, under: 2) && !model.canMove(1, under: 1))
+        #expect(!model.canMove(8, under: 6) && model.canMove(8, under: 1))
+        await model.move(1, under: 2)
+        #expect(await service.log.isEmpty)
+        await model.move(8, under: 1)
+        #expect(await service.log == ["update 8"])
+        #expect(await service.bodies == ["{\"description\":null,\"name\":\"Bills\",\"parentId\":1}"])
+        #expect(model.expandedIds == [1])
+        #expect(model.notice?.key == "categories.updated")
+    }
+
+    @Test func theArrowKeysWalkTheTreeAsAnOutline() async throws {
+        let (model, shell) = try await CategoriesFixture.opened(FakeCategoriesService(nodes: CategoriesFixture.tree()))
+        defer { withExtendedLifetime(shell) {} }
+        #expect(model.outlineStep(from: 1, opens: false) == nil)
+        #expect(model.outlineStep(from: 1, opens: true) == nil)
+        #expect(model.expandedIds == [1])
+        #expect(model.outlineStep(from: 1, opens: true) == 2)
+        #expect(model.outlineStep(from: 2, opens: true) == nil)
+        #expect(model.outlineStep(from: 2, opens: false) == 1)
+        #expect(model.outlineStep(from: 1, opens: false) == nil)
+        #expect(model.expandedIds.isEmpty)
+    }
+
     @Test func mergeNeedsATargetAndPostsIt() async throws {
         let service = FakeCategoriesService(nodes: CategoriesFixture.tree())
         let (model, shell) = try await CategoriesFixture.opened(service)

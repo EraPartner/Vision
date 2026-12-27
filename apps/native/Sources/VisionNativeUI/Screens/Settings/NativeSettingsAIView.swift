@@ -24,7 +24,7 @@ struct NativeSettingsAIView: View {
                                 Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
                                     retrying = true
                                 }.buttonStyle(.visionOutline)
-                                    .disabled(retrying || !model.isOnline || model.statusPollInterval == nil)
+                                    .disabled(retrying || model.statusPollInterval == nil)
                             }
                             OllamaConnectionDetails(status: status, strings: strings)
                         }

@@ -9,23 +9,6 @@ public struct NativeReportRequest: Equatable, Sendable {
     }
 }
 
-/// `ReportDocument` (ADR-234): the print-ready report the reports endpoints answer with. The
-/// backend renders no PDF; the client prints `html` itself.
-public struct NativeReportDocument: Decodable, Equatable, Sendable {
-    /// `vision-<type>-YYYY-MM-DD.pdf`, dated in the application time zone.
-    public let filename: String
-    /// A complete A4 document starting with `<!DOCTYPE html>`: inline styles, no scripts.
-    public let html: String
-    /// The Chromium print footer (page numbers) of the web renderer.
-    public let footerTemplate: String
-
-    public init(filename: String, html: String, footerTemplate: String) {
-        self.filename = filename
-        self.html = html
-        self.footerTemplate = footerTemplate
-    }
-}
-
 /// A printed report: the PDF bytes under the document's own file name.
 public struct NativeReportFile: Equatable, Sendable {
     public let filename: String
@@ -36,22 +19,22 @@ public struct NativeReportFile: Equatable, Sendable {
     }
 }
 
-/// Turns a report document into PDF bytes (the web's `printToPdf`); the app target provides it.
-public typealias NativeReportPDFRenderer = @MainActor @Sendable (NativeReportDocument) async throws -> Data
+/// Draws a report document as a PDF; the app target provides it.
+public typealias NativeReportPDFRenderer = @Sendable (NativeReportDocument) async throws -> Data
 
 public protocol NativeReportService: Sendable {
     func generate(_ request: NativeReportRequest) async throws -> NativeReportFile
 }
 
-/// The reports endpoints answer a `ReportDocument` in the success envelope. One attempt, like the
-/// web's `postReportDownload`; the document is then printed locally.
+/// The reports endpoints answer a `NativeReportDocument` in the success envelope. One attempt; the
+/// document is then drawn locally.
 public struct NativeReportsAPIService: NativeReportService {
     private let client: APIClient
     private let render: NativeReportPDFRenderer
     public init(
         client: APIClient,
         render: @escaping NativeReportPDFRenderer = { _ in
-            throw APIError.invalidRequest("Report printing is unavailable")
+            throw APIError.invalidRequest("Report drawing is unavailable")
         }
     ) {
         self.client = client

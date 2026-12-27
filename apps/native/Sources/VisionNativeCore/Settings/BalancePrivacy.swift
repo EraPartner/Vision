@@ -32,7 +32,11 @@ public enum BalancePrivacy: Sendable {
 
     public static var isHidden: Bool { override ?? shared.isHidden }
 
-    public static func setHidden(_ value: Bool) { shared.set(value) }
+    /// A task with its own `override` leaves the process switch alone.
+    public static func setHidden(_ value: Bool) {
+        guard override == nil else { return }
+        shared.set(value)
+    }
 
     /// `text`, or the mask while balances are hidden: for amounts drawn without a currency.
     public static func amount(_ text: @autoclosure () -> String) -> String { isHidden ? mask : text() }
