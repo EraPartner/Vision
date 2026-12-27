@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class PortfolioScreens {
+public final class PortfolioScreens: Sendable {
     public private(set) var dataRevision = 0
     public let model: PortfolioModel
     public let editing: PortfolioEditingModel

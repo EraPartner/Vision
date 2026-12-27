@@ -78,7 +78,7 @@ enum SQLArguments {
             if trimmed.range(of: #"^-?\d+$"#, options: .regularExpression) != nil, let number = Int(trimmed) {
                 return number
             }
-        default:
+        case .null, .real, .blob:
             break
         }
         throw SQLFunctionArgumentError("\(function): expected a whole number, got \(value)")

@@ -20,7 +20,7 @@ public import VisionNativeCore
 /// recipe's saturation; CSS shadow blur maps to a SwiftUI radius of half the blur; the negative
 /// spread of the ambient layers is not applied; and each drop shadow is cast by the surface drawn
 /// so far, so stacked layers add a little to each other.
-public struct VisionGlassSurface: View {
+public struct VisionGlassSurface: View, Sendable {
     public let material: GlassMaterialSpec
     public let cornerRadius: CGFloat
 

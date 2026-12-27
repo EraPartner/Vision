@@ -556,7 +556,7 @@ enum AnalysisFinancialDatasets {
             case .string: valueKind = "string"
             case .number: valueKind = "number"
             case .bool: valueKind = "boolean"
-            default: valueKind = nil
+            case nil, .null?, .array?, .object?: valueKind = nil
             }
             if fieldMap[filter.fieldId] == nil
                 || !["eq", "neq", "lt", "lte", "gt", "gte", "contains", "starts-with", "is-null", "is-not-null"]

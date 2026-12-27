@@ -391,7 +391,7 @@ enum PricesArea {
             let latest = PriceProviders.customLatest(investment.settings)
             guard !latest.latestURL.isEmpty else { return nil }
             symbol = "\(latest.latestURL)|\(latest.latestPath)|\(customHistoryKey(investment))"
-        default: return nil  // lint:allow switch-default manual holdings and unknown providers have no live price
+        default: return nil
         }
         return symbol.isEmpty ? nil : "\(investment.providerOrManual):\(symbol)"
     }
@@ -865,7 +865,7 @@ enum PricesArea {
                     points: PriceProviders.kinesisTrendline(try payload(response).objectValue?[config.symbol]),
                     unit: PriceProviders.kinesisUnit(config.symbol))
             }
-        default:  // lint:allow switch-default `cacheKey` left only the custom address
+        default:
             // The custom strategy: the guarded history fetch, its cache and its persistence.
             let config = PriceProviders.customHistory(settings)
             return HistoryRequest(key: "custom-history:\(customHistoryKey(investment))") { service in

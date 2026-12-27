@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// `/admin/providers` (apps/frontend/src/pages/admin/ProviderHealthPage.tsx) in SwiftUI.
-public struct ProviderHealthView: View {
+public struct ProviderHealthView: View, Sendable {
     private let model: ProviderHealthModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

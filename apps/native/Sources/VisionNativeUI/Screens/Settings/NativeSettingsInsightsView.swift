@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeSettingsInsightsView: View {
+public struct NativeSettingsInsightsView: View, Sendable {
     let model: NativeSettingsModel
     let shell: NativeShellModel
     @State private var categorySearch = ""

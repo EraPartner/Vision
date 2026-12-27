@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// SwiftUI: a fixed-width grid in a horizontal scroll view (a 3rem action column and 11rem
 /// per data column), with sortable titles, per-column filters, inline cell editing, the
 /// pending bar, the pagination footer and the Review pending changes sheet.
-public struct TableDataEditorView: View {
+public struct TableDataEditorView: View, Sendable {
     private let model: TableDataEditorModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

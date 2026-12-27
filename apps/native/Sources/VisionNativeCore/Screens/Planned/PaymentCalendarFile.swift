@@ -82,7 +82,7 @@ public struct PaymentCalendarFile: Equatable, Sendable {
             switch character {
             case "\\", ";", ",": result += "\\" + String(character)
             case "\n", "\r\n", "\r": result += "\\n"
-            default: result.append(character)  // lint:allow switch-default any other character
+            default: result.append(character)
             }
         }
         return result

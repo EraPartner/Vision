@@ -69,7 +69,7 @@ enum DeadDeclarations {
         case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
             UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), 0x80...:
             true
-        default:  // lint:allow switch-default a byte has no exhaustive list of cases
+        default:
             false
         }
     }

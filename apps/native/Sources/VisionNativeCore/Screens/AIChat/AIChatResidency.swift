@@ -10,7 +10,7 @@ public let appleFoundationModel = "apple-foundation"
 /// foreground (one loop), and releases the previous model when the target changes or `stop()` runs.
 /// Does nothing for the Apple Foundation model, a missing model or an unreachable Ollama.
 /// Every call is a best-effort hint: the backend answers 204 even when it cannot act.
-@MainActor public final class AIChatResidency {
+@MainActor public final class AIChatResidency: Sendable {
     /// `WARM_DELAY_MS`.
     public static let warmDelay: Duration = .seconds(2)
     /// `WARM_REFRESH_MS`, under the backend's 10-minute keep_alive.

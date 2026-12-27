@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class TaxDeductionsModel {
+public final class TaxDeductionsModel: Sendable {
     public private(set) var data: TaxDeductionCandidates?
     public private(set) var error: String?
     public private(set) var applyError: String?

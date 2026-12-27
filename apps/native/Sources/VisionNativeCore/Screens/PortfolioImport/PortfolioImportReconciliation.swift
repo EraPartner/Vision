@@ -378,7 +378,7 @@ private enum ImportProof {
             fields.values.allSatisfy { value in
                 switch value {
                 case .null, .number, .string: true
-                default: false
+                case .bool, .array, .object: false
                 }
             })
         if let role = fields["income_recognition_role"], role != .null {

@@ -54,7 +54,7 @@ public struct OperationMetric: Equatable, Sendable, Identifiable {
 /// The state of `/admin/endpoints`: the calls of the app's operations and the filter.
 @MainActor
 @Observable
-public final class EndpointLivenessModel {
+public final class EndpointLivenessModel: Sendable {
     /// Read again after 15 s.
     public let operations: ScreenQuery<[OperationMetric]>
     /// The filter field.

@@ -17,7 +17,9 @@ public enum NativeStatisticsPrintSection: Hashable, Identifiable, Sendable {
         switch self {
         case .pivotTable(let page): return "pivotTable:\(page)"
         case .savedChart(let id): return "savedChart:\(id)"
-        default: return String(describing: self)
+        case .header, .rhythm, .digest, .monthly, .netTrend, .categoryPie, .categoryTrend, .recipients,
+            .yearlyComparison, .yearlySummary, .flow, .customHeader, .customStatus:
+            return String(describing: self)
         }
     }
 }

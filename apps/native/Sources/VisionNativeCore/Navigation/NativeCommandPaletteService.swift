@@ -12,7 +12,7 @@ public protocol NativeCommandPaletteAnswers: Sendable {
         -> NativeCommandPaletteAnswer?
 }
 
-public struct NativeCommandPaletteAnswerProvider: NativeCommandPaletteAnswers {
+public struct NativeCommandPaletteAnswerProvider: NativeCommandPaletteAnswers, Sendable {
     private let evaluate: @Sendable (String, NumberFormat, CurrencyCode, Int) async throws -> NativeCommandPaletteAnswer?
     public init(
         _ evaluate: @escaping @Sendable (String, NumberFormat, CurrencyCode, Int) async throws -> NativeCommandPaletteAnswer?

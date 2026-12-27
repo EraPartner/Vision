@@ -328,7 +328,7 @@ public struct ResearchChartBuilderPresentation: Equatable, Sendable {
         }
     }
 }
-public enum ResearchChartValidation {
+public enum ResearchChartValidation: Sendable {
     static func keys(_ raw: TaxValue, required: Set<String>, optional: Set<String> = []) throws {
         guard let object = raw.objectValue, required.isSubset(of: Set(object.keys)),
             Set(object.keys).isSubset(of: required.union(optional))

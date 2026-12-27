@@ -61,7 +61,7 @@ public struct AccountDetailEntry: Equatable, Sendable, Identifiable {
 /// (Add/Edit account, Reconcile, Set opening balance, Merge, Close, Transfer lots, Delete).
 @MainActor
 @Observable
-public final class AccountsModel {
+public final class AccountsModel: Sendable {
     /// How long the account list stays fresh: two minutes.
     public static let staleAfter: TimeInterval = 120
     /// `QUERY_STALE_TIME_MS.STANDARD` of the portfolio summary.

@@ -21,7 +21,7 @@ extension OpenAPI.BelgianTaxHistoricalCalculation {
 
 /// Which tax year the tax screens show: a requested year is adopted when a snapshot holds it
 /// or it lies within 30 years back and one year ahead of the live year.
-public enum TaxYearSelection {
+public enum TaxYearSelection: Sendable {
     public static let maximumYearsBack = 30
 
     /// The income year running at `date`: Gregorian whatever calendar the Mac uses.

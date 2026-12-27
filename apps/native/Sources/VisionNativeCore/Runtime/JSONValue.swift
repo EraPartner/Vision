@@ -101,7 +101,7 @@ public enum JSONValue: Sendable, Equatable, Codable {
         case .double(let value):
             guard value.rounded() == value, abs(value) < 9.0e15 else { return nil }
             return Int(value)
-        default: return nil
+        case .null, .bool, .string, .array, .object: return nil
         }
     }
 

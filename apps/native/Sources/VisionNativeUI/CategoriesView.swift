@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// subtree count, the Inactive badge, the description and a ••• menu (Edit, Merge category,
 /// Mark inactive / active with an Undo notice, Delete). The View menu holds Show inactive and
 /// Expand all / Collapse all; Add category is the one primary action.
-public struct CategoriesView: View {
+public struct CategoriesView: View, Sendable {
     private let model: CategoriesModel
     private let shell: NativeShellModel
     @State private var selection = ListSelection<CategoryID>()

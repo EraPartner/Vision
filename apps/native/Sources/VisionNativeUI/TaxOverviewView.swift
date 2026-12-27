@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct TaxOverviewView: View {
+public struct TaxOverviewView: View, Sendable {
     let screens: TaxScreens
     let shell: NativeShellModel
     @State private var customize = false

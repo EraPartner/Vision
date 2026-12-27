@@ -13,7 +13,7 @@ public protocol SnapshotRuntime: Sendable {
 /// `captureQuiescentSnapshot` (ADR-207): the backend writer is stopped, so the database
 /// snapshot and the attachments describe one application state. The backend restarts and must reach detailed readiness even when
 /// the capture failed; a failed restart is the error then.
-public enum QuiescentSnapshot {
+public enum QuiescentSnapshot: Sendable {
     public static func capture<T: Sendable>(
         _ runtime: any SnapshotRuntime, _ capture: @Sendable () async throws -> T
     ) async throws -> T {

@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct PortfolioOverviewView: View {
+public struct PortfolioOverviewView: View, Sendable {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
@@ -681,7 +681,7 @@ enum PortfolioOverviewAsset {
         case .metals: VisionSymbol.goldBar
         case .realEstate: "building.2"
         case .savings, .bond: "banknote"
-        default: "chart.line.uptrend.xyaxis"
+        case .stock, .etf, .unknown: "chart.line.uptrend.xyaxis"
         }
     }
     static func color(_ index: Int, theme: VisionTheme) -> Color {

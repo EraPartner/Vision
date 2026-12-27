@@ -3,7 +3,7 @@ public import AppKit
 /// Frozen sections laid out in source order. Short sections begin on a fresh page
 /// when needed; sections taller than the paper continue on the following page.
 @MainActor
-public final class NativePagePrintPagesView: NSView {
+public final class NativePagePrintPagesView: NSView, Sendable {
     private var pageHeight: CGFloat = 1
     private var pageCount = 1
     private var measuredSize: NSSize?

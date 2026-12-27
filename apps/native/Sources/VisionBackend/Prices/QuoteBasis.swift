@@ -64,7 +64,7 @@ enum QuoteBasis {
         case "kinesis":  // lint:allow string-literal-compare the recorded provider name, from the investment column
             let config = PriceProviders.kinesis(investment.settings)
             return !config.needsUsdToEur && differs(PriceProviders.kinesisUnit(config.symbol))
-        default: return false  // lint:allow switch-default a custom address is not converted
+        default: return false
         }
     }
 }

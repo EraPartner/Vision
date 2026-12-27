@@ -5,7 +5,7 @@ import Observation
 /// mouse input, or while the screen is locked, the user is away and interval polls pause until
 /// they are back, as the renderer's `focusManager` goes unfocused. The monitor also feeds the
 /// separate short decorative idle policy and power/thermal state.
-@MainActor @Observable public final class UserPresence {
+@MainActor @Observable public final class UserPresence: Sendable {
     public static let shared = UserPresence()
     /// `USER_IDLE_THRESHOLD_S`.
     public static let awayAfter: TimeInterval = 5 * 60

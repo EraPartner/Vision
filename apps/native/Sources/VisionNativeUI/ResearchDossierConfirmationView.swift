@@ -13,7 +13,7 @@ struct ResearchDossierConfirmationView: View {
         guard let pending = model.pendingReview else { return true }
         switch pending.action {
         case .delete, .restore: return model.busy
-        default: return false
+        case .discardForNew, .discardForSelection, .reload: return false
         }
     }
     var body: some View {

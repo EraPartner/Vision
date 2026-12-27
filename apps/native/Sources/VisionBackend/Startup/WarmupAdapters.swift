@@ -12,7 +12,7 @@ import VisionNativeCore
 /// deliberately keeps none of (`Areas/ExchangeRates.swift`'s port note).
 ///
 /// `BackgroundWork` starts the warmup, once per database file.
-public enum WarmupAdapters {
+public enum WarmupAdapters: Sendable {
     /// `Date.now()`, as the Bun entry points read it.
     static let systemNow: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }
 

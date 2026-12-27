@@ -90,7 +90,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
         if reduceMotion { return nil }
         switch kind {
         case .sideSheet: return .visionCurve(DesignTokens.Ease.outExpo, duration: DesignTokens.Duration.slow)
-        default: return .visionSpring(DesignTokens.Spring.smooth)
+        case .dialog: return .visionSpring(DesignTokens.Spring.smooth)
         }
     }
 

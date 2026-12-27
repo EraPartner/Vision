@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeReportModel {
+@MainActor @Observable public final class NativeReportModel: Sendable {
     public private(set) var type: NativeReportType = .financial
     public private(set) var origin: String?
     public var periodPreset: NativeReportPeriodPreset = .rolling12

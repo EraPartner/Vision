@@ -9,7 +9,7 @@ import Observation
 /// it, and while it exists, leaving the screen asks first.
 @MainActor
 @Observable
-public final class PayeeMergeState {
+public final class PayeeMergeState: Sendable {
     public var isOpen = false
     /// Every payee by name; `nil` until loaded.
     public private(set) var payees: [OpenAPI.Recipient]?

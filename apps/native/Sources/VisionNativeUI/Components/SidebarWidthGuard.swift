@@ -260,7 +260,7 @@ public class SidebarHostingView<Root: View>: NSHostingView<Root> {
 }
 
 /// Hosts the shell.
-public final class ShellHostingView: SidebarHostingView<ShellRootView> {}
+public final class ShellHostingView: SidebarHostingView<ShellRootView>, Sendable {}
 
 /// Hosts the Settings window, whose list of sections is narrower than the shell's sidebar.
 // lint:allow public-sendable a view, main-actor bound and Sendable by that

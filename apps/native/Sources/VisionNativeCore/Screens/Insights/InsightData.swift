@@ -294,7 +294,7 @@ public struct InsightExclusions: Equatable, Sendable {
                 values.allSatisfy({ value in
                     switch value {
                     case .int, .double: return true
-                    default: return false
+                    case .null, .bool, .string, .array, .object: return false
                     }
                 })
             else { return [] }
@@ -383,7 +383,7 @@ public struct InsightWidgetVisibility: Equatable, Sendable {
 }
 
 /// Routes share the web URL contract; a drill keeps complete calendar-month boundaries.
-public enum InsightsRoutes {
+public enum InsightsRoutes: Sendable {
     public static let home = "/"
     public static let statistics = "/statistics"
 

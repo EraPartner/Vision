@@ -575,7 +575,7 @@ enum AnalysisFormulaEngine {
                 case .add: return .decimal(a.plus(b))
                 case .subtract: return .decimal(a.minus(b))
                 case .multiply: return .decimal(a.times(b))
-                default:
+                case .divide, .less, .lessOrEqual, .greater, .greaterOrEqual, .equal, .notEqual:
                     if b.isZero { throw AnalysisFormulaError(.divideByZero, "Division by zero") }
                     return .decimal(try a.dividedBy(b))
                 }
@@ -696,7 +696,10 @@ enum AnalysisFormulaEngine {
                 case .sum: return .decimal(PrecisionDecimal.sum(list))
                 case .average: return .decimal(try PrecisionDecimal.sum(list).dividedBy(PrecisionDecimal(list.count)))
                 case .minimum: return .decimal(list.dropFirst().reduce(first, PrecisionDecimal.min))
-                default: return .decimal(list.dropFirst().reduce(first, PrecisionDecimal.max))
+                case .conditional, .coalesce, .absolute, .round, .year, .month, .dateAdd, .dateDifference, .maximum,
+                    .count, .countIf, .sumIf, .median, .standardDeviation, .variance, .netPresentValue, .presentValue,
+                    .futureValue, .payment:
+                    return .decimal(list.dropFirst().reduce(first, PrecisionDecimal.max))
                 }
             case .countIf, .sumIf:
                 let expectedArity = function == .countIf ? 3 : 4
@@ -785,7 +788,9 @@ enum AnalysisFormulaEngine {
             switch function {
             case .futureValue: return .decimal(other.times(factor).plus(amount.times(annuity)).negated)
             case .presentValue: return .decimal(try other.plus(amount.times(annuity)).negated.dividedBy(factor))
-            default:
+            case .conditional, .coalesce, .absolute, .round, .year, .month, .dateAdd, .dateDifference, .sum, .average,
+                .minimum, .maximum, .count, .countIf, .sumIf, .median, .standardDeviation, .variance,
+                .netPresentValue, .payment:
                 let numerator = amount.times(factor).plus(other).negated
                 if annuity.isZero {
                     // A zero annuity factor is 0 / rate, so it carries the rate's sign.

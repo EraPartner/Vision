@@ -375,7 +375,7 @@ enum SavedChartsArea {
         switch value {
         case .string(let text)?: return ("ts_date(?)", .text(text))
         case .number(let number)?: return ("?", .real(number))
-        default: return ("?", .null)
+        case nil, .null?, .bool?, .array?, .object?: return ("?", .null)
         }
     }
 

@@ -82,7 +82,7 @@ public struct ExportFilters: Equatable, Sendable {
 
 /// `MultiCombobox`'s list rules: a click toggles an item, the picked items list first, and
 /// the search keeps the items whose text contains it (any case).
-public enum MultiSelection {
+public enum MultiSelection: Sendable {
     /// `toggle(v)`: a picked value goes, another one is added at the end.
     public static func toggle<Value: Equatable>(_ value: Value, in selection: [Value]) -> [Value] {
         if selection.contains(value) { return selection.filter { $0 != value } }
@@ -130,7 +130,7 @@ public enum MultiSelection {
 /// Save panel (`downloadBlob`'s name as the suggestion) and writes it.
 @MainActor
 @Observable
-public final class TransactionExportModel {
+public final class TransactionExportModel: Sendable {
     public var filters = ExportFilters()
     /// Show filters / Hide filters.
     public private(set) var showsFilters = false
@@ -341,7 +341,7 @@ public enum SimpleCSVImportKind: String, Sendable, CaseIterable {
 /// result line and the import button.
 @MainActor
 @Observable
-public final class SimpleCSVImportModel {
+public final class SimpleCSVImportModel: Sendable {
     public let kind: SimpleCSVImportKind
     public private(set) var file: ImportFile?
     public var separator = ","

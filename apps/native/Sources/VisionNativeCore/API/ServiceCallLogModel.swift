@@ -3,7 +3,7 @@ public import Observation
 
 /// The admin-mode service-call log (ADR-278): the calls in flight, the newest finished calls and
 /// their metrics, in memory only. Fed by `ServiceCallLog`; nothing is persisted.
-@MainActor @Observable public final class ServiceCallLogModel {
+@MainActor @Observable public final class ServiceCallLogModel: Sendable {
     public enum Tab: String, CaseIterable, Sendable { case calls, metrics }
 
     public struct OperationStats: Equatable, Sendable, Identifiable {

@@ -65,7 +65,7 @@ public struct OwesRecentRow: Equatable, Sendable, Identifiable {
 /// 10 as the table scrolls, searched, filtered and sorted locally).
 @MainActor
 @Observable
-public final class OwesModel {
+public final class OwesModel: Sendable {
     /// `QUERY_STALE_TIME_MS.FREQUENT`.
     public static let staleAfter: TimeInterval = 30
     /// `RECIPIENT_TRANSACTION_PAGE_SIZE`.

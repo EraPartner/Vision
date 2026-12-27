@@ -73,7 +73,7 @@ public protocol DatabaseAdminService: Sendable {
 }
 
 /// The route of a table's editor: `/admin/db/${encodeURIComponent(table)}`.
-public enum TableEditorRoute {
+public enum TableEditorRoute: Sendable {
     public static let maintenancePath = "/admin/db"
     static let prefix = "/admin/db/"
 
@@ -133,7 +133,7 @@ public struct DatabaseTableRow: Equatable, Sendable, Identifiable {
 /// The state of `/admin/db` (`DbMaintenancePage`): `useDbStats()` and the vacuum mutation.
 @MainActor
 @Observable
-public final class DatabaseMaintenanceModel {
+public final class DatabaseMaintenanceModel: Sendable {
     /// What a running vacuum covers.
     public enum VacuumTarget: Equatable, Sendable {
         case all
@@ -229,7 +229,7 @@ public final class DatabaseMaintenanceModel {
 /// The models of `/admin/db` and `/admin/db/:table`.
 @MainActor
 @Observable
-public final class DatabaseScreens {
+public final class DatabaseScreens: Sendable {
     public let maintenance: DatabaseMaintenanceModel
     /// The editor of the table route on screen. It outlives a route change only while it
     /// holds pending changes (the screen moved without the native guard, e.g. from the command

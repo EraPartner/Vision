@@ -12,7 +12,7 @@ struct AnalysisMonitorsStatus: View {
         case .triggered?, .partial?, .stale?: .warning
         case .failed?: .destructive
         case .baseline?, .cooldownPending?: .secondary
-        default: .muted
+        case nil, .unchanged?: .muted
         }
     }
 }

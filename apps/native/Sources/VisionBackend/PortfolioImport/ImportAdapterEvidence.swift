@@ -211,7 +211,7 @@ struct IbkrFundingFacts: Equatable, Sendable {
             switch (kind, cell["value"]) {
             case (.text, .string(let text)?), (.number, .string(let text)?): cells.append((kind, text))
             case (.boolean, .bool?): cells.append((kind, ""))
-            default: return nil
+            case (.text, _), (.number, _), (.boolean, _): return nil
             }
         }
         // movement()

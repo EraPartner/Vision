@@ -115,7 +115,7 @@ public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
 }
 
 /// Discards log lines (tests).
-public struct NullRuntimeLog: RuntimeLogging {
+public struct NullRuntimeLog: RuntimeLogging, Sendable {
     public init() {}
     public func log(_ level: String, _ message: String) {}
 }

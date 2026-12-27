@@ -1,6 +1,6 @@
 public import Foundation
 
-@MainActor public struct NativeReportCallbacks {
+@MainActor public struct NativeReportCallbacks: Sendable {
     public var preferences: @MainActor () -> NativeReportPreferences
     /// The exclusions a financial report sends, resolved at submit exactly as Statistics resolves
     /// them (`homeExclusions(scope: "statistics")`: stored ids plus hidden categories, fetched fresh).

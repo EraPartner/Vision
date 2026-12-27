@@ -4,7 +4,7 @@ public import VisionNativeCore
 
 /// The window content of Vision Native: a native sidebar built from `NavigationRegistry`, and
 /// a detail column that shows the native screen of the current route.
-public struct ShellRootView: View {
+public struct ShellRootView: View, Sendable {
     private let model: NativeShellModel
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -436,7 +436,8 @@ struct NativeSidebar: View {
                 switch direction {
                 case .up: step(-1)
                 case .down: step(1)
-                default: break
+                case .left, .right: break
+                @unknown default: break
                 }
             }
             .accessibilityElement(children: .contain)

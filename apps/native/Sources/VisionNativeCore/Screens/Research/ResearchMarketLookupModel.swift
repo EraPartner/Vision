@@ -41,7 +41,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
         ["1d": 1, "5d": 5, "1mo": 30, "3mo": 91, "6mo": 182, "1y": 365, "5y": 1825][range] ?? 0
     }
 }
-@MainActor @Observable public final class ResearchMarketLookupModel {
+@MainActor @Observable public final class ResearchMarketLookupModel: Sendable {
     public let search: ResearchSearchModel
     public let mapping: ResearchMarketMappingModel
     public let action: ResearchMarketActionModel
@@ -323,7 +323,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
                 ) { try await service.researchNews(symbol: symbol) }
                 guard stamp == detailRevision else { return }
                 news = data
-            default:
+            case .fundamentals:
                 let data: ResearchSnapshot<ResearchScorecardData?> = try await cache.request(
                     key: ResearchReadKey.scorecard(symbol: symbol), freshFor: ResearchReadCache.providerFreshFor,
                     force: force

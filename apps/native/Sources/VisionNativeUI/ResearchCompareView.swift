@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchCompareView: View {
+public struct ResearchCompareView: View, Sendable {
     @Bindable var model: ResearchCompareModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

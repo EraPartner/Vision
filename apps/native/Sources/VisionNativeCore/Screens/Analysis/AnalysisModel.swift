@@ -11,13 +11,13 @@ public struct AnalysisPreferences: Equatable, Sendable {
     func read() async -> [String]
     func write(_ entries: [String]) async
 }
-@MainActor public final class AnalysisMemorySQLHistoryStore: AnalysisSQLHistoryStore {
+@MainActor public final class AnalysisMemorySQLHistoryStore: AnalysisSQLHistoryStore, Sendable {
     public var entries: [String] = []
     public init() {}
     public func read() async -> [String] { entries }
     public func write(_ entries: [String]) async { self.entries = entries }
 }
-@MainActor public final class AnalysisClosureSQLHistoryStore: AnalysisSQLHistoryStore {
+@MainActor public final class AnalysisClosureSQLHistoryStore: AnalysisSQLHistoryStore, Sendable {
     private let reader: @MainActor () async -> Data?
     private let writer: @MainActor (Data) async -> Void
     public init(read: @escaping @MainActor () async -> Data?, write: @escaping @MainActor (Data) async -> Void) {
@@ -36,7 +36,7 @@ public struct AnalysisPreferences: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class AnalysisModel {
+public final class AnalysisModel: Sendable {
     public var workspace: AnalysisWorkspace = .budgeting {
         didSet {
             if workspace != oldValue {
@@ -593,7 +593,7 @@ public final class AnalysisModel {
             items.allSatisfy({
                 switch $0 {
                 case .array, .object: false
-                default: true
+                case .null, .bool, .number, .string: true
                 }
             })
         else { throw DomainError.validation("analysis.sqlParametersInvalid") }

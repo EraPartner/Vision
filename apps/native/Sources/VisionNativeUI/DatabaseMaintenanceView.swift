@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// `/admin/db` (apps/frontend/src/pages/DbMaintenancePage.tsx) in SwiftUI: the header with
 /// More actions and Vacuum all tables, the two summary cards and the table statistics.
-public struct DatabaseMaintenanceView: View {
+public struct DatabaseMaintenanceView: View, Sendable {
     private let model: DatabaseMaintenanceModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NetWorthView: View {
+public struct NetWorthView: View, Sendable {
     let model: NetWorthModel
     let shell: NativeShellModel
     @State private var connectivity = PortfolioConnectivity()

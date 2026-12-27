@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// All accounts and the Account actions menu, the Balance card with its drift chip and
 /// sparkline, the Holdings card of a portfolio account, the upcoming planned rows, the
 /// running-balance ledger (with the `?since=` banner and Load more) and the Details card.
-public struct AccountDetailView: View {
+public struct AccountDetailView: View, Sendable {
     private let model: AccountsModel
     private let shell: NativeShellModel
     private let accountId: AccountID

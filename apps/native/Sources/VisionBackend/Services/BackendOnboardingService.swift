@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// The native onboarding service of ADR-275: the bank list, the starter categories and the
 /// first import served from the in-process areas — typed values in and out, `DomainError`
 /// failures, no envelope and no form body.
-public struct BackendOnboardingService: NativeOnboardingService {
+public struct BackendOnboardingService: NativeOnboardingService, Sendable {
     let scope: ServiceScope
 
     public init(dependencies: InProcessBackend.AppDependencies) {

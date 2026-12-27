@@ -101,7 +101,7 @@ enum MarketLookupArea {
         switch raw(request, field) {
         case .string(let text)?: return text
         case nil: return nil
-        default: throw BackendHTTPError.validation(
+        case .null?, .bool?, .number?, .array?, .object?: throw BackendHTTPError.validation(
             "\(field): Invalid input: expected string, received array")
         }
     }
@@ -150,7 +150,7 @@ enum MarketLookupArea {
                 throw BackendHTTPError.validation(Self.intervalMessage)
             }
             return text
-        default:
+        case .null?, .bool?, .number?, .array?, .object?:
             throw BackendHTTPError.validation(Self.intervalMessage)
         }
     }
@@ -262,7 +262,7 @@ final class MarketLookupService: Sendable {
         switch value {
         case .string(let text)?: return .text(text)
         case .null?: return .null
-        default: return nil
+        case nil, .bool?, .number?, .array?, .object?: return nil
         }
     }
 
@@ -271,7 +271,7 @@ final class MarketLookupService: Sendable {
         switch value {
         case .number(let number)?: return .double(number)
         case .null?: return .null
-        default: return nil
+        case nil, .bool?, .string?, .array?, .object?: return nil
         }
     }
 
@@ -467,7 +467,7 @@ final class MarketLookupService: Sendable {
         case .string(let text)?:
             if let milliseconds = Self.parsedDate(text) { return iso(milliseconds) }
             return .string(text)
-        default: return .null
+        case .null?, .bool?, .array?, .object?: return .null
         }
     }
 
@@ -480,7 +480,7 @@ final class MarketLookupService: Sendable {
         case .string(let text)?:
             if let ms = Self.parsedDate(text) { return .double(ms) }
             return .null
-        default:
+        case nil, .null?, .bool?, .array?, .object?:
             return .null
         }
     }
@@ -823,7 +823,7 @@ final class MarketLookupService: Sendable {
         case .string(let text):
             if let ms = Self.parsedDate(text) { return .double(ms) }
             return .null
-        default:
+        case .bool?, .array?, .object?:
             return .null
         }
     }

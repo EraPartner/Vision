@@ -1,7 +1,7 @@
 import Foundation
 
 /// Report presentation only. The backend overview selects and computes every fiscal figure.
-public enum NativeTaxReportContext {
+public enum NativeTaxReportContext: Sendable {
     public static func make(
         overview: TaxValue, requestedYear: Int, projectedProfile: TaxValue?,
         localize: (String) -> String
@@ -116,7 +116,7 @@ public enum NativeTaxReportContext {
 /// without partner B; with partner B it is `married_joint` when `jointFiling` says so, else
 /// `single`, and left out when `jointFiling` is nil. Only the fields the report reads are
 /// projected (ADR-211).
-public enum NativeTaxReportProfile {
+public enum NativeTaxReportProfile: Sendable {
     /// `PRIMARY_ACTIVITY_ID`.
     static let primaryActivityID = "act_A_1"
 
@@ -158,7 +158,7 @@ public enum NativeTaxReportProfile {
     typealias ActivityKind = OpenAPI.BelgianTaxInputPartnerActivity.Kind
 }
 
-@MainActor public struct NativeTaxReportContextService {
+@MainActor public struct NativeTaxReportContextService: Sendable {
     private let overview: @Sendable (Int) async throws -> TaxValue
     private let localize: @MainActor (String) -> String
     private let projectProfile: (@MainActor (TaxValue, Int) async throws -> TaxValue)?

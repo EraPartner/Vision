@@ -61,7 +61,7 @@ enum BulkSelection {
         if isUnset(value) { return nil }
         switch value {
         case .number?, .string?: break
-        default: throw BackendHTTPError.validation("\(field) must be a number")
+        case nil, .null?, .bool?, .array?, .object?: throw BackendHTTPError.validation("\(field) must be a number")
         }
         let number = value?.wireNumber ?? .nan
         guard number.isFinite else {

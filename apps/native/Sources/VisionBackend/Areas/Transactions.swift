@@ -252,7 +252,7 @@ enum TransactionsArea {
         switch value {
         case .string(let text)?: return text
         case nil: return nil
-        default:
+        case .null?, .bool?, .number?, .array?, .object?:
             issues.append("\(field) must be a single value")
             return nil
         }

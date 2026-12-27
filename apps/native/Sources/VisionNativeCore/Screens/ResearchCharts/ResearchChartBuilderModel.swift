@@ -3,7 +3,7 @@ import Observation
 
 public enum ResearchChartStorageStatus: String, Sendable { case loading, saving, saved, failed }
 public enum ResearchChartConfirmation: String, Sendable { case new, share }
-@MainActor @Observable public final class ResearchChartBuilderModel {
+@MainActor @Observable public final class ResearchChartBuilderModel: Sendable {
     public private(set) var library: ResearchChartBuilderLibrary = .empty
     public private(set) var isStorageLoaded = false
     public private(set) var isStorageAction = false

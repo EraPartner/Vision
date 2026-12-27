@@ -5,7 +5,7 @@ public import Foundation
 /// case-insensitive paths, trailing slashes, `+` as a space, malformed escapes, repeated
 /// parameters (the first wins). It writes one canonical spelling. Nothing else knows paths or
 /// query names.
-public enum DestinationURL {
+public enum DestinationURL: Sendable {
     /// Links above this size are refused.
     public static let maximumLength = 2048
     /// Chart Builder shares allow a 20,000-character payload plus the path and other values.
@@ -568,7 +568,7 @@ public enum DestinationURL {
             case 0x30...0x39: return byte - 0x30
             case 0x41...0x46: return byte - 0x41 + 10
             case 0x61...0x66: return byte - 0x61 + 10
-            default: return nil  // lint:allow switch-default any other byte is not a hex digit
+            default: return nil
             }
         }
     }

@@ -1,7 +1,7 @@
 public import Foundation
 
 /// The link paths of the transactions and owes screens, and the new-transaction link.
-public enum TransactionsScreen {
+public enum TransactionsScreen: Sendable {
     public static let path = "/transactions"
     public static let owesPath = "/owes"
     /// `/owes` draws natively (`OwesModel`).
@@ -154,7 +154,7 @@ public enum BannerRecipient: Equatable, Sendable {
 /// `FilterBanner`'s descriptor: the filter label, the scope filters (all of them unless the
 /// label names the single one), the type, the date range and the amount bound, joined with
 /// " · ".
-public enum TransactionFilterDescriptor {
+public enum TransactionFilterDescriptor: Sendable {
     public static func label(
         _ filters: TransactionFilters, recipient: BannerRecipient, settings: NativeAppSettings,
         strings: any Localizing

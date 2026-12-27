@@ -106,7 +106,7 @@ struct NativeSettingsAboutView: View {
         switch updates.applyPhase {
         case .backingUp: return strings.t(.updateBackingUp)
         case .downloading: return strings.t(.updateDownloading)
-        default: return strings.t(.settingsAppRestarting)
+        case .idle, .restarting, .done: return strings.t(.settingsAppRestarting)
         }
     }
 

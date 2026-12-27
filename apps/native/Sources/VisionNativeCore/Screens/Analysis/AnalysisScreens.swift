@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class AnalysisScreens {
+public final class AnalysisScreens: Sendable {
     public let workspace: AnalysisModel
     public let workbench: AnalysisWorkbenchModel
     public var model: AnalysisModel { workspace }

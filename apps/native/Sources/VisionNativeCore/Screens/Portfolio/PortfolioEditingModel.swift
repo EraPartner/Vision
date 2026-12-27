@@ -9,7 +9,7 @@ public enum PortfolioEditingConfirmation: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class PortfolioEditingModel {
+public final class PortfolioEditingModel: Sendable {
     public var investmentDraft: PortfolioInvestmentDraft?
     public var tradeDraft: PortfolioTradeDraft?
     public private(set) var presentation: PortfolioEditingPresentation?

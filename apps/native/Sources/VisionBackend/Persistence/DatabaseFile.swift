@@ -17,7 +17,7 @@ public import VisionNativeCore
 ///   removes a partial one.
 ///
 /// Every report carries `tableCounts`, the row count of every table.
-public enum DatabaseFile {
+public enum DatabaseFile: Sendable {
     /// `verifyDatabaseFile(file)`.
     public static func verify(_ file: String, migrationsDirectory: String) throws -> DatabaseFileReport {
         guard FileManager.default.fileExists(atPath: file) else { throw MigrationError("\(file) does not exist") }
@@ -114,7 +114,7 @@ public enum DatabaseFile {
     }
 
     /// The `DatabaseFileOperations` the native runtime runs its database commands through.
-    public struct Operations: DatabaseFileOperations {
+    public struct Operations: DatabaseFileOperations, Sendable {
         public init() {}
 
         public func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {

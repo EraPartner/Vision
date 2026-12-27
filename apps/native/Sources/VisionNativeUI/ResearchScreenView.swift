@@ -52,7 +52,7 @@ struct ResearchScreenView: View {
             ResearchWatchlistView(model: screens.watchlist, shell: shell)
         case .researchCompare:
             ResearchCompareView(model: screens.compare, shell: shell)
-        default:
+        default:  // lint:allow switch-default this view is only made for the five research screens above
             EmptyView()
         }
     }

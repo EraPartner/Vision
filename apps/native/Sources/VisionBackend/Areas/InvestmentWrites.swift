@@ -435,7 +435,7 @@ enum InvestmentWrites {
             return .text(
                 try ExactDecimal.parse(SQLArguments.wireText(number))
                     .coerced(precision: precision, scale: scale).description)
-        default:
+        case .bool?, .array?, .object?:
             return try SQLArguments.loose(value)
         }
     }

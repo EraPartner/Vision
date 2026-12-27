@@ -12,7 +12,7 @@ import VisionNativeCore
 /// instance (the pg driver's shape) cannot arrive over JSON; a string the TypeScript would
 /// hand to `new Date` after the month forms fail is host-timezone-dependent there and reads
 /// as no month here.
-public enum BelgianInflation {
+public enum BelgianInflation: Sendable {
     /// `BelgianInflationRate`.
     public struct Rate: Equatable, Sendable {
         public let month: String
@@ -46,7 +46,7 @@ public enum BelgianInflation {
         case .string(let text):
             let normalized = TextWhitespace.trim(text).lowercased()
             return normalized == "true" || normalized == "1"  // lint:allow string-literal-compare the truthy strings of `isTruthy`
-        default: return false
+        case .null, .array, .object: return false
         }
     }
 
@@ -56,7 +56,7 @@ public enum BelgianInflation {
         case .null, .bool(false): return true
         case .number(let number): return number == 0 || number.isNaN
         case .string(let text): return text.isEmpty
-        default: return false
+        case .bool(true), .array, .object: return false
         }
     }
 
@@ -83,7 +83,7 @@ public enum BelgianInflation {
             guard !trimmed.isEmpty else { return nil }
             let parsed = NumberText.fromString(trimmed)
             return parsed.isFinite ? parsed : nil
-        default: return nil
+        case .null, .bool, .array, .object: return nil
         }
     }
 
@@ -125,7 +125,7 @@ public enum BelgianInflation {
         if let month = normalizeMonthInput(value) { return month }
         switch value {
         case .number(let epochMs): return utcMonth(epochMs: epochMs)
-        default: return nil
+        case .null, .bool, .string, .array, .object: return nil
         }
     }
 
@@ -248,7 +248,7 @@ public enum BelgianInflation {
     private static func isObjectLike(_ value: WireValue) -> Bool {
         switch value {
         case .array, .object: return true
-        default: return false
+        case .null, .bool, .number, .string: return false
         }
     }
 
@@ -264,12 +264,12 @@ public enum BelgianInflation {
             let looksLikeRow = values.contains { value in
                 switch value {
                 case .string, .number: return true
-                default: return false
+                case .null, .bool, .array, .object: return false
                 }
             }
             let nestedRows = objectValues.flatMap(extractObjectRows)
             return looksLikeRow ? [object] + nestedRows : nestedRows
-        default:
+        case .null, .bool, .number, .string:
             return []
         }
     }
@@ -364,7 +364,7 @@ public enum BelgianInflation {
         case .array(let items):
             guard index == index.rounded(), index >= 0, index < Double(items.count) else { return nil }
             return items[Int(index)]
-        default:
+        case .null, .bool, .number, .string:
             return nil
         }
     }

@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// (double-click or Edit: name, notes and the default category), each row's ••• menu (Edit,
 /// Match rules, Unlink, Mark inactive / active with Undo, Delete), the View menu (Show
 /// inactive, Uncategorized only), the More actions menu (Merge payees) and Add payee.
-public struct RecipientsView: View {
+public struct RecipientsView: View, Sendable {
     private let model: RecipientsModel
     @State private var compactTable = false
     @State private var showSecondaryColumns = false

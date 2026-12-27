@@ -4,7 +4,7 @@ public import AppKit
 /// Builders must create a new view each time: headers repeat and an exceptionally
 /// tall row may need more than one clipped continuation view.
 @MainActor
-public struct NativePagePrintRow {
+public struct NativePagePrintRow: Sendable {
     let makeView: @MainActor (CGFloat) -> NSView
 
     public init(_ makeView: @escaping @MainActor (CGFloat) -> NSView) {
@@ -17,7 +17,7 @@ public struct NativePagePrintRow {
 /// reuse those widths in every header, row and footer builder. Pagination never
 /// queries a model or infers column widths from an individual page's subset of rows.
 @MainActor
-public final class NativePagePrintTableBlock: NSView {
+public final class NativePagePrintTableBlock: NSView, Sendable {
     let header: NativePagePrintRow
     let rows: [NativePagePrintRow]
     let footer: NativePagePrintRow?

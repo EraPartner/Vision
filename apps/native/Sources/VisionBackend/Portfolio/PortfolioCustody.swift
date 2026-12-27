@@ -141,7 +141,8 @@ enum PortfolioCustody {
                     row.amount = .number(0)
                     partitions.push(key, row)
                 }
-            default:
+            case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .merger, .spinoff, .transferIn,
+                .transferOut, .assetFee, .unitReversal, .assetTransfer, .assetAdjustment, .other:
                 partitions.push(key, txn)
             }
         }
@@ -459,7 +460,8 @@ enum PortfolioCustody {
                     residual.amount = .number(0)
                     partitions.push(key, residual)
                 }
-            default:
+            case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .merger, .spinoff, .transferIn,
+                .transferOut, .assetFee, .unitReversal, .other:
                 partitions.push(key, row)
             }
         }
@@ -653,7 +655,8 @@ extension PortfolioCore {
                     heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
                 case .split:
                     if heldUnits.gt(PrecisionDecimal.zero), units.gt(PrecisionDecimal.zero) { heldUnits = units }
-                default:
+                case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .returnOfCapital, .merger,
+                    .spinoff, .assetTransfer, .assetAdjustment, .other:
                     break
                 }
             }
@@ -682,7 +685,8 @@ extension PortfolioCore {
                 heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
             case .split:
                 if heldUnits.gt(PrecisionDecimal.zero), units.gt(PrecisionDecimal.zero) { heldUnits = units }
-            default:
+            case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .returnOfCapital, .merger, .spinoff,
+                .assetTransfer, .assetAdjustment, .other:
                 break
             }
         }

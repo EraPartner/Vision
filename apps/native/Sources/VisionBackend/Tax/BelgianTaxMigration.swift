@@ -67,7 +67,7 @@ enum HouseholdMigration {
         case .selfEmployedProfits: return ("self_employed", "profits")
         case .selfEmployedFees: return ("self_employed", "fees")
         case .pension: return ("retired", nil)
-        default: return ("other", nil)
+        default: return ("other", nil)  // lint:allow switch-default the value is open: a stored one the app does not know is kept
         }
     }
 
@@ -131,7 +131,7 @@ enum HouseholdMigration {
         switch value {
         case .array: return value
         case .string(let text): return .array(text.map { .string(String($0)) })
-        default: throw BelgianTaxError.malformed("taxIncomeCategoryIds")
+        case .null, .bool, .number, .object: throw BelgianTaxError.malformed("taxIncomeCategoryIds")
         }
     }
 

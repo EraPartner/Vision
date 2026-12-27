@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioImportHistoryModel {
+public final class PortfolioImportHistoryModel: Sendable {
     public static let pageSize = 10
     public private(set) var page: PortfolioImportBatchPage?
     public private(set) var offset = 0

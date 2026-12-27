@@ -205,7 +205,7 @@ extension QuoteBackfill {
             switch outcome {
             case .backed(let hasHistory): if hasHistory { withHistory += 1 }
             case .failed: failed += 1
-            default: break
+            case .refreshed, .dense, .filled, .contractViolation: break
             }
         }
 
@@ -255,7 +255,7 @@ extension QuoteBackfill {
             switch outcome {
             case .refreshed: refreshed += 1
             case .failed: failed += 1
-            default: break
+            case .backed, .dense, .filled, .contractViolation: break
             }
         }
         return (refreshed, failed)

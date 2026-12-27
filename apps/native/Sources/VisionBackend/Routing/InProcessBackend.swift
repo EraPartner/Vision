@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// The operations the Swift backend serves in-process (ADR-270, ADR-272): every operation the
 /// app calls. Moving an operation is one reviewed change: its id here and its handler in
 /// `InProcessBackend.live`. A request no operation serves fails as backend-unavailable.
-public enum PortedOperations {
+public enum PortedOperations: Sendable {
     public static let ids: Set<String> = [
         "getTags", "createTag", "getSettings", "getSetting", "saveSetting", "saveSettings", "getExchangeRates",
         "refreshExchangeRates", "getAccountTotals", "getAccounts", "getBankBalances", "createAccount", "updateAccount", "deleteAccount",

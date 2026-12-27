@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeSettingsBehaviorView: View {
+public struct NativeSettingsBehaviorView: View, Sendable {
     let model: NativeSettingsModel
     let shell: NativeShellModel
     public init(model: NativeSettingsModel, shell: NativeShellModel) {

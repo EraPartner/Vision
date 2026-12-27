@@ -12,7 +12,7 @@ public struct AnalysisInterchangeError: Error, LocalizedError, Equatable, Sendab
 /// export) and the Express layer that the removed `/api/analysis/interchange/*` routes added on top
 /// (size limits, workbook attachment inference, export snapshot validation). Pure and deterministic:
 /// no network, no database, no formula evaluation.
-public enum AnalysisInterchange {
+public enum AnalysisInterchange: Sendable {
     public static let scenarioCSVMaxBytes = 1_000_000
     public static let workbookMaxBytes = 10_000_000
     static let csvContentType = "text/csv"
@@ -294,7 +294,7 @@ public enum AnalysisInterchange {
         var safeNumeric = false
         switch value {
         case .number, .bool: safeNumeric = true
-        default: safeNumeric = isStrictNumeric(raw)
+        case .null, .string, .array, .object: safeNumeric = isStrictNumeric(raw)
         }
         let guarded = safeNumeric ? raw : neutralizeFormula(raw)
         if guarded.unicodeScalars.contains(where: { $0 == "\"" || $0 == "," || $0 == "\n" || $0 == "\r" }) {
@@ -349,7 +349,7 @@ public enum AnalysisInterchange {
             case .number(let number)?:
                 inferred = number.isFinite && number == number.rounded() && abs(number) <= 9_007_199_254_740_991
                     ? "integer" : "decimal"
-            default: inferred = "string"
+            case nil, .null?, .string?, .array?, .object?: inferred = "string"
             }
             return "\(id):\(inferred):unit-unavailable:runtime-inferred"
         }
@@ -428,7 +428,7 @@ public enum AnalysisInterchange {
                 switch member.value {
                 case .string, .bool, .null: continue
                 case .number(let number) where number.isFinite: continue
-                default: throw fail("Analysis export formulaSummaries are invalid")
+                case .number, .array, .object: throw fail("Analysis export formulaSummaries are invalid")
                 }
             }
         }

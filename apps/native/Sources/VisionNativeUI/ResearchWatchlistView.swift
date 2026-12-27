@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchWatchlistView: View {
+public struct ResearchWatchlistView: View, Sendable {
     let model: ResearchWatchlistModel
     let shell: NativeShellModel
     @Environment(\.scenePhase) private var scenePhase

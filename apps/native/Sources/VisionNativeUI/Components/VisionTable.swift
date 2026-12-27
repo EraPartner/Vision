@@ -181,7 +181,7 @@ struct VisionTableLayout: Layout {
                 switch columns[column] {
                 case .trailing: offset = width - size.width
                 case .center: offset = (width - size.width) / 2
-                default: offset = 0
+                default: offset = 0  // lint:allow switch-default HorizontalAlignment is a struct with custom values
                 }
                 subviews[index].place(
                     at: CGPoint(x: x + max(0, offset), y: bounds.minY + row.top + (row.height - size.height) / 2),

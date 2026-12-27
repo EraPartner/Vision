@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchChartBuilderView: View {
+public struct ResearchChartBuilderView: View, Sendable {
     @Bindable var model: ResearchChartBuilderModel
     let shell: NativeShellModel
     @State private var showsOptions = false
@@ -173,7 +173,7 @@ public struct ResearchChartBuilderView: View {
         switch model.storageStatus {
         case .saved: "research.builder.savedLocally"
         case .failed: "research.builder.storageFailed"
-        default: "research.builder.savingLocally"
+        case .loading, .saving: "research.builder.savingLocally"
         }
     }
     private var oscillator: some View {

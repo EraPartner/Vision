@@ -3,8 +3,8 @@ import Observation
 
 /// Sonner's app-lifetime notices and the web's one-slot Undo registry. Screens own
 /// write semantics; this host owns deadlines and consumes an action before awaiting it.
-@MainActor @Observable public final class NativeNoticeCenter {
-    public struct Entry: Identifiable {
+@MainActor @Observable public final class NativeNoticeCenter: Sendable {
+    public struct Entry: Identifiable, Sendable {
         public let id: UUID
         public let notice: ScreenNotice
         public let expiresAt: Date

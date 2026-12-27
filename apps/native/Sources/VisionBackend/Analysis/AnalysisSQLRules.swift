@@ -405,14 +405,14 @@ enum AnalysisSQLRules {
         for item in items {
             switch item {
             case .null, .string, .number, .bool: continue
-            default: throw Violation(message: "SQL parameters must be scalar values")
+            case .array, .object: throw Violation(message: "SQL parameters must be scalar values")
             }
         }
         return try items.map { item in
             switch item {
             case .bool(let flag): return .number(flag ? 1 : 0)
             case .number(let number) where number.isNaN: throw Violation(message: "NaN cannot be bound to SQLite")
-            default: return item
+            case .null, .number, .string, .array, .object: return item
             }
         }
     }

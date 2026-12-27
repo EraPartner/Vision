@@ -24,7 +24,7 @@ public enum CanvasTextHaloScope: Sendable {
 
 /// The dark-mode `text-shadow` in `--background` that keeps text legible over the aurora
 /// (index.css "Canvas-text legibility guarantee" and `.dark.fx-full h1`). Light mode needs none.
-public struct VisionCanvasTextHalo: ViewModifier {
+public struct VisionCanvasTextHalo: ViewModifier, Sendable {
     public let scope: CanvasTextHaloScope
     @Environment(\.visionTheme) private var theme
     @Environment(\.visionFullEffects) private var fullEffects

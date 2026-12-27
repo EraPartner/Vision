@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisResultView: View {
+public struct AnalysisResultView: View, Sendable {
     let model: AnalysisWorkspaceModel
     let shell: NativeShellModel
     let focusRequest: Int

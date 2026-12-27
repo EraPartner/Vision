@@ -4,7 +4,7 @@ import Foundation
 /// Puts a report on A4 pages: what stands where, in CSS pixels from the top left. The drawing
 /// itself needs the system's fonts and is in `VisionNativeUI`; everything about pages is here,
 /// where it is tested without them.
-public struct NativeReportLayout {
+public struct NativeReportLayout: Sendable {
     public static let pageWidth = 794.0
     public static let pageHeight = 1123.0
     static let margin = 52.0

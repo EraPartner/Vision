@@ -486,7 +486,7 @@ enum AggregationsArea {
             let balance: Double
             switch object["balance"] {
             case .number(let value): balance = value
-            default: balance = 0
+            case nil, .null?, .bool?, .string?, .array?, .object?: balance = 0
             }
             readings.append((currency, balance, date))
         }

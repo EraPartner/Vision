@@ -2,7 +2,7 @@ public import VisionNativeCore
 
 /// The lists every form and filter picks from, and the command palette's search (ADR-275). Each
 /// one is a read of the service that owns the records.
-public struct BackendPickerService: PickerDataService, NativeCommandPaletteService {
+public struct BackendPickerService: PickerDataService, NativeCommandPaletteService, Sendable {
     private let recipients: BackendRecipientsService
     private let accounts: BackendAccountsService
     private let categories: BackendCategoriesService

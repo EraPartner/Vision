@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ResearchScreens {
+@MainActor @Observable public final class ResearchScreens: Sendable {
     public let home: ResearchHomeModel
     public let markets: ResearchMarketsModel
     public let lookup: ResearchMarketLookupModel
@@ -59,7 +59,12 @@ import Observation
         case .researchMarketLookup(let state): await lookup.load(state, force: force)
         case .researchWatchlist: await watchlist.load(force: force)
         case .researchCompare(let state): await compare.load(state, force: force)
-        default: return
+        case .home, .transactions, .owes, .accounts, .accountDetail, .plannedPayments, .categories, .recipients,
+            .statistics, .tax, .importExport, .importReview, .portfolio, .portfolioHoldings, .rebalance, .netWorth,
+            .portfolioTax, .portfolioImport, .portfolioImportReview, .analysis, .analysisMonitors, .researchForecast,
+            .researchChartBuilder, .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor,
+            .providerHealth, .endpointLiveness, .exchangeRates:
+            return
         }
         guard visit == visitRevision else { return }
     }
@@ -78,7 +83,13 @@ import Observation
             if !watchlistAdd.isSubmitting { watchlistAdd.close() }
         case .researchWatchlist: watchlist.didDisappear()
         case .researchCompare: compare.didDisappear()
-        default: break
+        case nil, .home?, .statistics?, .tax?, .portfolio?, .portfolioHoldings?, .rebalance?, .netWorth?,
+            .portfolioTax?, .portfolioImport?, .portfolioImportReview?, .analysis?, .analysisMonitors?,
+            .researchForecast?, .researchChartBuilder?, .researchDossiers?, .aiChat?, .adminOverview?,
+            .databaseMaintenance?, .tableEditor?, .providerHealth?, .endpointLiveness?, .exchangeRates?,
+            .plannedPayments?, .importExport?, .importReview?, .transactions?, .owes?, .accounts?, .accountDetail?,
+            .categories?, .recipients?:
+            break
         }
     }
     public func invalidate() {
@@ -90,7 +101,12 @@ import Observation
         case .researchMarketLookup: lookup.invalidate()
         case .researchWatchlist: watchlist.invalidate()
         case .researchCompare: compare.invalidate()
-        default: return
+        case .home, .statistics, .tax, .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax,
+            .portfolioImport, .portfolioImportReview, .analysis, .analysisMonitors, .researchForecast,
+            .researchChartBuilder, .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor,
+            .providerHealth, .endpointLiveness, .exchangeRates, .plannedPayments, .importExport, .importReview,
+            .transactions, .owes, .accounts, .accountDetail, .categories, .recipients:
+            return
         }
         Task { [weak self] in
             guard let self, activeDestination == destination else { return }

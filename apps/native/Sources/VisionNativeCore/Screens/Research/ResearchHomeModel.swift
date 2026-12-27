@@ -10,7 +10,7 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
         self.label = label
     }
 }
-@MainActor @Observable public final class ResearchHomeModel {
+@MainActor @Observable public final class ResearchHomeModel: Sendable {
     public static let benchmarkDefinitions: [ResearchBenchmark] = [
         .init(symbol: "^GSPC", label: "S&P 500"), .init(symbol: "^STOXX50E", label: "Euro Stoxx 50"),
         .init(symbol: "^FTSE", label: "FTSE 100"), .init(symbol: "^BFX", label: "BEL 20"),

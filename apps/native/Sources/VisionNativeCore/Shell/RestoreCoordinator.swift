@@ -23,7 +23,7 @@ public import Foundation
 ///
 /// A failure in step 2 leaves the old data and the same screens. After it the data is the
 /// backup's, so the new screens come in any case; what went wrong in step 3 is a notice on them.
-@MainActor public final class RestoreCoordinator {
+@MainActor public final class RestoreCoordinator: Sendable {
     private let backups: BackupService
     private let settings: any NativeSettingsService
     private let strings: @MainActor () -> any Localizing

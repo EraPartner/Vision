@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// exports, the server-paged table with search, sort, column filters, inline editing and row
 /// menus, and the inspector docked beside the table on a wide window or in a sheet. Delete
 /// asks in an alert and offers Undo in a notice; Quick Look opens as a sheet.
-public struct TransactionsView: View {
+public struct TransactionsView: View, Sendable {
     private let model: TransactionsModel
     private let shell: NativeShellModel
     /// The breakpoint the page width reaches.

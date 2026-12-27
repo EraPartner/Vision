@@ -131,7 +131,7 @@ enum AnalysisWorkbook {
         case .bool(let flag)?: return flag
         case .number(let number)?: return number != 0 && !number.isNaN
         case .string(let text)?: return !text.isEmpty
-        default: return true
+        case .array?, .object?: return true
         }
     }
 

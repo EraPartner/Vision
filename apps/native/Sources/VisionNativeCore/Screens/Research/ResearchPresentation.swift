@@ -12,7 +12,7 @@ public struct ResearchPresentationError: Error, LocalizedError, Equatable, Senda
 /// its arithmetic with IEEE-754 doubles (no decimal.js, no banker's rounding; `Math.round` rounds
 /// halves toward +Infinity), so this port uses `Double` in the same operation order and renders
 /// results as the numbers `JSON.stringify` would print. Pure and deterministic.
-public enum ResearchPresentation {
+public enum ResearchPresentation: Sendable {
     /// The `{ kind, result }` envelope the route returned for a submitted-data snapshot.
     public static func compute(_ input: TaxValue) throws -> TaxValue {
         let root = Reader(input, path: "input")

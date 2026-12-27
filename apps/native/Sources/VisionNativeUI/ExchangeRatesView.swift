@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// `/admin/exchange-rates` (apps/frontend/src/pages/admin/ExchangeRatesPage.tsx) in
 /// SwiftUI, with the parity rows of docs/reference/native-parity/admin.md.
-public struct ExchangeRatesView: View {
+public struct ExchangeRatesView: View, Sendable {
     private let model: ExchangeRatesModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

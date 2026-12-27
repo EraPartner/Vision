@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Renders validated backend evidence; financial decisions and amounts remain server-owned.
-public struct PortfolioImportReconciliationView: View {
+public struct PortfolioImportReconciliationView: View, Sendable {
     let model: PortfolioImportSessionModel
     let shell: NativeShellModel
     @State private var evidenceExpanded = false
@@ -252,7 +252,7 @@ private struct PortfolioImportEvidenceView: View {
         case .string(let raw): return raw
         case .number(let raw): return NSDecimalNumber(decimal: raw).stringValue
         case .bool(let raw): return String(raw)
-        default: return "—"
+        case .null, .array, .object: return "—"
         }
     }
 }

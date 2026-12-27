@@ -206,7 +206,7 @@ public enum TransactionColumn: String, CaseIterable, Sendable {
         case .currency: return .currency
         case .runningBalance: return .runningBalance
         case .isActive: return .isActive
-        default: return nil
+        case .date, .recipient, .category, .bank, .amount: return nil
         }
     }
 
@@ -340,7 +340,7 @@ public struct TransactionColumnVisibility: Equatable, Sendable {
 
 /// `categoryColorIndex`: the chart token (0 to 7) of a category's root, by a stable string
 /// hash, so a category keeps its hue on every screen; `nil` without a root (muted).
-public enum CategoryColor {
+public enum CategoryColor: Sendable {
     public static let tokenCount = 8
 
     public static func index(_ category: String) -> Int? {

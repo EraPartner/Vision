@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct PortfolioTaxView: View {
+public struct PortfolioTaxView: View, Sendable {
     let model: PortfolioTaxModel
     let tax: TaxScreens
     let shell: NativeShellModel

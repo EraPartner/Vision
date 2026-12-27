@@ -117,7 +117,7 @@ private final class PipeCollector: @unchecked Sendable {
 /// Runs short-lived tools (`initdb`, `psql`, `pg_ctl`, `ps`) with `Foundation.Process`.
 /// A timeout or task cancellation sends `SIGTERM`, then `SIGKILL` after `killGrace`;
 /// output still open after exit is read for at most `drainGrace`.
-public struct FoundationProcessRunner: ProcessRunning {
+public struct FoundationProcessRunner: ProcessRunning, Sendable {
     public static let killGrace: TimeInterval = 2
     public static let drainGrace: TimeInterval = 2
 
@@ -207,7 +207,7 @@ public struct FoundationProcessRunner: ProcessRunning {
 }
 
 /// `kill(2)` based PID checks and signals.
-public struct DarwinProcessControl: ProcessControlling {
+public struct DarwinProcessControl: ProcessControlling, Sendable {
     public init() {}
 
     public func exists(_ pid: Int32) -> Bool {
@@ -222,7 +222,7 @@ public struct DarwinProcessControl: ProcessControlling {
     }
 }
 
-public struct SystemClock: RuntimeClock {
+public struct SystemClock: RuntimeClock, Sendable {
     public init() {}
 
     public func now() -> Date { Date() }
@@ -233,7 +233,7 @@ public struct SystemClock: RuntimeClock {
 }
 
 /// `SecRandomCopyBytes` for secrets and nonces.
-public struct SecureRandomSource: RandomSource {
+public struct SecureRandomSource: RandomSource, Sendable {
     public init() {}
 
     public func hex(byteCount: Int) -> String {
@@ -245,7 +245,7 @@ public struct SecureRandomSource: RandomSource {
 }
 
 /// `FileManager` and POSIX calls on the local disk.
-public struct LocalFileSystem: RuntimeFileSystem {
+public struct LocalFileSystem: RuntimeFileSystem, Sendable {
     public init() {}
 
     private var manager: FileManager { FileManager.default }
@@ -257,7 +257,7 @@ public struct LocalFileSystem: RuntimeFileSystem {
         case .typeRegular?: return FileInfo(kind: .file, size: size)
         case .typeDirectory?: return FileInfo(kind: .directory)
         case .typeSymbolicLink?: return FileInfo(kind: .symlink)
-        default: return FileInfo(kind: .other)
+        default: return FileInfo(kind: .other)  // lint:allow switch-default FileAttributeType is a struct with open values
         }
     }
 

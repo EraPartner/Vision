@@ -41,7 +41,7 @@ public enum DatabaseSwitchState: Sendable, Equatable {
 /// database generation switch used by Demo seeding and restore, and the attachment switch
 /// used by backup and restore. A Bun backend an older version left running is stopped, never
 /// adopted.
-public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
+public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime, Sendable {
     public nonisolated let layout: RuntimeLayout
     public nonisolated let names: RuntimeNames
     /// The verified payload root (`VISION_RUNTIME_ROOT` for the backend).

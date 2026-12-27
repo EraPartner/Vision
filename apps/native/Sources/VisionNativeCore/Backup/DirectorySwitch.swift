@@ -22,7 +22,7 @@ public struct DirectorySwitchToken: Codable, Equatable, Sendable {
 /// The attachment-directory switch of `packaging/electron/runtime/native.ts`
 /// (`directoryFingerprint`, `atomicReplaceDirectory`, `rollbackDirectorySwitch`,
 /// `finalizeDirectorySwitch`) on the real file system.
-public enum DirectorySwitch {
+public enum DirectorySwitch: Sendable {
     public enum RollbackResult: Equatable, Sendable {
         case nothingToRollback
         case rolledBack(preservedFailedDirectory: String)

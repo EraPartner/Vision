@@ -63,7 +63,7 @@ public struct PortfolioBrokerSubtotal: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class PortfolioModel {
+public final class PortfolioModel: Sendable {
     public private(set) var summary: PortfolioSummaryData? {
         didSet { rebuildActive() }
     }

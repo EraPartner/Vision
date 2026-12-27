@@ -1,7 +1,7 @@
 public import Foundation
 
 /// The option lists of the Add / Edit account sheet (AddAccountDialog.tsx).
-public enum AccountOptions {
+public enum AccountOptions: Sendable {
     /// `SUPPORTED_CURRENCIES` (apps/frontend/src/utils/currency.ts).
     public static let currencies: [CurrencyCode] = [
         "EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "BGN",
@@ -295,7 +295,7 @@ public struct AccountFormDraft: Equatable, Sendable {
 }
 
 /// Money arithmetic of the reconcile and close dialogs.
-public enum AccountMoney {
+public enum AccountMoney: Sendable {
     /// `DRIFT_EPSILON`: a difference below half a cent is already reconciled.
     public static let epsilon = Decimal(string: "0.005") ?? 0
 

@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// App-lifetime streams and conversation cache; page navigation never cancels a turn.
-@MainActor @Observable public final class AIChatStreamStore {
+@MainActor @Observable public final class AIChatStreamStore: Sendable {
     public private(set) var snapshots: [AiConversationID: AIChatStreamSnapshot] = [:]
     public private(set) var details: [AiConversationID: AIChatConversationDetail] = [:]
     public private(set) var detailDates: [AiConversationID: Date] = [:]

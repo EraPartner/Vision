@@ -123,7 +123,7 @@ public struct WarmupDailyJobs: Sendable {
 /// the chain-tagged trace (`parity/plans/warmup-run.jsonl`, replayed by
 /// `WarmupRunParityTests`) answers in causal order per chain without pinning one
 /// runtime's cross-chain interleaving.
-public enum WarmupTasks {
+public enum WarmupTasks: Sendable {
     public static let twelveHoursMs: Double = 12 * 60 * 60 * 1000
     public static let oneHourMs: Double = 60 * 60 * 1000
     public static let dailyJobPollMs: Double = 60 * 1000

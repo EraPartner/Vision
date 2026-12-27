@@ -91,7 +91,7 @@ public struct AddTransactionDraft: Equatable, Sendable {
 /// when the sheet closes without adding; a successful add resets it.
 @MainActor
 @Observable
-public final class AddTransactionModel {
+public final class AddTransactionModel: Sendable {
     /// `maxLength` of the inputs.
     public nonisolated static let currencyMaxLength = 10
     public nonisolated static let memoMaxLength = 500

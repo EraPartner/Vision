@@ -45,7 +45,7 @@ public struct ScreenNotice: Equatable, Sendable, Identifiable {
 /// mutation of `ExchangeRatesPage`.
 @MainActor
 @Observable
-public final class ExchangeRatesModel {
+public final class ExchangeRatesModel: Sendable {
     public enum Phase: Equatable, Sendable {
         /// Nothing requested yet.
         case idle

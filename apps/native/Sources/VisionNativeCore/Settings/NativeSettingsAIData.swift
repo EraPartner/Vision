@@ -49,7 +49,7 @@ public struct NativeSettingsAIProviderStatuses: Codable, Equatable, Sendable {
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
 }
-public enum NativeSettingsAIText {
+public enum NativeSettingsAIText: Sendable {
     /// ECMAScript trim, including BOM but excluding NEL.
     public static func trim(_ value: String) -> String {
         value.trimmingCharacters(

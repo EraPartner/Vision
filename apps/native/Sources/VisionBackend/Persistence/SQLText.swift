@@ -5,7 +5,7 @@ import Synchronization
 /// `apps/node-backend/src/database/sqlite/text.ts` (ADR-263, ADR-270). LIKE/ILIKE, POSIX
 /// regular expressions, pg_trgm similarity and C-collation ordering. Case folding and "is
 /// this a letter" tests are ASCII-only, as in PostgreSQL's C locale; ILIKE folds every alphabet.
-public enum SQLText {
+public enum SQLText: Sendable {
     static func asciiLower(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { asciiLower($0) }))
     }

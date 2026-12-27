@@ -19,7 +19,7 @@ public import Foundation
 ///
 /// Runs on the Mac that has the apps installed. VISION_DATA_HOME overrides the home directory
 /// (tests).
-public enum NativeData {
+public enum NativeData: Sendable {
     public struct AppData: Equatable, Sendable {
         /// The app's name in /Applications and its Application Support folder.
         public let name: String

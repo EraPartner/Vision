@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class TaxProfileModel {
+public final class TaxProfileModel: Sendable {
     public private(set) var draft = TaxProfileDraft(value: .object([:]))
     public var step: TaxProfileStep = .household
     public var selectedPartner = TaxPartnerID.a

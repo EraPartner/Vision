@@ -3,7 +3,7 @@ import Charts
 public import SwiftUI
 public import VisionNativeCore
 
-public struct HomeView: View {
+public struct HomeView: View, Sendable {
     let model: HomeModel
     let shell: NativeShellModel
     @State private var customize = false

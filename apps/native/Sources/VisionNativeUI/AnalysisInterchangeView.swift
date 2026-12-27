@@ -2,7 +2,7 @@ public import SwiftUI
 import UniformTypeIdentifiers
 public import VisionNativeCore
 
-public struct AnalysisInterchangeView: View {
+public struct AnalysisInterchangeView: View, Sendable {
     let model: AnalysisWorkspaceModel
     let shell: NativeShellModel
     @State private var csvPicker = false

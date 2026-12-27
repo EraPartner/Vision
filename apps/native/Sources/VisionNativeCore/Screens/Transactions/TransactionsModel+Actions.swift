@@ -251,7 +251,7 @@ extension TransactionsModel {
         case .split?:
             bulkDrafts.splitRecipientId = nil
             bulkDrafts.splitMode = .equal
-        default: break
+        case nil, .export?, .tag?: break
         }
         bulkDialog = nil
         releaseCommandSelection()

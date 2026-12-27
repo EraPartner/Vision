@@ -6,7 +6,7 @@ public struct TaxYearCSVFile: Equatable, Sendable {
 }
 
 /// Serializes server-owned figures. Projection and every tax calculation stay in TypeScript.
-public enum TaxYearCSV {
+public enum TaxYearCSV: Sendable {
     public static func make(
         overview: OpenAPI.BelgianTaxOverview, profile: TaxValue,
         currency: CurrencyCode, generatedAt: String
@@ -266,7 +266,7 @@ public enum TaxYearCSV {
         case .bool(let bool):
             text = bool ? "true" : "false"
             isString = false
-        default: return ""
+        case nil, .null?, .array?, .object?: return ""
         }
         let inspected = text.drop { $0 == " " || $0 == "\u{00a0}" }
         let dangerous = inspected.first.map { ["=", "+", "-", "@", "\t", "\r"].contains(String($0)) } ?? false

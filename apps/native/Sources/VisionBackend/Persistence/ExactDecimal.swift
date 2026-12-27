@@ -121,7 +121,7 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
                 scale = scale.map { $0 + 1 }
             case UInt8(ascii: ".") where scale == nil && digits > 0: scale = 0
             case UInt8(ascii: "-") where digits == 0 && !negative: negative = true
-            default: return nil  // lint:allow switch-default any other byte or number, not an enum
+            default: return nil
             }
         }
         guard digits > 0 else { return nil }

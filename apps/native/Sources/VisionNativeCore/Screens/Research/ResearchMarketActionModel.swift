@@ -31,7 +31,7 @@ public enum ResearchMarketActionStep: String, Sendable {
     case choose, new, transaction
 }
 /// A trade is booked in the held summary's currency, so its prefilled price is the quote converted into it.
-@MainActor @Observable public final class ResearchMarketActionModel {
+@MainActor @Observable public final class ResearchMarketActionModel: Sendable {
     public var isPresented = false
     public var step = ResearchMarketActionStep.choose
     public var investment = ResearchMarketInvestmentDraft()

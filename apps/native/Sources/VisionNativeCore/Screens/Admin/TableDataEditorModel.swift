@@ -6,7 +6,7 @@ import Observation
 /// new rows, and the dry-run preview and commit (`useTableMutationData`).
 @MainActor
 @Observable
-public final class TableDataEditorModel {
+public final class TableDataEditorModel: Sendable {
     /// A pending insert (`NewRow`, temp id `new-N`).
     public struct NewRow: Equatable, Sendable, Identifiable {
         public let id: String

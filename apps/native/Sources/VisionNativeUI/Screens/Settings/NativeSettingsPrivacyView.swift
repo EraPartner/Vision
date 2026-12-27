@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// price refresh, the update check, hidden balances, the app lock, Spotlight and AI on this Mac only. Every
 /// field lives in `app_settings`; the Bun backend (`lib/networkPolicy.ts`), the Swift backend (`NetworkPolicyFetcher`) and the shell
 /// (`NetworkAccess`) read them. Swift app only: the Electron app has no pane for them.
-public struct NativeSettingsPrivacyView: View {
+public struct NativeSettingsPrivacyView: View, Sendable {
     let model: NativeSettingsModel
     let shell: NativeShellModel
     public init(model: NativeSettingsModel, shell: NativeShellModel) {

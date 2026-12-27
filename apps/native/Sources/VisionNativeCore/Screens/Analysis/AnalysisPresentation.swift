@@ -29,7 +29,7 @@ public enum AnalysisNumberText: Sendable {
 }
 
 /// Presentation checks inspect returned metadata and retain every financial value as returned.
-public enum AnalysisPresentation {
+public enum AnalysisPresentation: Sendable {
     public static func isComplete(_ result: TaxValue) -> Bool {
         let window = result["window"]
         return window?["kind"] == .string("page") && window?["offset"] == .number(0)
@@ -166,7 +166,7 @@ public enum AnalysisPresentation {
         case .string(let text): !text.isEmpty
         case .number(let number): number != 0
         case .bool(let bool): bool
-        default: true
+        case .array?, .object?: true
         }
     }
     private static func unique(_ values: [TaxValue]) -> [TaxValue] {

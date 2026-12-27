@@ -3,7 +3,7 @@ import Foundation
 
 /// scrypt (RFC 7914) as Node's `crypto.scryptSync` computes it: PBKDF2-HMAC-SHA256 with one
 /// iteration around ROMix over BlockMix with Salsa20/8.
-public enum Scrypt {
+public enum Scrypt: Sendable {
     public struct Parameters: Equatable, Sendable {
         public let n: Int
         public let r: Int

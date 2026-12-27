@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ResearchDossiersModel {
+@MainActor @Observable public final class ResearchDossiersModel: Sendable {
     public var draft: ResearchDossierContent? { didSet { if draft != oldValue { draftRevision = UUID() } } }
     public private(set) var selectedId: ResearchDossierID?
     public private(set) var items: [ResearchDossierListItem] = []

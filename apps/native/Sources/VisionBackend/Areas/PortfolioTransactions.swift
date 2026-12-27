@@ -155,7 +155,7 @@ enum PortfolioTransactionsArea {
                 return nil
             }
             return .number(parsed)
-        default:
+        case .null, .bool, .array, .object:
             issues.append("\(field): \(field) must be a number")
             return nil
         }
@@ -529,7 +529,8 @@ extension PortfolioTransactionsArea {
                 net = PrecisionDecimal.max(PrecisionDecimal.zero, net.minus(units))
             case .split where units.gt(.zero) && net.gt(.zero):
                 net = units
-            default:
+            case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .returnOfCapital, .split, .merger,
+                .spinoff, .assetTransfer, .assetAdjustment, .other:
                 break
             }
         }
@@ -1548,7 +1549,7 @@ extension PortfolioTransactionsArea {
             case .some(let value):
                 issues.append("\(key): Invalid input: expected number, received \(received(value))")
                 return nil
-            default:
+            case nil:
                 issues.append("\(key): Invalid input: expected number, received undefined")
                 return nil
             }
@@ -1562,7 +1563,7 @@ extension PortfolioTransactionsArea {
         case .some(let value):
             issues.append(
                 "idempotency_key: Invalid input: expected string, received \(received(value))")
-        default:
+        case nil:
             issues.append("idempotency_key: Invalid input: expected string, received undefined")
         }
         // `z.strictObject`: any other key is refused before anything is written.

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// A bank-import batch as the review route, the import stream and the preview name it: a
 /// number. The batch endpoints and Import history carry the same BIGINT as text
 /// (`ImportBatchID`), so the two wire shapes are two types, as for portfolio imports.
-public enum ImportBatchNumericIDTag: IdentifierTag {}
+public enum ImportBatchNumericIDTag: IdentifierTag, Sendable {}
 public typealias ImportBatchNumericID = IntIdentifier<ImportBatchNumericIDTag>
 
 extension StringIdentifier where Tag == ImportBatchIDTag {
@@ -22,7 +22,7 @@ extension StringIdentifier where Tag == ImportBatchIDTag {
 }
 
 /// The routes of the Import & export page and the Review import page.
-public enum ImportRoutes {
+public enum ImportRoutes: Sendable {
     public static let path = "/import"
 
     /// `/import/:batchId/review` draws natively (phase 3d part B).
@@ -120,7 +120,7 @@ public struct ImportFile: Sendable, Identifiable, Equatable {
 }
 
 /// The CSV delimiters the format selects offer (`CANDIDATE_SEPARATORS`).
-public enum CSVSeparator {
+public enum CSVSeparator: Sendable {
     public static let candidates = [",", ";", "\t", "|"]
 
     /// `SEPARATOR_LABEL_KEYS`.
@@ -157,7 +157,7 @@ public enum CSVSeparator {
 
 /// The literal options of the encoding and date format selects (`ENCODING_OPTIONS`,
 /// `DATE_FORMAT_OPTIONS`).
-public enum CSVFormatOptions {
+public enum CSVFormatOptions: Sendable {
     public static let encodings: [(value: String, label: String)] = [
         ("utf-8", "UTF-8"), ("latin1", "Latin-1"), ("iso-8859-1", "ISO-8859-1"), ("windows-1252", "Windows-1252"),
     ]
@@ -407,7 +407,7 @@ public struct ImportProgress: Equatable, Sendable, Decodable {
         case .parsing: return "importPage.parsingCSV"
         case .importing: return "importPage.importingTxns"
         case .connecting: return "importPage.connecting"
-        default: return nil
+        default: return nil  // lint:allow switch-default ImportPhase keeps wire values it does not know
         }
     }
 
@@ -479,7 +479,7 @@ public struct ImportCommitReceipt: Equatable, Sendable {
 }
 
 /// The badge of an import batch's status (`STATUS_LABEL_KEY`, `STATUS_VARIANT`).
-public enum ImportBatchStatus {
+public enum ImportBatchStatus: Sendable {
     public enum Tone: Sendable {
         case primary
         case secondary
@@ -496,7 +496,7 @@ public enum ImportBatchStatus {
         case .pending, .aborted: return .outline
         case .complete: return .primary
         case .failed: return .destructive
-        default: return .secondary
+        case .staging, .validating, .matching, .awaitingReview, .committing, .unknown: return .secondary
         }
     }
 }

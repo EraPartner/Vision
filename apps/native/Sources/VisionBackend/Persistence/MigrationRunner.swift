@@ -14,7 +14,7 @@ import VisionNativeCore
 ///   each pending migration and records it, refuses foreign key violations, sets
 ///   `user_version`, and commits; any failure rolls the whole run back;
 /// - `revertLatest`, the `.down.sql` of the latest migration, the same way.
-public enum MigrationRunner {
+public enum MigrationRunner: Sendable {
     /// `RunMigrationsResult`.
     public struct Result: Equatable, Sendable {
         /// The latest applied migration after the run.

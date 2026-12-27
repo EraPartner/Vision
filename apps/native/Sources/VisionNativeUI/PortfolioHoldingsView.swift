@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// The five asset pages share actions but retain table, property and deposit layouts.
-public struct PortfolioHoldingsView: View {
+public struct PortfolioHoldingsView: View, Sendable {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
@@ -31,7 +31,7 @@ public struct PortfolioHoldingsView: View {
         case .metals: VisionSymbol.goldBar
         case .realEstate: "building.2"
         case .savings, .bond: "banknote"
-        default: "chart.line.uptrend.xyaxis"
+        case .stock, .etf, .unknown: "chart.line.uptrend.xyaxis"
         }
     }
     /// `byAssetClass([...classes])`: grouped in the screen's class order (savings before bonds).

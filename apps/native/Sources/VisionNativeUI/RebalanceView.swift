@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct RebalanceView: View {
+public struct RebalanceView: View, Sendable {
     @Bindable var model: RebalanceModel
     let shell: NativeShellModel
     @State private var methodology = false

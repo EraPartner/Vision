@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ResearchMarketsModel {
+@MainActor @Observable public final class ResearchMarketsModel: Sendable {
     public var region: ResearchMarketRegion = .worldwide { didSet { if region != oldValue { selectionChanged() } } }
     public var sector = "overview" { didSet { if sector != oldValue { selectionChanged() } } }
     public private(set) var quotes: [ResearchQuote] = []

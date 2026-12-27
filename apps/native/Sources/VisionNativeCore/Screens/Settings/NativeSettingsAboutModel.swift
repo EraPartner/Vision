@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeSettingsAboutModel {
+@MainActor @Observable public final class NativeSettingsAboutModel: Sendable {
     public static let repositoryURL = URL.literal("https://github.com/EraPartner/Vision")
     public static let documentationURL = URL.literal("https://github.com/EraPartner/Vision/tree/main/docs")
     public let appName: String

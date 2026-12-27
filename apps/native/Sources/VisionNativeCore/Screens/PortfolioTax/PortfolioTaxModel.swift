@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioTaxModel {
+public final class PortfolioTaxModel: Sendable {
     public let widgets: PortfolioTaxWidgetsModel
     public private(set) var dashboard: PortfolioTaxDashboard?
     public private(set) var error: String?

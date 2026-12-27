@@ -38,7 +38,7 @@ public struct RebalanceDraft: Equatable, Sendable {
 }
 
 /// Rules over the rebalance draft a destination carries.
-public enum RebalanceDrafts {
+public enum RebalanceDrafts: Sendable {
     /// The draft as a link keeps it: a preset drops its rows, the text fields are cut to their
     /// link lengths and an unknown source falls back to 60/40 (the codec's write-then-read).
     public static func normalized(_ draft: RebalanceDraft) -> RebalanceDraft {

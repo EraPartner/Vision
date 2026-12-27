@@ -33,7 +33,7 @@ public struct BackupSettingsValue: Equatable, Sendable {
 /// The backup settings. The database holds them, and `settings.json` keeps a copy for a quit that
 /// can no longer read the database. The caller passes no service or persistence while the backend
 /// is not running.
-public enum BackupSettings {
+public enum BackupSettings: Sendable {
     public static let key = SettingKey.backupSettings
 
     /// `resolveBackupSettingsWithDefaults`: the configured directory, else the iCloud Drive

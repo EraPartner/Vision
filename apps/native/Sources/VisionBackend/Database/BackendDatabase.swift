@@ -12,7 +12,7 @@ public import VisionNativeCore
 /// The actor runs on its own serial queue. SQLite blocks the thread it runs on (a statement, an
 /// fsync, up to ten seconds of waiting for a lock), and on Swift's shared pool that thread would
 /// be missing for everything else in the app.
-public actor BackendDatabase: InProcessDatabaseHolder {
+public actor BackendDatabase: InProcessDatabaseHolder, Sendable {
     private nonisolated let queue = DatabaseQueue()
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
@@ -168,7 +168,7 @@ private final class DatabaseQueue: SerialExecutor {
 /// One open connection and its SQL clock, as `connection.ts` keeps them: each statement
 /// outside a transaction reads `now()` as its own start, and a transaction's statements
 /// read the transaction's start.
-public final class BackendSession {
+public final class BackendSession {  // lint:allow public-sendable only the database's queue uses it (checkIsolated)
     let connection: SQLiteConnection
     let clock: SQLConnectionClock
     /// The session's time zone, the backend's `APP_TIMEZONE`.

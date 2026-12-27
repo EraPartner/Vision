@@ -30,7 +30,7 @@ public protocol PickerDataService: TagsService {
 /// tree and the active tags. A list that fails to load stays empty (`data ?? []`).
 @MainActor
 @Observable
-public final class PickerDataModel {
+public final class PickerDataModel: Sendable {
     /// `BASE_PAGE.limit`: the unsearched recipient page.
     public nonisolated static let baseRecipientLimit = 100
     /// `SEARCH_PAGE_LIMIT`: a searched recipient page.

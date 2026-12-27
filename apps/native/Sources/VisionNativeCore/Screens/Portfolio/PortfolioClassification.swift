@@ -85,7 +85,7 @@ public struct PortfolioClassificationChanges: Equatable, Sendable {
 /// `countryOptions` (CountryCombobox.tsx): ISO 3166-1 alpha-2 regions the system can name in
 /// `locale`, sorted by name. Built from the system's region names so Vision ships no country
 /// table; private-use and reserved codes are left out.
-public enum PortfolioCountryOptions {
+public enum PortfolioCountryOptions: Sendable {
     public struct Option: Equatable, Sendable, Identifiable {
         public var id: String { code }
         public let code: String
@@ -117,7 +117,7 @@ public enum PortfolioCountryOptions {
 /// every holding from the exposure card, with search, multi-select and bulk apply.
 @MainActor
 @Observable
-public final class PortfolioClassificationModel {
+public final class PortfolioClassificationModel: Sendable {
     /// GICS sector names offered next to the sectors already in use.
     public static let standardSectors = [
         "Communication Services", "Consumer Discretionary", "Consumer Staples", "Energy", "Financials",

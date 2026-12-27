@@ -144,7 +144,8 @@ enum InvestmentsArea {
         switch raw(request, field) {
         case .string(let text)?: return text
         case nil: return nil
-        default: issues.append("\(field): must be a single value"); return nil
+        case .null?, .bool?, .number?, .array?, .object?:
+            issues.append("\(field): must be a single value"); return nil
         }
     }
 

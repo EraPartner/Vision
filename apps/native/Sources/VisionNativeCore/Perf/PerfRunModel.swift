@@ -72,7 +72,7 @@ public struct PerfRunSettings: Equatable, Sendable {
 }
 
 /// The pages and dwell times of scripts/mac-baseline.ts (`DEFAULT_PAGES`).
-public enum PerfRunScript {
+public enum PerfRunScript: Sendable {
     public static let pages: [NavigationRegistry.Page] = [
         .home, .transactions, .accounts, .statistics, .plannedPayments, .portfolio,
     ]
@@ -131,7 +131,7 @@ public struct PerfFrameStats: Codable, Equatable, Sendable {
     public var maxIntervalMs: Double
 }
 
-public enum PerfFrameAnalysis {
+public enum PerfFrameAnalysis: Sendable {
     public static let hitchFactor = 1.5
 
     public static func intervalsMs(_ stampsMs: [Double]) -> [Double] {

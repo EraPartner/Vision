@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class StatisticsModel {
+public final class StatisticsModel: Sendable {
     public private(set) var filtered: StatisticsSnapshot? { didSet { snapshotRevision &+= 1 } }
     public private(set) var unfiltered: StatisticsSnapshot? { didSet { snapshotRevision &+= 1 } }
     public private(set) var error: String?

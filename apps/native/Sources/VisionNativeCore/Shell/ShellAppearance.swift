@@ -55,7 +55,7 @@ public struct LaunchPalette: Equatable, Sendable {
     public let isLight: Bool
 }
 
-public enum LaunchAppearance {
+public enum LaunchAppearance: Sendable {
     public static let splashThemeKey = "splashTheme"
     /// `DEFAULT_BRAND_PRIMARY`.
     public static let defaultBrandPrimary = "158 64% 52%"
@@ -94,14 +94,14 @@ public enum LaunchAppearance {
             return "splash.backingUp"
         case .waitingForReadiness, .running:
             return "splash.waitingApp"
-        default:
+        case .idle, .locatingPayload, .preparingDatabase, .seedingDemo, .stopping, .stopped, .failed:
             return "splash.starting"
         }
     }
 }
 
 /// `systemPreferences.getAccentColor()`: lowercase `rrggbbaa`.
-public enum AccentColor {
+public enum AccentColor: Sendable {
     public static func hex(red: Double, green: Double, blue: Double, alpha: Double) -> String {
         [red, green, blue, alpha].map { component in
             let value = Int((max(0, min(1, component)) * 255).rounded())
@@ -113,7 +113,7 @@ public enum AccentColor {
 
 /// The dock badge for the planned-payment count (`app.dock.setBadge`): the number, or no
 /// badge for zero. The count is already clamped to 0...999 by the bridge.
-public enum DockBadge {
+public enum DockBadge: Sendable {
     public static func label(for count: Int) -> String? {
         count > 0 ? String(count) : nil
     }
@@ -121,7 +121,7 @@ public enum DockBadge {
 
 /// Electron's zoom roles: each step changes the zoom level by 0.5, where the factor is
 /// 1.2^level, between Chromium's 25 % and 500 %.
-public enum PageZoom {
+public enum PageZoom: Sendable {
     public static let minimumFactor = 0.25
     public static let maximumFactor = 5.0
 
@@ -151,7 +151,7 @@ public enum PageZoom {
         switch value {
         case .double(let number): raw = number
         case .int(let number): raw = Double(number)
-        default: return 1
+        case nil, .null?, .bool?, .string?, .array?, .object?: return 1
         }
         guard raw.isFinite, raw > 0 else { return 1 }
         return factor(forLevel: level(forFactor: raw))

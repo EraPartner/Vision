@@ -18,7 +18,7 @@ public import Foundation
     func readBackupReminder() async throws -> Bool
     func writeBackupReminder(dismissed: Bool) async throws
 }
-@MainActor public struct NativeSettingsDesktopCallbacks: NativeSettingsDesktopService {
+@MainActor public struct NativeSettingsDesktopCallbacks: NativeSettingsDesktopService, Sendable {
     public let isAvailable: Bool
     private let readSettings: () async throws -> BackupSettingsValue
     private let writeSettings: (BackupSettingsValue) async throws -> Void
@@ -81,7 +81,7 @@ public import Foundation
     public func writeBackupReminder(dismissed: Bool) async throws { try await writeReminder(dismissed) }
 }
 
-public enum NativeSettingsBackupNotice {
+public enum NativeSettingsBackupNotice: Sendable {
     public static func lifetime(_ notice: ScreenNotice) -> TimeInterval {
         switch notice.key {
         case "settings.backup.passphrase.reminderTitle": return 10

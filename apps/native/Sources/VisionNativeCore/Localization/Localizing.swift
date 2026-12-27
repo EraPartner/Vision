@@ -39,7 +39,7 @@ public enum PluralCategory: String, Sendable {
     }
 }
 
-public enum Placeholders {
+public enum Placeholders: Sendable {
     /// `t()`'s interpolation (LanguageHydration): every `{name}` is replaced.
     public static func fill(_ text: String, _ variables: [String: String]) -> String {
         var result = text
@@ -52,7 +52,7 @@ public enum Placeholders {
 }
 
 /// A fixed table, for tests and previews.
-public struct DictionaryStrings: Localizing {
+public struct DictionaryStrings: Localizing, Sendable {
     public let language: NativeLanguage
     private let table: [String: String]
 

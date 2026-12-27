@@ -1668,7 +1668,7 @@ enum PortfolioImportUploadsArea {
 }
 
 /// `POST /api/portfolio/import/csv/custom`: the one-shot upload route.
-public struct PortfolioImportCsvCustomRequest: APIOperation {
+public struct PortfolioImportCsvCustomRequest: APIOperation, Sendable {
     public typealias Response = JSONValue
     public static let operationId = "portfolioImportCsvCustom"
     public static let method = HTTPMethod.post
@@ -1680,7 +1680,7 @@ public struct PortfolioImportCsvCustomRequest: APIOperation {
 }
 
 /// `POST /api/portfolio/import/csv/stream`: the SSE upload route.
-public struct PortfolioImportCsvStreamRequest: APIOperation {
+public struct PortfolioImportCsvStreamRequest: APIOperation, Sendable {
     public typealias Response = JSONValue
     public static let operationId = "portfolioImportCsvStream"
     public static let method = HTTPMethod.post

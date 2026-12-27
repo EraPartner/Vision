@@ -192,7 +192,7 @@ public enum AIChatEvent: Equatable, Sendable {
     case complete(AIChatComplete)
     case error(detail: String, code: String?)
 }
-public enum AIChatText {
+public enum AIChatText: Sendable {
     private static func matches(_ column: String, _ pattern: String) -> Bool {
         column.range(of: pattern, options: .regularExpression) != nil
     }
@@ -240,7 +240,7 @@ public enum AIChatText {
         case .array(let values): return .array(values.map { masked($0, column: column) })
         case .object(let fields):
             return .object(Dictionary(uniqueKeysWithValues: fields.map { ($0.key, masked($0.value, column: $0.key)) }))
-        default: return value
+        case .null, .bool, .number, .string: return value
         }
     }
     public static func javascriptString(_ value: TaxValue) -> String {

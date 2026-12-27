@@ -31,7 +31,7 @@ public struct KeychainError: Error, Equatable, Sendable, LocalizedError {
 /// `NativeVariant.backupPassphraseService`), account = the backup device id. The service holds
 /// one passphrase: with none under this device id, that of an earlier id counts, because a lost
 /// `settings.json` on a renamed Mac makes a new id and must not turn the encryption off.
-public struct KeychainPassphraseStore: PassphraseStore {
+public struct KeychainPassphraseStore: PassphraseStore, Sendable {
     public static let standardService = "com.vaultvoyager.vision-native.backup-passphrase"
     public let account: String
     public let service: String
@@ -138,7 +138,7 @@ public struct PassphraseUpdateResult: Equatable, Sendable {
 }
 
 /// The passphrase lifecycle of `packaging/electron/backup/crypto.ts`.
-public enum BackupPassphrase {
+public enum BackupPassphrase: Sendable {
     /// The environment passphrase, which wins over the stored one.
     public static let environmentKey = "VISION_BACKUP_PASSPHRASE"
     public static let unavailableMessage = "OS secure storage is not available on this device."
@@ -206,7 +206,7 @@ public enum BackupPassphrase {
 }
 
 /// Device id, retention, the iCloud Drive default and the legacy SQL format.
-public enum BackupDevice {
+public enum BackupDevice: Sendable {
     /// `getBackupDeviceId`'s value before it is persisted: the first 8 hex digits of
     /// SHA-1(`platform|arch|hostname|userData`).
     public static func deviceId(platform: String, architecture: String, hostname: String, userData: String) -> String {
@@ -254,7 +254,7 @@ public enum BackupDevice {
 }
 
 /// `cleanupOldBackups`.
-public enum BackupRetention {
+public enum BackupRetention: Sendable {
     public static let keep = 7
     public static let graceMilliseconds = 10 * 60 * 1000
 
@@ -294,7 +294,7 @@ public enum BackupRetention {
 /// A single encrypted backup file (`VISIONENC1` / `VISIONENC2`): `isEncryptedBackupFile` and
 /// `decryptBackupFileToTemp` in `backup/crypto.ts`. Restore accepts an encrypted bare SQLite
 /// database this way.
-public enum EncryptedBackupFile {
+public enum EncryptedBackupFile: Sendable {
     public static let magicV1 = Array("VISIONENC1".utf8)
     public static let magicV2 = Array("VISIONENC2".utf8)
 

@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class AIChatModel {
+@MainActor @Observable public final class AIChatModel: Sendable {
     public private(set) var selectedID: AiConversationID? { didSet { streams.selectedID = selectedID } }
     public private(set) var mode: AIChatMode = .chat
     public var draft = ""

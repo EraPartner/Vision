@@ -419,7 +419,7 @@ enum CrossWorkspaceArea {
         case .string(let text): return text
         case .array(let items): return items.map(stringifyCell).joined(separator: ",")
         case .object: return "[object Object]"
-        default: return value.wireString
+        case .null, .bool, .number: return value.wireString
         }
     }
 

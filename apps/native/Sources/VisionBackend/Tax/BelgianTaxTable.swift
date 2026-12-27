@@ -21,7 +21,7 @@ struct ByRegion<Value: Sendable>: Sendable {
         case .flanders: return flanders
         case .wallonia: return wallonia
         case .brussels: return brussels
-        default: return nil
+        default: return nil  // lint:allow switch-default the value is open: a stored one the app does not know is kept
         }
     }
 }

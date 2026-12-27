@@ -968,7 +968,7 @@ enum ImportUploadsArea {
                 case .real(let number): staged.amountNumber = number
                 case .integer(let number): staged.amountNumber = Double(number)
                 case .text(let text): staged.amountText = text
-                default: break
+                case .null, .blob: break
                 }
                 return staged
             }
@@ -1727,7 +1727,7 @@ enum ImportUploadsArea {
             switch outcome {
             case .imported: results.imported += 1
             case .skipped: results.skipped += 1
-            default: results.errors += 1
+            case nil, .error?: results.errors += 1
             }
         }
     }

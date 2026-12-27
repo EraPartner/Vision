@@ -309,7 +309,7 @@ enum AiToolsPlanned {
             switch payload["total_net_position"] {
             case .number(let value):
                 currentBalance = value
-            default:
+            case nil, .null?, .bool?, .string?, .array?, .object?:
                 currentBalance = AiToolSupport.cents(AiToolSupport.dec(payload["total_net_position"]?.wireNumber ?? 0))
             }
 

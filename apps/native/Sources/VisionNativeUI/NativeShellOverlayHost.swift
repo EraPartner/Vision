@@ -33,7 +33,7 @@ struct NativeShellOverlayHost: View {
         case .some(.palette):
             // `CommandDialog`: the default `max-w-lg` panel with `p-0`, sized to its content.
             return VisionDialogMetrics(padding: 0, spacing: 0)
-        default:
+        case nil, .shortcuts?, .report?, .onboarding?:
             return VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0)
         }
     }
@@ -42,7 +42,7 @@ struct NativeShellOverlayHost: View {
     static func accessibilityTitle(for kind: NativeShellOverlayKind?, strings: any Localizing) -> String? {
         switch kind {
         case .some(.shortcuts): return strings.t(.shortcutsTitle)
-        default: return nil
+        case nil, .palette?, .report?, .onboarding?: return nil
         }
     }
 
@@ -103,7 +103,7 @@ struct NativeShellOverlayHost: View {
     private var needsNoticeHost: Bool {
         switch displayedKind {
         case .some(.palette), .some(.shortcuts), .some(.report): return true
-        default: return false
+        case nil, .onboarding?: return false
         }
     }
     private var preventsInteractiveDismissal: Bool {
@@ -112,7 +112,7 @@ struct NativeShellOverlayHost: View {
         // Explicit Close/Escape writes completion first, retaining the wizard after a failed ACK.
         case .some(.onboarding): return true
         case .some(.report): return shell.reports?.isSubmitting == true
-        default: return false
+        case nil, .palette?, .shortcuts?: return false
         }
     }
 }

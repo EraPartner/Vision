@@ -36,7 +36,7 @@ struct VisionSymbol: View {
         case .ultraLight, .thin, .light: scale = 0.065
         case .medium: scale = 0.09
         case .semibold, .bold, .heavy, .black: scale = 0.105
-        default: scale = 0.08
+        default: scale = 0.08  // lint:allow switch-default Font.Weight is a struct; regular is what is left
         }
         return max(1, size * scale)
     }

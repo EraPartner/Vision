@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// `/admin/endpoints`: the calls of the app's own operations, how many failed and how long they
 /// took.
-public struct EndpointLivenessView: View {
+public struct EndpointLivenessView: View, Sendable {
     private let model: EndpointLivenessModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

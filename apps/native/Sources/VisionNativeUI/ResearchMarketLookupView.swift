@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchMarketLookupView: View {
+public struct ResearchMarketLookupView: View, Sendable {
     @Bindable var model: ResearchMarketLookupModel
     let watchlistAdd: ResearchWatchlistAddModel
     let shell: NativeShellModel

@@ -21,7 +21,7 @@ import Synchronization
 /// `RepositoryChecks` adds the checks that are not about one line: the language safety settings are
 /// still on, and no two ADRs share a number. It also fails when two .swift files in one Sources or Tests target share a basename, which
 /// Xcode rejects with an error the CI build log does not show next to the module errors.
-public enum NativeLint {
+public enum NativeLint: Sendable {
     /// Every tree of Swift sources. A rule's scope picks the files it applies to.
     static let scannedDirectories = [
         "apps/native/Sources", "apps/native/VisionNative", "apps/native/Tests", "apps/native/Tools/Sources",
@@ -101,6 +101,7 @@ public enum NativeLint {
             if let rule = allowedRule(comment) { unusedAllows[index] = rule }
         }
         var rawLines: [Substring]?
+        var requiredDefaults: Set<Int>?
         var hits: [Hit] = []
         for (index, line) in lexed.code.enumerated() where !isBlank(line) {
             var code: String?
@@ -108,6 +109,11 @@ public enum NativeLint {
                 let text = code ?? String(decoding: line, as: UTF8.self)
                 code = text
                 guard rule.matches(text, file) else { continue }
+                if rule.id == switchDefaultRule {
+                    let required = requiredDefaults ?? SwitchDefaults.required(in: lexed.code)
+                    requiredDefaults = required
+                    if required.contains(index) { continue }
+                }
                 if let allowance = allowance(lexed, index, rule.id) {
                     unusedAllows[allowance] = nil
                     continue

@@ -853,7 +853,7 @@ public struct SQLTimestamps: Sendable {
         case .null: return nil
         case .text(let text):
             return Self.isDateText(text) ? .date(try Self.parseDate(text)) : .instant(try parseInstant(text))
-        default:
+        case .integer, .real, .blob:
             throw SQLFunctionArgumentError("\(function): expected date or timestamp text")
         }
     }

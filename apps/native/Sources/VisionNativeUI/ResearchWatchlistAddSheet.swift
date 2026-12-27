@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Shared by the Watchlist search path and the Market Lookup prefilled path.
-public struct ResearchWatchlistAddSheet: View {
+public struct ResearchWatchlistAddSheet: View, Sendable {
     let model: ResearchWatchlistAddModel
     let shell: NativeShellModel
     @FocusState private var targetFocused: Bool

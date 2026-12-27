@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchForecastView: View {
+public struct ResearchForecastView: View, Sendable {
     let model: ResearchForecastModel
     let shell: NativeShellModel
     @State private var assumptionsOpen = false

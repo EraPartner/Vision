@@ -181,7 +181,7 @@ enum AdminMonitoringArea {
         switch definition.kind {
         case "fx": return .exchangeRates  // lint:allow string-literal-compare the definitions' own kind labels
         case "inflation": return .inflation  // lint:allow string-literal-compare the definitions' own kind labels
-        default: return .marketData  // lint:allow switch-default price and research both carry tickers
+        default: return .marketData
         }
     }
 
@@ -228,7 +228,7 @@ enum AdminMonitoringArea {
                 case "twelve_data": _ = try await TwelveDataAdapter.quote(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
                 case "finnhub": _ = try await FinnhubAdapter.quote(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
                 case "fmp": _ = try await FMPAdapter.fundamentals(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
-                default: _ = try await AlphaVantageAdapter.quote(context, "AAPL")  // lint:allow switch-default alpha_vantage is the last keyed definition
+                default: _ = try await AlphaVantageAdapter.quote(context, "AAPL")
                 }
             } catch let error as YahooError {
                 throw ProbeError(message: error.message)

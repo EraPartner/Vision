@@ -133,7 +133,7 @@ public struct AIInvestigation: Codable, Equatable, Sendable, Identifiable {
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
-public enum AIInvestigationDecode {
+public enum AIInvestigationDecode: Sendable {
     static func array(_ raw: TaxValue?) throws -> [TaxValue] {
         guard let rows = raw?.arrayValue else {
             throw ResearchDecode.failure("Expected AI research array")

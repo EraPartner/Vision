@@ -3,7 +3,7 @@ public import Foundation
 /// Values shared with the Electron native runtime (`packaging/electron/runtime/native.ts`).
 /// They are persistence contracts (packaging/AGENTS.md): change them only together with
 /// the Electron runtime and a migration plan.
-public enum RuntimeConstants {
+public enum RuntimeConstants: Sendable {
     /// `RUNTIME_VERIFICATION_MARKER`: records the last full payload verification, below the
     /// runtime's `nativeRoot`.
     public static let runtimeVerificationMarker = "runtime-verification.json"
@@ -37,7 +37,7 @@ public enum RuntimeConstants {
 
 /// Vision Native's own identity (ADR-204). It never shares a data directory or runtime id
 /// with the Electron "Vision" or "Vision Demo" apps.
-public enum VisionNativeIdentity {
+public enum VisionNativeIdentity: Sendable {
     public static let userDataName = "Vision Native"
     public static let runtimeId = "vision_native"
     /// Electron application-data folders Vision Native must never read, lock or mutate.
@@ -64,7 +64,7 @@ public struct NativeRuntimeError: Error, Equatable, Sendable, LocalizedError, Cu
 }
 
 /// Small string and path helpers with Node `path` semantics.
-public enum PathUtilities {
+public enum PathUtilities: Sendable {
     /// `path.join`: joins with `/` and normalizes `.`/`..` lexically.
     public static func join(_ parts: String...) -> String {
         join(parts)

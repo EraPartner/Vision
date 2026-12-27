@@ -4,7 +4,7 @@ import Foundation
 /// VirtualDataTable.tsx) that later server-paged screens share: the sort cycle sent to the
 /// API, the infinite-scroll threshold, the client column filters over the loaded rows, and
 /// the checkbox selection a bulk bar acts on.
-public enum ServerTablePaging {
+public enum ServerTablePaging: Sendable {
     /// `loadMoreOffset`: `clamp(floor(pageSize / 5), 15, 50)` rows before the end.
     public static func loadMoreThreshold(pageSize: Int) -> Int {
         min(50, max(15, pageSize / 5))

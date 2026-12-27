@@ -165,7 +165,7 @@ extension ShellController {
             link = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
         case Self.pageActivityType:
             link = activity.userInfo?[Self.linkKey] as? String
-        default:  // lint:allow switch-default activity types are strings
+        default:
             link = nil
         }
         guard let link, DestinationURL.decode(link) != nil else { return false }

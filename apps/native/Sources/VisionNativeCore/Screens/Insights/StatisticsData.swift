@@ -45,7 +45,7 @@ public enum StatisticsWindow: String, Sendable, CaseIterable {
 
 /// `formatPeriodLabel` and `formatPeriodShort` (features/statistics/statisticsUtils.ts): a
 /// `YYYY-MM` period as `MMM yyyy` or `MMM yy` in the app language; anything else unchanged.
-public enum StatisticsPeriodFormat {
+public enum StatisticsPeriodFormat: Sendable {
     public static func label(_ period: String, locale: Locale) -> String {
         format(period, pattern: "MMM yyyy", locale: locale)
     }
@@ -84,7 +84,7 @@ public enum StatisticsMetric: String, CaseIterable, Sendable {
         switch self {
         case .income: return "income"
         case .expense: return "expense"
-        default: return nil
+        case .absolute, .net: return nil
         }
     }
 }

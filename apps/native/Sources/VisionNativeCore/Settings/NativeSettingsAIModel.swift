@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeSettingsAIModel {
+@MainActor @Observable public final class NativeSettingsAIModel: Sendable {
     public private(set) var ollamaStatus: AIChatOllamaStatus?
     public private(set) var ollamaModels: [AIChatOllamaModel]?
     public private(set) var providerStatuses: NativeSettingsAIProviderStatuses?
@@ -325,7 +325,7 @@ import Observation
         switch lane {
         case .status: if let receipt = sharedStatusReceipt { didReceiveStatus?(receipt) }
         case .models: if let receipt = sharedModelsReceipt { didReceiveModels?(receipt) }
-        default: break
+        case .providers: break
         }
     }
 }

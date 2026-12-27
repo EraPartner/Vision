@@ -3,7 +3,7 @@ import Foundation
 /// Spoken one-line data summaries for charts, the native counterpart of the web's
 /// `components/charts/chartAria.ts`. The web puts them on each chart's `role="img"` label;
 /// native charts keep their title as the label and give this summary as the value.
-public enum ChartAccessibility {
+public enum ChartAccessibility: Sendable {
     /// The chart kinds the web names (`chart.aria.kind.*`).
     public enum Kind: String, CaseIterable, Sendable {
         case area, bar, composed, donut, line, pie

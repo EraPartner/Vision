@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// header with View, More actions and Add payment, the Next 7 days strip with Estimated
 /// monthly, and the payments table with its row menus; Delete asks in an alert and Payment
 /// history opens as a sheet.
-public struct PlannedPaymentsView: View {
+public struct PlannedPaymentsView: View, Sendable {
     private let model: PlannedPaymentsModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

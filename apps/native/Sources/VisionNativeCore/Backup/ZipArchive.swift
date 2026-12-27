@@ -166,7 +166,7 @@ func dosDateTime(_ date: Date) -> (time: UInt16, date: UInt16) {
 /// CRC and sizes once its data is written, so no data descriptors are needed. Zip64 fields
 /// are written when an entry, an offset or the central directory exceeds 32 bits
 /// (`forceZip64` writes them for every entry, for tests).
-public final class ZipWriter {
+public final class ZipWriter {  // lint:allow public-sendable writes one file from start to end; the backup task that made it is its only user
     private struct Record {
         let name: [UInt8]
         let flags: UInt16
@@ -475,7 +475,7 @@ public final class ZipWriter {
 /// Reads a zip archive through its central directory, like yauzl: zip64, data
 /// descriptors (sizes come from the central directory) and stored or deflated entries.
 /// Every entry's CRC-32 and size are verified on extraction.
-public final class ZipReader {
+public final class ZipReader: Sendable {
     public let entries: [ZipEntry]
     private let handle: FileHandle
     private let fileSize: UInt64

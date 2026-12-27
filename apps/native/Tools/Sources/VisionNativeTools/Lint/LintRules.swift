@@ -144,6 +144,7 @@ private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.
 
 let deadDeclarationRule = "dead-declaration"
 let unusedAllowRule = "unused-allow"
+let switchDefaultRule = "switch-default"
 
 /// The rules, in the order the TypeScript lint listed them (the baseline's order).
 public let lintRules: [LintRule] = {
@@ -160,7 +161,7 @@ public let lintRules: [LintRule] = {
     let isolationClaim = Pattern(#"\bassumeIsolated\b"#)
     let unknownDefault = Pattern(#"@unknown\s+default\s*:"#)
     let labelDefault = Pattern(#"[,()]\s*default\s*:"#)
-    let defaultClause = Pattern(#"\bdefault\s*:"#)
+    let defaultClause = Pattern(#"(?<!\.)\bdefault\s*:"#)
     let publicType = Pattern(#"\bpublic\s+(?:(?:final|open)\s+)?(?:class|struct|enum|actor)\b"#)
     let emptyCatch = Pattern(#"\bcatch\s*\{\s*\}"#)
     let discardedTry = Pattern(
@@ -296,11 +297,12 @@ public let lintRules: [LintRule] = {
             needles: ["sleep"], #"\b(?:Task|Thread)\.sleep\b|\busleep\s*\("#),
         // Exhaustiveness: the compiler should force it over the project's own enums.
         rule(
-            "switch-default", .ratchet,
-            "default: in a switch (own enums must be exhaustive; @unknown default excepted)", needles: ["default"]
+            switchDefaultRule, .ratchet,
+            "default: in a switch over an enum (name every case; @unknown default excepted)", needles: ["default"]
         ) { code, _ in
             // `default:` at statement position only: an argument label (`binding(id, path, default: x)`)
-            // follows `,` or `(` and is not a switch clause.
+            // follows `,` or `(`, and an enum's own `.default` case a dot. `SwitchDefaults` then takes
+            // away the clauses the compiler asks for (a switch over text, numbers or types).
             defaultClause.test(labelDefault.blank(unknownDefault.blank(code)))
         },
         // Public-API Sendable audit: conform on the declaration line (struct/enum/class/actor).

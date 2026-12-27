@@ -4,13 +4,13 @@
 public import Foundation
 
 /// One struct per OpenAPI operationId the app calls; `operationIds` lists them.
-public enum OpenAPIOperations {
+public enum OpenAPIOperations: Sendable {
     public static let operationIds = ["getExchangeRates", "refreshExchangeRates", "adminDatabaseStats", "adminProvidersHealth", "adminProviderProbe", "adminMetricsRequests", "adminListEndpoints", "getSetting", "getSettings", "researchListProviderKeys", "researchSetProviderKey", "researchClearProviderKey", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows", "adminMutateTableRows", "getPlannedTransactions", "createPlannedTransaction", "updatePlannedTransaction", "deletePlannedTransaction", "executePlannedTransaction", "unlinkPlannedExecution", "getPlannedMatchSuggestions", "getRecurringPatterns", "getRecipients", "getRecipient", "getAccounts", "getCategoryTree", "createCategory", "getTags", "createTag", "getTransactions", "saveSetting", "getSupportedAdapters", "getCustomParsers", "createCustomParser", "updateCustomParser", "deleteCustomParser", "getImportBatches", "deleteImportBatch", "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch", "updateRecipient", "getInfoBanks", "exportTransactionsCsv", "exportTransactionsJson", "getTransaction", "createTransaction", "updateTransaction", "deleteTransaction", "bulkUpdateTransactions", "getTransactionAttachments", "downloadAttachment", "deleteAttachment", "bulkDeleteTransactions", "bulkExportTransactions", "bulkTagTransactions", "markTransfer", "createRecipient", "getSplitsByTransaction", "createSplit", "createSplitBatch", "createBulkSplits", "getSplitsOwed", "getSplitOwedByRecipient", "exportSplitsOwedCsv", "paySplit", "getSplitPayments", "settleSplit", "settleAllSplitsForRecipient", "deleteSplit", "createAccount", "updateAccount", "deleteAccount", "previewAccountPortfolioLots", "closeAccount", "mergeAccounts", "previewAccountMerge", "setAccountOpeningBalance", "reconcileAccount", "setAccountStatementBalance", "bulkRetagPortfolioTransactions", "getPortfolioSummary", "createCategoryNode", "updateCategoryNode", "deleteCategoryNode", "mergeCategoryNode", "deleteRecipient", "mergeRecipient", "unmergeRecipient", "getRecipientPatterns", "createRecipientPattern", "previewRecipientPattern", "updateRecipientPattern", "deleteRecipientPattern", "getMonthlySummary", "getAverageVsCurrent", "getBankBalances", "getNetWorth", "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy", "getTransactionCount", "getCategories", "getCategoryPivot", "getRecipientInsights", "getRecipientByYear", "getSankey", "getInsightsDigest", "dismissInsight", "getSavedCharts", "createSavedChart", "updateSavedChart", "deleteSavedChart", "getRecipientPivot", "getTagPivot", "computeBelgianTax", "getBelgianTaxOverview", "saveSettings", "getBelgianTaxDashboard", "getDeductionCandidates", "getInvestments", "createInvestment", "updateInvestment", "deleteInvestment", "getInvestment", "getInvestmentTransactions", "createInvestmentTransaction", "updatePortfolioTransaction", "deletePortfolioTransaction", "getPortfolioPerformance", "getPortfolioPerformanceByBroker", "getPortfolioExposure", "upsertPortfolioExposureSources", "getPortfolioExposureClassifications", "savePortfolioExposureClassifications", "refreshInvestmentPrices", "listInvestmentProviders", "getInvestmentPriceHistory", "getInvestmentSummary", "marketQuote", "marketNews", "marketChart", "computeRebalance", "computeCommitmentAwareCash", "getBulkPortfolioTransactions", "getPortfolioParsers", "createPortfolioParser", "updatePortfolioParser", "deletePortfolioParser", "getPortfolioImportBatches", "getPortfolioImportBatch", "deletePortfolioImportBatch", "previewPortfolioImportBatch", "portfolioImportRowInvestmentOverride", "portfolioImportRowsInvestmentOverride", "previewPortfolioImportReconciliation", "commitReviewedPortfolioImports", "commitPortfolioImportBatch", "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog", "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "evaluateAnalysisExtension", "listSavedAnalyses", "getSavedAnalysis", "createSavedAnalysis", "updateSavedAnalysis", "deleteSavedAnalysis", "runSavedAnalysis", "listSavedAnalysisVersions", "restoreSavedAnalysisVersion", "generateAnalysisProposal", "previewAnalysisProposal", "applyAnalysisProposal", "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor", "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications", "readAnalysisMonitorNotification", "listResearchDossiers", "researchSearch", "researchChart", "researchScorecard", "researchAnalyst", "researchNews", "marketSearch", "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem", "researchListMappings", "researchResolveMappings", "researchSaveMappings", "researchDeleteMapping", "researchAuditMappings", "researchPortfolioForecast", "researchMacroSearch", "researchMacroSeries", "createResearchDossier", "getResearchDossier", "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions", "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier", "listAiResearchDocuments", "getAiStatus", "getAiModels", "getAiModelFit", "warmAiModel", "releaseAiModel", "getAiConversations", "createAiConversation", "getAiConversation", "updateAiConversation", "deleteAiConversation", "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation", "resumeAiInvestigation", "cancelAiInvestigation", "deleteAiResearchDocument", "getInsightsCount", "getAccountTotals", "getNetWorthByAccount", "getPlannedTotals"]
 }
 
 extension OpenAPIOperations {
     /// GET /api/info/exchange-rates: Get cached FX exchange rates
-    public struct GetExchangeRates: APIOperation {
+    public struct GetExchangeRates: APIOperation, Sendable {
         public typealias Response = OpenAPI.ExchangeRates
         public static let operationId = "getExchangeRates"
         public static let method = HTTPMethod.get
@@ -34,7 +34,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/info/exchange-rates/refresh: Force-refresh FX exchange rates from provider
-    public struct RefreshExchangeRates: APIOperation {
+    public struct RefreshExchangeRates: APIOperation, Sendable {
         public typealias Response = OpenAPI.InfoMessage
         public static let operationId = "refreshExchangeRates"
         public static let method = HTTPMethod.post
@@ -46,7 +46,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/admin/database/stats: Database size and table row counts
-    public struct AdminDatabaseStats: APIOperation {
+    public struct AdminDatabaseStats: APIOperation, Sendable {
         public typealias Response = OpenAPI.DbStats
         public static let operationId = "adminDatabaseStats"
         public static let method = HTTPMethod.get
@@ -58,7 +58,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/admin/providers/health: Check all price-provider health
-    public struct AdminProvidersHealth: APIOperation {
+    public struct AdminProvidersHealth: APIOperation, Sendable {
         public typealias Response = OpenAPI.ProviderHealthList
         public static let operationId = "adminProvidersHealth"
         public static let method = HTTPMethod.get
@@ -70,7 +70,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/admin/providers/{provider}/probe: Probe specific price provider
-    public struct AdminProviderProbe: APIOperation {
+    public struct AdminProviderProbe: APIOperation, Sendable {
         public typealias Response = OpenAPI.ProbeResult
         public static let operationId = "adminProviderProbe"
         public static let method = HTTPMethod.post
@@ -86,7 +86,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/admin/metrics/requests: Get request metrics (rate, errors, latencies)
-    public struct AdminMetricsRequests: APIOperation {
+    public struct AdminMetricsRequests: APIOperation, Sendable {
         public typealias Response = OpenAPI.RouteMetricList
         public static let operationId = "adminMetricsRequests"
         public static let method = HTTPMethod.get
@@ -98,7 +98,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/admin/endpoints: List all registered API endpoints
-    public struct AdminListEndpoints: APIOperation {
+    public struct AdminListEndpoints: APIOperation, Sendable {
         public typealias Response = OpenAPI.EndpointList
         public static let operationId = "adminListEndpoints"
         public static let method = HTTPMethod.get
@@ -110,7 +110,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/settings/{key}: Get single setting
-    public struct GetSetting: APIOperation {
+    public struct GetSetting: APIOperation, Sendable {
         public typealias Response = OpenAPI.Setting
         public static let operationId = "getSetting"
         public static let method = HTTPMethod.get
@@ -126,7 +126,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/settings: Get all settings
-    public struct GetSettings: APIOperation {
+    public struct GetSettings: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getSettings"
         public static let method = HTTPMethod.get
@@ -151,7 +151,7 @@ extension OpenAPIOperations {
 
     /// GET /api/research/provider-keys: List keyed-provider API-key statuses (masked; never the full
     /// key)
-    public struct ResearchListProviderKeys: APIOperation {
+    public struct ResearchListProviderKeys: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchProviderKeysEnvelope
         public static let operationId = "researchListProviderKeys"
         public static let method = HTTPMethod.get
@@ -164,7 +164,7 @@ extension OpenAPIOperations {
 
     /// PUT /api/research/provider-keys/{provider}: Set or replace a provider's API key (takes effect
     /// immediately)
-    public struct ResearchSetProviderKey: APIOperation {
+    public struct ResearchSetProviderKey: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchProviderKeysEnvelope
         public static let operationId = "researchSetProviderKey"
         public static let method = HTTPMethod.put
@@ -199,7 +199,7 @@ extension OpenAPIOperations {
 
     /// DELETE /api/research/provider-keys/{provider}: Clear a provider's stored API key (env fallback
     /// then applies)
-    public struct ResearchClearProviderKey: APIOperation {
+    public struct ResearchClearProviderKey: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "researchClearProviderKey"
         public static let method = HTTPMethod.delete
@@ -215,7 +215,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/admin/database/vacuum: Run VACUUM ANALYZE on database
-    public struct AdminDatabaseVacuum: APIOperation {
+    public struct AdminDatabaseVacuum: APIOperation, Sendable {
         public typealias Response = OpenAPI.DbVacuumResult
         public static let operationId = "adminDatabaseVacuum"
         public static let method = HTTPMethod.post
@@ -249,7 +249,7 @@ extension OpenAPIOperations {
 
     /// GET /api/admin/database/tables/{table}/schema: Get a table's column metadata (Data Editor,
     /// ADR-101)
-    public struct AdminGetTableSchema: APIOperation {
+    public struct AdminGetTableSchema: APIOperation, Sendable {
         public typealias Response = OpenAPI.DbEditorTableSchema
         public static let operationId = "adminGetTableSchema"
         public static let method = HTTPMethod.get
@@ -267,7 +267,7 @@ extension OpenAPIOperations {
 
     /// GET /api/admin/database/tables/{table}/rows: Read paginated rows from a table (Data Editor,
     /// ADR-101)
-    public struct AdminGetTableRows: APIOperation {
+    public struct AdminGetTableRows: APIOperation, Sendable {
         public typealias Response = OpenAPI.DbEditorRows
         public static let operationId = "adminGetTableRows"
         public static let method = HTTPMethod.get
@@ -308,7 +308,7 @@ extension OpenAPIOperations {
 
     /// POST /api/admin/database/tables/{table}/mutate: Apply row mutations to a table (Data Editor,
     /// ADR-101)
-    public struct AdminMutateTableRows: APIOperation {
+    public struct AdminMutateTableRows: APIOperation, Sendable {
         public typealias Response = OpenAPI.DbEditorMutationResult
         public static let operationId = "adminMutateTableRows"
         public static let method = HTTPMethod.post
@@ -426,7 +426,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/planned-transactions: List planned transactions
-    public struct GetPlannedTransactions: APIOperation {
+    public struct GetPlannedTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.PlannedTransactionList
         public static let operationId = "getPlannedTransactions"
         public static let method = HTTPMethod.get
@@ -468,7 +468,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/planned-transactions: Create planned transaction
-    public struct CreatePlannedTransaction: APIOperation {
+    public struct CreatePlannedTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.PlannedTransaction
         public static let operationId = "createPlannedTransaction"
         public static let method = HTTPMethod.post
@@ -488,7 +488,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/planned-transactions/{id}: Update planned transaction
-    public struct UpdatePlannedTransaction: APIOperation {
+    public struct UpdatePlannedTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.PlannedTransaction
         public static let operationId = "updatePlannedTransaction"
         public static let method = HTTPMethod.patch
@@ -639,7 +639,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/planned-transactions/{id}: Delete planned transaction
-    public struct DeletePlannedTransaction: APIOperation {
+    public struct DeletePlannedTransaction: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deletePlannedTransaction"
         public static let method = HTTPMethod.delete
@@ -656,7 +656,7 @@ extension OpenAPIOperations {
 
     /// POST /api/planned-transactions/{id}/execute: Link a real transaction and advance the planned
     /// payment
-    public struct ExecutePlannedTransaction: APIOperation {
+    public struct ExecutePlannedTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.PlannedTransaction
         public static let operationId = "executePlannedTransaction"
         public static let method = HTTPMethod.post
@@ -713,7 +713,7 @@ extension OpenAPIOperations {
 
     /// GET /api/planned-transactions/match-suggestions: List planned payments with likely-matching
     /// unlinked transactions
-    public struct GetPlannedMatchSuggestions: APIOperation {
+    public struct GetPlannedMatchSuggestions: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getPlannedMatchSuggestions"
         public static let method = HTTPMethod.get
@@ -812,7 +812,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/recurring-patterns: Detect recurring transaction patterns
-    public struct GetRecurringPatterns: APIOperation {
+    public struct GetRecurringPatterns: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getRecurringPatterns"
         public static let method = HTTPMethod.get
@@ -824,7 +824,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/recipients: List recipients
-    public struct GetRecipients: APIOperation {
+    public struct GetRecipients: APIOperation, Sendable {
         public typealias Response = OpenAPI.RecipientList
         public static let operationId = "getRecipients"
         public static let method = HTTPMethod.get
@@ -874,7 +874,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/recipients/{id}: Get recipient
-    public struct GetRecipient: APIOperation {
+    public struct GetRecipient: APIOperation, Sendable {
         public typealias Response = OpenAPI.Recipient
         public static let operationId = "getRecipient"
         public static let method = HTTPMethod.get
@@ -890,7 +890,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/accounts: List accounts
-    public struct GetAccounts: APIOperation {
+    public struct GetAccounts: APIOperation, Sendable {
         public typealias Response = OpenAPI.AccountList
         public static let operationId = "getAccounts"
         public static let method = HTTPMethod.get
@@ -922,7 +922,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/categories/tree: List all category hierarchy nodes, including assignable roots
-    public struct GetCategoryTree: APIOperation {
+    public struct GetCategoryTree: APIOperation, Sendable {
         public typealias Response = OpenAPI.CategoryTreeEnvelope
         public static let operationId = "getCategoryTree"
         public static let method = HTTPMethod.get
@@ -934,7 +934,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/categories: Create or get existing category
-    public struct CreateCategory: APIOperation {
+    public struct CreateCategory: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "createCategory"
         public static let method = HTTPMethod.post
@@ -990,7 +990,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/tags: List tags
-    public struct GetTags: APIOperation {
+    public struct GetTags: APIOperation, Sendable {
         public typealias Response = OpenAPI.TagList
         public static let operationId = "getTags"
         public static let method = HTTPMethod.get
@@ -1023,7 +1023,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/tags: Create or reactivate tag
-    public struct CreateTag: APIOperation {
+    public struct CreateTag: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "createTag"
         public static let method = HTTPMethod.post
@@ -1073,7 +1073,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/transactions: List transactions
-    public struct GetTransactions: APIOperation {
+    public struct GetTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.TransactionList
         public static let operationId = "getTransactions"
         public static let method = HTTPMethod.get
@@ -1190,7 +1190,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/settings/{key}: Save setting
-    public struct SaveSetting: APIOperation {
+    public struct SaveSetting: APIOperation, Sendable {
         public typealias Response = OpenAPI.Setting
         public static let operationId = "saveSetting"
         public static let method = HTTPMethod.put
@@ -1227,7 +1227,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/supported-adapters: List supported CSV import adapters
-    public struct GetSupportedAdapters: APIOperation {
+    public struct GetSupportedAdapters: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getSupportedAdapters"
         public static let method = HTTPMethod.get
@@ -1272,7 +1272,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/import/parsers: List saved custom CSV parser configs
-    public struct GetCustomParsers: APIOperation {
+    public struct GetCustomParsers: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getCustomParsers"
         public static let method = HTTPMethod.get
@@ -1299,7 +1299,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/import/parsers: Create a saved custom CSV parser config
-    public struct CreateCustomParser: APIOperation {
+    public struct CreateCustomParser: APIOperation, Sendable {
         public typealias Response = OpenAPI.CustomParserConfig
         public static let operationId = "createCustomParser"
         public static let method = HTTPMethod.post
@@ -1334,7 +1334,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/import/parsers/{id}: Update a saved custom CSV parser config
-    public struct UpdateCustomParser: APIOperation {
+    public struct UpdateCustomParser: APIOperation, Sendable {
         public typealias Response = OpenAPI.CustomParserConfig
         public static let operationId = "updateCustomParser"
         public static let method = HTTPMethod.patch
@@ -1371,7 +1371,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/import/parsers/{id}: Delete a saved custom CSV parser config
-    public struct DeleteCustomParser: APIOperation {
+    public struct DeleteCustomParser: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteCustomParser"
         public static let method = HTTPMethod.delete
@@ -1387,7 +1387,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/import/batches: List import batches
-    public struct GetImportBatches: APIOperation {
+    public struct GetImportBatches: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getImportBatches"
         public static let method = HTTPMethod.get
@@ -1435,7 +1435,7 @@ extension OpenAPIOperations {
 
     /// DELETE /api/import/batches/{id}: Rollback import batch (deletes committed transactions, marks
     /// batch aborted)
-    public struct DeleteImportBatch: APIOperation {
+    public struct DeleteImportBatch: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "deleteImportBatch"
         public static let method = HTTPMethod.delete
@@ -1468,7 +1468,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/import/batches/{id}/preview: Preview import batch rows before commit
-    public struct PreviewImportBatch: APIOperation {
+    public struct PreviewImportBatch: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "previewImportBatch"
         public static let method = HTTPMethod.get
@@ -1496,7 +1496,7 @@ extension OpenAPIOperations {
 
     /// POST /api/import/batches/{id}/rows/{rowId}/override: Override the matched recipient for a staged
     /// row
-    public struct OverrideImportRow: APIOperation {
+    public struct OverrideImportRow: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "overrideImportRow"
         public static let method = HTTPMethod.post
@@ -1536,7 +1536,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/import/batches/{id}/rows/{rowId}/category-override: Override category for a staged row
-    public struct OverrideImportRowCategory: APIOperation {
+    public struct OverrideImportRowCategory: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "overrideImportRowCategory"
         public static let method = HTTPMethod.post
@@ -1575,7 +1575,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/import/batches/{id}/commit: Commit import batch — writes transactions to DB
-    public struct CommitImportBatch: APIOperation {
+    public struct CommitImportBatch: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "commitImportBatch"
         public static let method = HTTPMethod.post
@@ -1591,7 +1591,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/recipients/{id}: Update recipient
-    public struct UpdateRecipient: APIOperation {
+    public struct UpdateRecipient: APIOperation, Sendable {
         public typealias Response = OpenAPI.Recipient
         public static let operationId = "updateRecipient"
         public static let method = HTTPMethod.patch
@@ -1613,7 +1613,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/banks: List distinct bank accounts
-    public struct GetInfoBanks: APIOperation {
+    public struct GetInfoBanks: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getInfoBanks"
         public static let method = HTTPMethod.get
@@ -1640,7 +1640,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/transactions/export/csv: Export transactions as CSV (streaming)
-    public struct ExportTransactionsCsv: APIOperation {
+    public struct ExportTransactionsCsv: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "exportTransactionsCsv"
         public static let method = HTTPMethod.get
@@ -1725,7 +1725,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/transactions/export/json: Export transactions as NDJSON (streaming)
-    public struct ExportTransactionsJson: APIOperation {
+    public struct ExportTransactionsJson: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "exportTransactionsJson"
         public static let method = HTTPMethod.get
@@ -1807,7 +1807,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/transactions/{id}: Get transaction
-    public struct GetTransaction: APIOperation {
+    public struct GetTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.Transaction
         public static let operationId = "getTransaction"
         public static let method = HTTPMethod.get
@@ -1823,7 +1823,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/transactions: Create transaction
-    public struct CreateTransaction: APIOperation {
+    public struct CreateTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.Transaction
         public static let operationId = "createTransaction"
         public static let method = HTTPMethod.post
@@ -1843,7 +1843,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/transactions/{id}: Update transaction
-    public struct UpdateTransaction: APIOperation {
+    public struct UpdateTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.Transaction
         public static let operationId = "updateTransaction"
         public static let method = HTTPMethod.patch
@@ -1865,7 +1865,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/transactions/{id}: Delete transaction
-    public struct DeleteTransaction: APIOperation {
+    public struct DeleteTransaction: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteTransaction"
         public static let method = HTTPMethod.delete
@@ -1882,7 +1882,7 @@ extension OpenAPIOperations {
 
     /// POST /api/transactions/bulk-update: Apply a shared field update to transactions selected by ids
     /// or filter
-    public struct BulkUpdateTransactions: APIOperation {
+    public struct BulkUpdateTransactions: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "bulkUpdateTransactions"
         public static let method = HTTPMethod.post
@@ -1951,7 +1951,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/attachments/transaction/{id}: List attachments for a transaction
-    public struct GetTransactionAttachments: APIOperation {
+    public struct GetTransactionAttachments: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getTransactionAttachments"
         public static let method = HTTPMethod.get
@@ -2002,7 +2002,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/attachments/{id}/download: Download attachment file
-    public struct DownloadAttachment: APIOperation {
+    public struct DownloadAttachment: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "downloadAttachment"
         public static let method = HTTPMethod.get
@@ -2018,7 +2018,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/attachments/{id}: Delete attachment
-    public struct DeleteAttachment: APIOperation {
+    public struct DeleteAttachment: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAttachment"
         public static let method = HTTPMethod.delete
@@ -2034,7 +2034,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/transactions/bulk-delete: Bulk-delete transactions selected by ids or filter
-    public struct BulkDeleteTransactions: APIOperation {
+    public struct BulkDeleteTransactions: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "bulkDeleteTransactions"
         public static let method = HTTPMethod.post
@@ -2073,7 +2073,7 @@ extension OpenAPIOperations {
 
     /// POST /api/transactions/bulk-export: Export transactions selected by ids or filter (CSV or NDJSON
     /// stream)
-    public struct BulkExportTransactions: APIOperation {
+    public struct BulkExportTransactions: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "bulkExportTransactions"
         public static let method = HTTPMethod.post
@@ -2125,7 +2125,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/transactions/bulk-tag: Bulk add/remove tags across multiple transactions
-    public struct BulkTagTransactions: APIOperation {
+    public struct BulkTagTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.BulkTagResult
         public static let operationId = "bulkTagTransactions"
         public static let method = HTTPMethod.post
@@ -2145,7 +2145,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/transactions/transfers: Manually confirm an internal-transfer pair (ADR-083)
-    public struct MarkTransfer: APIOperation {
+    public struct MarkTransfer: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "markTransfer"
         public static let method = HTTPMethod.post
@@ -2180,7 +2180,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/recipients: Create or get existing recipient
-    public struct CreateRecipient: APIOperation {
+    public struct CreateRecipient: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "createRecipient"
         public static let method = HTTPMethod.post
@@ -2251,7 +2251,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/splits/transaction/{id}: Get splits for a transaction
-    public struct GetSplitsByTransaction: APIOperation {
+    public struct GetSplitsByTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.SplitList
         public static let operationId = "getSplitsByTransaction"
         public static let method = HTTPMethod.get
@@ -2281,7 +2281,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits: Create a split
-    public struct CreateSplit: APIOperation {
+    public struct CreateSplit: APIOperation, Sendable {
         public typealias Response = OpenAPI.Split
         public static let operationId = "createSplit"
         public static let method = HTTPMethod.post
@@ -2322,7 +2322,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits/batch: Create multiple splits in one request
-    public struct CreateSplitBatch: APIOperation {
+    public struct CreateSplitBatch: APIOperation, Sendable {
         public typealias Response = OpenAPI.SplitList
         public static let operationId = "createSplitBatch"
         public static let method = HTTPMethod.post
@@ -2375,7 +2375,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits/bulk: Give one payee a preset share of many transactions (bulk split)
-    public struct CreateBulkSplits: APIOperation {
+    public struct CreateBulkSplits: APIOperation, Sendable {
         public typealias Response = OpenAPI.BulkSplitResult
         public static let operationId = "createBulkSplits"
         public static let method = HTTPMethod.post
@@ -2437,7 +2437,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/splits/owed: List split amounts owed per recipient
-    public struct GetSplitsOwed: APIOperation {
+    public struct GetSplitsOwed: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getSplitsOwed"
         public static let method = HTTPMethod.get
@@ -2493,7 +2493,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/splits/owed/{id}: Get owed detail for recipient
-    public struct GetSplitOwedByRecipient: APIOperation {
+    public struct GetSplitOwedByRecipient: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getSplitOwedByRecipient"
         public static let method = HTTPMethod.get
@@ -2551,7 +2551,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/splits/owed/{id}/export/csv: Export owed splits as CSV
-    public struct ExportSplitsOwedCsv: APIOperation {
+    public struct ExportSplitsOwedCsv: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "exportSplitsOwedCsv"
         public static let method = HTTPMethod.get
@@ -2567,7 +2567,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits/{id}/pay: Record a payment against a split share
-    public struct PaySplit: APIOperation {
+    public struct PaySplit: APIOperation, Sendable {
         public typealias Response = OpenAPI.SplitPayment
         public static let operationId = "paySplit"
         public static let method = HTTPMethod.post
@@ -2604,7 +2604,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/splits/{id}/payments: List payments for a split
-    public struct GetSplitPayments: APIOperation {
+    public struct GetSplitPayments: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getSplitPayments"
         public static let method = HTTPMethod.get
@@ -2655,7 +2655,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits/{id}/settle: Mark split as fully settled
-    public struct SettleSplit: APIOperation {
+    public struct SettleSplit: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "settleSplit"
         public static let method = HTTPMethod.post
@@ -2671,7 +2671,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/splits/owed/{id}/settle-all: Settle all open splits for a recipient
-    public struct SettleAllSplitsForRecipient: APIOperation {
+    public struct SettleAllSplitsForRecipient: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "settleAllSplitsForRecipient"
         public static let method = HTTPMethod.post
@@ -2687,7 +2687,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/splits/{id}: Delete split
-    public struct DeleteSplit: APIOperation {
+    public struct DeleteSplit: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteSplit"
         public static let method = HTTPMethod.delete
@@ -2703,7 +2703,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/accounts: Create account
-    public struct CreateAccount: APIOperation {
+    public struct CreateAccount: APIOperation, Sendable {
         public typealias Response = OpenAPI.Account
         public static let operationId = "createAccount"
         public static let method = HTTPMethod.post
@@ -2723,7 +2723,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/accounts/{id}: Update account
-    public struct UpdateAccount: APIOperation {
+    public struct UpdateAccount: APIOperation, Sendable {
         public typealias Response = OpenAPI.Account
         public static let operationId = "updateAccount"
         public static let method = HTTPMethod.patch
@@ -2745,7 +2745,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/accounts/{id}: Delete account (409 if still referenced — archive instead)
-    public struct DeleteAccount: APIOperation {
+    public struct DeleteAccount: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAccount"
         public static let method = HTTPMethod.delete
@@ -2762,7 +2762,7 @@ extension OpenAPIOperations {
 
     /// GET /api/accounts/{id}/portfolio-lot-retag-preview: Preview portfolio lot rows assigned to an
     /// account
-    public struct PreviewAccountPortfolioLots: APIOperation {
+    public struct PreviewAccountPortfolioLots: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "previewAccountPortfolioLots"
         public static let method = HTTPMethod.get
@@ -2799,7 +2799,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/accounts/{id}/close: Close an account, optionally zeroing each currency partition
-    public struct CloseAccount: APIOperation {
+    public struct CloseAccount: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "closeAccount"
         public static let method = HTTPMethod.post
@@ -2850,7 +2850,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/accounts/{id}/merge: Merge source accounts into this (survivor) account
-    public struct MergeAccounts: APIOperation {
+    public struct MergeAccounts: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "mergeAccounts"
         public static let method = HTTPMethod.post
@@ -2886,7 +2886,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/accounts/{id}/merge-preview: Preview merging this account into another (read-only)
-    public struct PreviewAccountMerge: APIOperation {
+    public struct PreviewAccountMerge: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "previewAccountMerge"
         public static let method = HTTPMethod.get
@@ -3074,7 +3074,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/accounts/{id}/opening-balance: Set the opening-balance anchor for an account
-    public struct SetAccountOpeningBalance: APIOperation {
+    public struct SetAccountOpeningBalance: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "setAccountOpeningBalance"
         public static let method = HTTPMethod.post
@@ -3118,7 +3118,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/accounts/{id}/reconcile: Reconcile an account's drift
-    public struct ReconcileAccount: APIOperation {
+    public struct ReconcileAccount: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "reconcileAccount"
         public static let method = HTTPMethod.post
@@ -3242,7 +3242,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/accounts/{id}/statement-balances/{currency}: Set a per-currency statement reading
-    public struct SetAccountStatementBalance: APIOperation {
+    public struct SetAccountStatementBalance: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "setAccountStatementBalance"
         public static let method = HTTPMethod.put
@@ -3306,7 +3306,7 @@ extension OpenAPIOperations {
 
     /// PUT /api/investments/transactions/broker: Atomically re-tag reviewed portfolio transactions to a
     /// broker
-    public struct BulkRetagPortfolioTransactions: APIOperation {
+    public struct BulkRetagPortfolioTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioBrokerRetagReceipt
         public static let operationId = "bulkRetagPortfolioTransactions"
         public static let method = HTTPMethod.put
@@ -3347,7 +3347,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/portfolio-summary: Get portfolio summary per investment
-    public struct GetPortfolioSummary: APIOperation {
+    public struct GetPortfolioSummary: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioSummaryEnvelope
         public static let operationId = "getPortfolioSummary"
         public static let method = HTTPMethod.get
@@ -3378,7 +3378,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/categories/tree: Create a category at any depth
-    public struct CreateCategoryNode: APIOperation {
+    public struct CreateCategoryNode: APIOperation, Sendable {
         public typealias Response = OpenAPI.CategoryNodeEnvelope
         public static let operationId = "createCategoryNode"
         public static let method = HTTPMethod.post
@@ -3398,7 +3398,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/categories/tree/{id}: Rename, move, describe, or activate a category node
-    public struct UpdateCategoryNode: APIOperation {
+    public struct UpdateCategoryNode: APIOperation, Sendable {
         public typealias Response = OpenAPI.CategoryNodeEnvelope
         public static let operationId = "updateCategoryNode"
         public static let method = HTTPMethod.patch
@@ -3420,7 +3420,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/categories/tree/{id}: Delete a childless category node
-    public struct DeleteCategoryNode: APIOperation {
+    public struct DeleteCategoryNode: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteCategoryNode"
         public static let method = HTTPMethod.delete
@@ -3437,7 +3437,7 @@ extension OpenAPIOperations {
 
     /// POST /api/categories/tree/{id}/merge: Merge a category and its children into another active
     /// category
-    public struct MergeCategoryNode: APIOperation {
+    public struct MergeCategoryNode: APIOperation, Sendable {
         public typealias Response = OpenAPI.CategoryNodeEnvelope
         public static let operationId = "mergeCategoryNode"
         public static let method = HTTPMethod.post
@@ -3471,7 +3471,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/recipients/{id}: Delete recipient
-    public struct DeleteRecipient: APIOperation {
+    public struct DeleteRecipient: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteRecipient"
         public static let method = HTTPMethod.delete
@@ -3487,7 +3487,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/recipients/{id}/merge: Merge aliases into the primary recipient identified by id
-    public struct MergeRecipient: APIOperation {
+    public struct MergeRecipient: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "mergeRecipient"
         public static let method = HTTPMethod.post
@@ -3522,7 +3522,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/recipients/{id}/unmerge: Unmerge recipient
-    public struct UnmergeRecipient: APIOperation {
+    public struct UnmergeRecipient: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "unmergeRecipient"
         public static let method = HTTPMethod.post
@@ -3538,7 +3538,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/recipients/{id}/patterns: List auto-assign patterns for recipient
-    public struct GetRecipientPatterns: APIOperation {
+    public struct GetRecipientPatterns: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getRecipientPatterns"
         public static let method = HTTPMethod.get
@@ -3569,7 +3569,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/recipients/{id}/patterns: Create auto-assign pattern
-    public struct CreateRecipientPattern: APIOperation {
+    public struct CreateRecipientPattern: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "createRecipientPattern"
         public static let method = HTTPMethod.post
@@ -3646,7 +3646,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/recipients/{id}/patterns/preview: Preview pattern match count
-    public struct PreviewRecipientPattern: APIOperation {
+    public struct PreviewRecipientPattern: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "previewRecipientPattern"
         public static let method = HTTPMethod.post
@@ -3724,7 +3724,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/recipients/{id}/patterns/{patternId}: Update pattern
-    public struct UpdateRecipientPattern: APIOperation {
+    public struct UpdateRecipientPattern: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "updateRecipientPattern"
         public static let method = HTTPMethod.patch
@@ -3814,7 +3814,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/recipients/{id}/patterns/{patternId}: Delete pattern
-    public struct DeleteRecipientPattern: APIOperation {
+    public struct DeleteRecipientPattern: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteRecipientPattern"
         public static let method = HTTPMethod.delete
@@ -3832,7 +3832,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/monthly-summary: Monthly income/expense summary
-    public struct GetMonthlySummary: APIOperation {
+    public struct GetMonthlySummary: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getMonthlySummary"
         public static let method = HTTPMethod.get
@@ -3872,7 +3872,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/average-vs-current: Current month vs historical average
-    public struct GetAverageVsCurrent: APIOperation {
+    public struct GetAverageVsCurrent: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getAverageVsCurrent"
         public static let method = HTTPMethod.get
@@ -3894,7 +3894,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/bank-balances: Current balance per bank account
-    public struct GetBankBalances: APIOperation {
+    public struct GetBankBalances: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getBankBalances"
         public static let method = HTTPMethod.get
@@ -3906,7 +3906,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/net-worth: Get net worth summary
-    public struct GetNetWorth: APIOperation {
+    public struct GetNetWorth: APIOperation, Sendable {
         public typealias Response = OpenAPI.NetWorthResponse
         public static let operationId = "getNetWorth"
         public static let method = HTTPMethod.get
@@ -3939,7 +3939,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/cashflow-forecast-methods: List available cashflow forecast methods
-    public struct GetCashflowForecastMethods: APIOperation {
+    public struct GetCashflowForecastMethods: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationForecast
         public static let operationId = "getCashflowForecastMethods"
         public static let method = HTTPMethod.get
@@ -3951,7 +3951,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/cashflow-forecast-rolling: Rolling-window cashflow forecast
-    public struct GetCashflowForecastRolling: APIOperation {
+    public struct GetCashflowForecastRolling: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationForecast
         public static let operationId = "getCashflowForecastRolling"
         public static let method = HTTPMethod.get
@@ -3976,7 +3976,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/cashflow-forecast-accuracy: Forecast accuracy metrics vs actuals
-    public struct GetCashflowForecastAccuracy: APIOperation {
+    public struct GetCashflowForecastAccuracy: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getCashflowForecastAccuracy"
         public static let method = HTTPMethod.get
@@ -4030,7 +4030,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/transaction-count: Get transaction count
-    public struct GetTransactionCount: APIOperation {
+    public struct GetTransactionCount: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getTransactionCount"
         public static let method = HTTPMethod.get
@@ -4057,7 +4057,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/categories: List categories
-    public struct GetCategories: APIOperation {
+    public struct GetCategories: APIOperation, Sendable {
         public typealias Response = OpenAPI.CategoryList
         public static let operationId = "getCategories"
         public static let method = HTTPMethod.get
@@ -4091,7 +4091,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/category-pivot: Category spending pivot (months × categories)
-    public struct GetCategoryPivot: APIOperation {
+    public struct GetCategoryPivot: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationCategoryPivot
         public static let operationId = "getCategoryPivot"
         public static let method = HTTPMethod.get
@@ -4127,7 +4127,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/recipient-insights: Spending insights by recipient
-    public struct GetRecipientInsights: APIOperation {
+    public struct GetRecipientInsights: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getRecipientInsights"
         public static let method = HTTPMethod.get
@@ -4157,7 +4157,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/recipient-by-year: Recipient spending grouped by year
-    public struct GetRecipientByYear: APIOperation {
+    public struct GetRecipientByYear: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getRecipientByYear"
         public static let method = HTTPMethod.get
@@ -4194,7 +4194,7 @@ extension OpenAPIOperations {
 
     /// GET /api/aggregations/sankey: Balanced Sankey flow data (income/funding gap → spending →
     /// category)
-    public struct GetSankey: APIOperation {
+    public struct GetSankey: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationUnconverted
         public static let operationId = "getSankey"
         public static let method = HTTPMethod.get
@@ -4225,7 +4225,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/insights-digest: Get deterministic Smart Insights findings
-    public struct GetInsightsDigest: APIOperation {
+    public struct GetInsightsDigest: APIOperation, Sendable {
         public typealias Response = OpenAPI.InsightsDigestEnvelope
         public static let operationId = "getInsightsDigest"
         public static let method = HTTPMethod.get
@@ -4237,7 +4237,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/info/insight-dismissals: Persist an insight dismissal
-    public struct DismissInsight: APIOperation {
+    public struct DismissInsight: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "dismissInsight"
         public static let method = HTTPMethod.put
@@ -4257,7 +4257,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/saved-charts: List saved charts
-    public struct GetSavedCharts: APIOperation {
+    public struct GetSavedCharts: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getSavedCharts"
         public static let method = HTTPMethod.get
@@ -4306,7 +4306,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/saved-charts: Create saved chart
-    public struct CreateSavedChart: APIOperation {
+    public struct CreateSavedChart: APIOperation, Sendable {
         public typealias Response = OpenAPI.SavedChart
         public static let operationId = "createSavedChart"
         public static let method = HTTPMethod.post
@@ -4433,7 +4433,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/saved-charts/{id}: Update saved chart
-    public struct UpdateSavedChart: APIOperation {
+    public struct UpdateSavedChart: APIOperation, Sendable {
         public typealias Response = OpenAPI.SavedChart
         public static let operationId = "updateSavedChart"
         public static let method = HTTPMethod.patch
@@ -4591,7 +4591,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/saved-charts/{id}: Delete saved chart
-    public struct DeleteSavedChart: APIOperation {
+    public struct DeleteSavedChart: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteSavedChart"
         public static let method = HTTPMethod.delete
@@ -4607,7 +4607,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/recipient-pivot: Top-recipient spending pivot (months × recipients)
-    public struct GetRecipientPivot: APIOperation {
+    public struct GetRecipientPivot: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationPeriodPivot
         public static let operationId = "getRecipientPivot"
         public static let method = HTTPMethod.get
@@ -4649,7 +4649,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/aggregations/tag-pivot: Per-tag spending pivot (periods × tags) for custom charts
-    public struct GetTagPivot: APIOperation {
+    public struct GetTagPivot: APIOperation, Sendable {
         public typealias Response = OpenAPI.AggregationPeriodPivot
         public static let operationId = "getTagPivot"
         public static let method = HTTPMethod.get
@@ -4690,7 +4690,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/belgian-tax/compute: Compute Belgian household tax without saving the profile
-    public struct ComputeBelgianTax: APIOperation {
+    public struct ComputeBelgianTax: APIOperation, Sendable {
         public typealias Response = OpenAPI.BelgianTaxComputation
         public static let operationId = "computeBelgianTax"
         public static let method = HTTPMethod.post
@@ -4723,7 +4723,7 @@ extension OpenAPIOperations {
 
     /// GET /api/belgian-tax/overview: Read live or historical Belgian tax overview with frozen-result
     /// precedence
-    public struct GetBelgianTaxOverview: APIOperation {
+    public struct GetBelgianTaxOverview: APIOperation, Sendable {
         public typealias Response = OpenAPI.BelgianTaxOverview
         public static let operationId = "getBelgianTaxOverview"
         public static let method = HTTPMethod.get
@@ -4748,7 +4748,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/settings: Atomically replace settings with persisted baselines
-    public struct SaveSettings: APIOperation {
+    public struct SaveSettings: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "saveSettings"
         public static let method = HTTPMethod.put
@@ -4796,7 +4796,7 @@ extension OpenAPIOperations {
 
     /// GET /api/belgian-tax/dashboard: Read server-computed tax charts, recorded income, and tax widget
     /// presentation
-    public struct GetBelgianTaxDashboard: APIOperation {
+    public struct GetBelgianTaxDashboard: APIOperation, Sendable {
         public typealias Response = OpenAPI.BelgianTaxDashboard
         public static let operationId = "getBelgianTaxDashboard"
         public static let method = HTTPMethod.get
@@ -4837,7 +4837,7 @@ extension OpenAPIOperations {
 
     /// GET /api/info/deduction-candidates: Transaction-derived Belgian deduction candidates for one
     /// year
-    public struct GetDeductionCandidates: APIOperation {
+    public struct GetDeductionCandidates: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getDeductionCandidates"
         public static let method = HTTPMethod.get
@@ -4965,7 +4965,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments: List investments
-    public struct GetInvestments: APIOperation {
+    public struct GetInvestments: APIOperation, Sendable {
         public typealias Response = OpenAPI.InvestmentList
         public static let operationId = "getInvestments"
         public static let method = HTTPMethod.get
@@ -4999,7 +4999,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/investments: Create an investment
-    public struct CreateInvestment: APIOperation {
+    public struct CreateInvestment: APIOperation, Sendable {
         public typealias Response = OpenAPI.Investment
         public static let operationId = "createInvestment"
         public static let method = HTTPMethod.post
@@ -5019,7 +5019,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/investments/{id}: Update investment
-    public struct UpdateInvestment: APIOperation {
+    public struct UpdateInvestment: APIOperation, Sendable {
         public typealias Response = OpenAPI.Investment
         public static let operationId = "updateInvestment"
         public static let method = HTTPMethod.patch
@@ -5041,7 +5041,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/investments/{id}: Delete investment
-    public struct DeleteInvestment: APIOperation {
+    public struct DeleteInvestment: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteInvestment"
         public static let method = HTTPMethod.delete
@@ -5057,7 +5057,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/{id}: Get investment
-    public struct GetInvestment: APIOperation {
+    public struct GetInvestment: APIOperation, Sendable {
         public typealias Response = OpenAPI.Investment
         public static let operationId = "getInvestment"
         public static let method = HTTPMethod.get
@@ -5073,7 +5073,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/{id}/transactions: List transactions for investment
-    public struct GetInvestmentTransactions: APIOperation {
+    public struct GetInvestmentTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioTransactionList
         public static let operationId = "getInvestmentTransactions"
         public static let method = HTTPMethod.get
@@ -5100,7 +5100,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/investments/{id}/transactions: Create transaction for investment
-    public struct CreateInvestmentTransaction: APIOperation {
+    public struct CreateInvestmentTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioTransaction
         public static let operationId = "createInvestmentTransaction"
         public static let method = HTTPMethod.post
@@ -5205,7 +5205,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/investments/transactions/{txnId}: Update portfolio transaction
-    public struct UpdatePortfolioTransaction: APIOperation {
+    public struct UpdatePortfolioTransaction: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioTransaction
         public static let operationId = "updatePortfolioTransaction"
         public static let method = HTTPMethod.patch
@@ -5350,7 +5350,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/investments/transactions/{txnId}: Delete portfolio transaction
-    public struct DeletePortfolioTransaction: APIOperation {
+    public struct DeletePortfolioTransaction: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deletePortfolioTransaction"
         public static let method = HTTPMethod.delete
@@ -5366,7 +5366,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/portfolio-performance: Get portfolio performance snapshots
-    public struct GetPortfolioPerformance: APIOperation {
+    public struct GetPortfolioPerformance: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getPortfolioPerformance"
         public static let method = HTTPMethod.get
@@ -5394,7 +5394,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/portfolio-performance/by-broker: Get forward-only per-broker portfolio snapshots
-    public struct GetPortfolioPerformanceByBroker: APIOperation {
+    public struct GetPortfolioPerformanceByBroker: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getPortfolioPerformanceByBroker"
         public static let method = HTTPMethod.get
@@ -5428,7 +5428,7 @@ extension OpenAPIOperations {
 
     /// GET /api/investments/exposure: Aggregate direct and supported fund holdings by issuer, sector,
     /// and issuer country
-    public struct GetPortfolioExposure: APIOperation {
+    public struct GetPortfolioExposure: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioExposure
         public static let operationId = "getPortfolioExposure"
         public static let method = HTTPMethod.get
@@ -5451,7 +5451,7 @@ extension OpenAPIOperations {
 
     /// PUT /api/investments/exposure/sources: Add or update explicit portfolio classifications and
     /// fund-holdings documents
-    public struct UpsertPortfolioExposureSources: APIOperation {
+    public struct UpsertPortfolioExposureSources: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "upsertPortfolioExposureSources"
         public static let method = HTTPMethod.put
@@ -5472,7 +5472,7 @@ extension OpenAPIOperations {
 
     /// GET /api/investments/exposure/classifications: List holdings with their direct classification
     /// for editing by hand
-    public struct GetPortfolioExposureClassifications: APIOperation {
+    public struct GetPortfolioExposureClassifications: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioExposureClassifications
         public static let operationId = "getPortfolioExposureClassifications"
         public static let method = HTTPMethod.get
@@ -5484,7 +5484,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/investments/exposure/classifications: Set or clear holding classifications by hand
-    public struct SavePortfolioExposureClassifications: APIOperation {
+    public struct SavePortfolioExposureClassifications: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioExposureClassifications
         public static let operationId = "savePortfolioExposureClassifications"
         public static let method = HTTPMethod.put
@@ -5504,7 +5504,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/investments/refresh-prices: Refresh current prices for all investments
-    public struct RefreshInvestmentPrices: APIOperation {
+    public struct RefreshInvestmentPrices: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "refreshInvestmentPrices"
         public static let method = HTTPMethod.post
@@ -5516,7 +5516,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/providers: List supported price providers
-    public struct ListInvestmentProviders: APIOperation {
+    public struct ListInvestmentProviders: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "listInvestmentProviders"
         public static let method = HTTPMethod.get
@@ -5528,7 +5528,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/{id}/price-history: Get price history for investment
-    public struct GetInvestmentPriceHistory: APIOperation {
+    public struct GetInvestmentPriceHistory: APIOperation, Sendable {
         public typealias Response = OpenAPI.InvestmentPriceHistoryData
         public static let operationId = "getInvestmentPriceHistory"
         public static let method = HTTPMethod.get
@@ -5570,7 +5570,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/{id}/summary: Get investment summary (current value, P&L, units)
-    public struct GetInvestmentSummary: APIOperation {
+    public struct GetInvestmentSummary: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getInvestmentSummary"
         public static let method = HTTPMethod.get
@@ -5594,7 +5594,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/market/quote: Get real-time quotes for one or more symbols
-    public struct MarketQuote: APIOperation {
+    public struct MarketQuote: APIOperation, Sendable {
         public typealias Response = OpenAPI.MarketQuoteData
         public static let operationId = "marketQuote"
         public static let method = HTTPMethod.get
@@ -5622,7 +5622,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/market/news: Get news for symbol
-    public struct MarketNews: APIOperation {
+    public struct MarketNews: APIOperation, Sendable {
         public typealias Response = OpenAPI.MarketNewsData
         public static let operationId = "marketNews"
         public static let method = HTTPMethod.get
@@ -5651,7 +5651,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/market/chart: Get historical chart data for symbol
-    public struct MarketChart: APIOperation {
+    public struct MarketChart: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "marketChart"
         public static let method = HTTPMethod.get
@@ -5725,7 +5725,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/cross-workspace/rebalance: Cash-aware rebalancing plan (ADR-098)
-    public struct ComputeRebalance: APIOperation {
+    public struct ComputeRebalance: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "computeRebalance"
         public static let method = HTTPMethod.post
@@ -5789,7 +5789,7 @@ extension OpenAPIOperations {
 
     /// POST /api/cross-workspace/commitment-aware-cash: Estimate a 90-day candidate cash cap after
     /// planned commitments
-    public struct ComputeCommitmentAwareCash: APIOperation {
+    public struct ComputeCommitmentAwareCash: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "computeCommitmentAwareCash"
         public static let method = HTTPMethod.post
@@ -5890,7 +5890,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/investments/transactions: List portfolio transactions across all investments
-    public struct GetBulkPortfolioTransactions: APIOperation {
+    public struct GetBulkPortfolioTransactions: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioTransactionList
         public static let operationId = "getBulkPortfolioTransactions"
         public static let method = HTTPMethod.get
@@ -5935,7 +5935,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/portfolio/import/parsers: List saved portfolio parser configs (kind=portfolio)
-    public struct GetPortfolioParsers: APIOperation {
+    public struct GetPortfolioParsers: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getPortfolioParsers"
         public static let method = HTTPMethod.get
@@ -5963,7 +5963,7 @@ extension OpenAPIOperations {
 
     /// POST /api/portfolio/import/parsers: Create a saved portfolio parser config; 409 on duplicate
     /// name
-    public struct CreatePortfolioParser: APIOperation {
+    public struct CreatePortfolioParser: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioParserConfig
         public static let operationId = "createPortfolioParser"
         public static let method = HTTPMethod.post
@@ -6010,7 +6010,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/portfolio/import/parsers/{id}: Update a saved portfolio parser config
-    public struct UpdatePortfolioParser: APIOperation {
+    public struct UpdatePortfolioParser: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioParserConfig
         public static let operationId = "updatePortfolioParser"
         public static let method = HTTPMethod.patch
@@ -6059,7 +6059,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/portfolio/import/parsers/{id}: Delete a saved portfolio parser config
-    public struct DeletePortfolioParser: APIOperation {
+    public struct DeletePortfolioParser: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deletePortfolioParser"
         public static let method = HTTPMethod.delete
@@ -6075,7 +6075,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/portfolio/import/batches: List portfolio import batches
-    public struct GetPortfolioImportBatches: APIOperation {
+    public struct GetPortfolioImportBatches: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getPortfolioImportBatches"
         public static let method = HTTPMethod.get
@@ -6121,7 +6121,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/portfolio/import/batches/{id}: Get portfolio import batch
-    public struct GetPortfolioImportBatch: APIOperation {
+    public struct GetPortfolioImportBatch: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioImportBatch
         public static let operationId = "getPortfolioImportBatch"
         public static let method = HTTPMethod.get
@@ -6138,7 +6138,7 @@ extension OpenAPIOperations {
 
     /// DELETE /api/portfolio/import/batches/{id}: Rollback portfolio import batch (deletes committed
     /// portfolio_transactions, marks batch aborted)
-    public struct DeletePortfolioImportBatch: APIOperation {
+    public struct DeletePortfolioImportBatch: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "deletePortfolioImportBatch"
         public static let method = HTTPMethod.delete
@@ -6155,7 +6155,7 @@ extension OpenAPIOperations {
 
     /// GET /api/portfolio/import/batches/{id}/preview: Preview portfolio import batch rows grouped by
     /// investment
-    public struct PreviewPortfolioImportBatch: APIOperation {
+    public struct PreviewPortfolioImportBatch: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioImportPreviewEnvelope
         public static let operationId = "previewPortfolioImportBatch"
         public static let method = HTTPMethod.get
@@ -6172,7 +6172,7 @@ extension OpenAPIOperations {
 
     /// POST /api/portfolio/import/batches/{id}/rows/{rowId}/investment-override: Resolve an unmatched
     /// non-cash portfolio import row to an existing investment or request a new one be created
-    public struct PortfolioImportRowInvestmentOverride: APIOperation {
+    public struct PortfolioImportRowInvestmentOverride: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "portfolioImportRowInvestmentOverride"
         public static let method = HTTPMethod.post
@@ -6217,7 +6217,7 @@ extension OpenAPIOperations {
 
     /// POST /api/portfolio/import/batches/{id}/rows/investment-override: Atomically resolve a portfolio
     /// import review group to one investment
-    public struct PortfolioImportRowsInvestmentOverride: APIOperation {
+    public struct PortfolioImportRowsInvestmentOverride: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "portfolioImportRowsInvestmentOverride"
         public static let method = HTTPMethod.post
@@ -6240,7 +6240,7 @@ extension OpenAPIOperations {
 
     /// POST /api/portfolio/import/reconciliation/preview: Preview reconciliation across a complete
     /// portfolio statement scope
-    public struct PreviewPortfolioImportReconciliation: APIOperation {
+    public struct PreviewPortfolioImportReconciliation: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioImportReconciliationPlan
         public static let operationId = "previewPortfolioImportReconciliation"
         public static let method = HTTPMethod.post
@@ -6261,7 +6261,7 @@ extension OpenAPIOperations {
 
     /// POST /api/portfolio/import/reconciliation/commit: Atomically commit a reviewed portfolio
     /// statement scope
-    public struct CommitReviewedPortfolioImports: APIOperation {
+    public struct CommitReviewedPortfolioImports: APIOperation, Sendable {
         public typealias Response = OpenAPI.PortfolioImportReconciliationCommitResult
         public static let operationId = "commitReviewedPortfolioImports"
         public static let method = HTTPMethod.post
@@ -6281,7 +6281,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/portfolio/import/batches/{id}/commit: Commit a reviewed portfolio import batch
-    public struct CommitPortfolioImportBatch: APIOperation {
+    public struct CommitPortfolioImportBatch: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "commitPortfolioImportBatch"
         public static let method = HTTPMethod.post
@@ -6322,7 +6322,7 @@ extension OpenAPIOperations {
 
     /// GET /api/belgian-tax/portfolio-dashboard: Read authoritative Portfolio Tax costs, estimates, and
     /// editable setting baselines
-    public struct GetBelgianPortfolioTaxDashboard: APIOperation {
+    public struct GetBelgianPortfolioTaxDashboard: APIOperation, Sendable {
         public typealias Response = OpenAPI.BelgianPortfolioTaxDashboard
         public static let operationId = "getBelgianPortfolioTaxDashboard"
         public static let method = HTTPMethod.get
@@ -6352,7 +6352,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/catalog: List approved analysis datasets, fields, measures, and joins
-    public struct GetAnalysisCatalog: APIOperation {
+    public struct GetAnalysisCatalog: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getAnalysisCatalog"
         public static let method = HTTPMethod.get
@@ -6364,7 +6364,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/execute: Execute a bounded visual or custom-SQL analysis
-    public struct ExecuteAnalysis: APIOperation {
+    public struct ExecuteAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "executeAnalysis"
         public static let method = HTTPMethod.post
@@ -6646,7 +6646,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/cancel/{requestId}: Cancel a running analysis query
-    public struct CancelAnalysis: APIOperation {
+    public struct CancelAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "cancelAnalysis"
         public static let method = HTTPMethod.post
@@ -6662,7 +6662,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/drill: Resolve a grouped visual result row to contributing records
-    public struct DrillAnalysis: APIOperation {
+    public struct DrillAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "drillAnalysis"
         public static let method = HTTPMethod.post
@@ -6701,7 +6701,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/pivot: Aggregate complete-source pivot hierarchy with unit partitions
-    public struct ExecuteAnalysisPivot: APIOperation {
+    public struct ExecuteAnalysisPivot: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "executeAnalysisPivot"
         public static let method = HTTPMethod.post
@@ -6761,7 +6761,7 @@ extension OpenAPIOperations {
 
     /// POST /api/analysis/extensions/evaluate: Evaluate repeatable preparation, calendar comparisons
     /// and isolated scenarios
-    public struct EvaluateAnalysisExtension: APIOperation {
+    public struct EvaluateAnalysisExtension: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "evaluateAnalysisExtension"
         public static let method = HTTPMethod.post
@@ -6962,7 +6962,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/saved: List saved analyses, optionally by workspace
-    public struct ListSavedAnalyses: APIOperation {
+    public struct ListSavedAnalyses: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "listSavedAnalyses"
         public static let method = HTTPMethod.get
@@ -6986,7 +6986,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/saved/{id}: Get the current definition and last usable result
-    public struct GetSavedAnalysis: APIOperation {
+    public struct GetSavedAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getSavedAnalysis"
         public static let method = HTTPMethod.get
@@ -7002,7 +7002,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/saved: Save the first immutable definition version of an analysis
-    public struct CreateSavedAnalysis: APIOperation {
+    public struct CreateSavedAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "createSavedAnalysis"
         public static let method = HTTPMethod.post
@@ -7099,7 +7099,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/analysis/saved/{id}: Append a new immutable analysis definition version
-    public struct UpdateSavedAnalysis: APIOperation {
+    public struct UpdateSavedAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "updateSavedAnalysis"
         public static let method = HTTPMethod.put
@@ -7232,7 +7232,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/analysis/saved/{id}: Delete a saved analysis and its private versions and runs
-    public struct DeleteSavedAnalysis: APIOperation {
+    public struct DeleteSavedAnalysis: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteSavedAnalysis"
         public static let method = HTTPMethod.delete
@@ -7248,7 +7248,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/saved/{id}/run: Refresh a saved analysis and record success or failure
-    public struct RunSavedAnalysis: APIOperation {
+    public struct RunSavedAnalysis: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "runSavedAnalysis"
         public static let method = HTTPMethod.post
@@ -7264,7 +7264,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/saved/{id}/versions: List immutable definition and scenario versions
-    public struct ListSavedAnalysisVersions: APIOperation {
+    public struct ListSavedAnalysisVersions: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "listSavedAnalysisVersions"
         public static let method = HTTPMethod.get
@@ -7281,7 +7281,7 @@ extension OpenAPIOperations {
 
     /// POST /api/analysis/saved/{id}/restore: Restore an earlier definition and scenario as a new
     /// version
-    public struct RestoreSavedAnalysisVersion: APIOperation {
+    public struct RestoreSavedAnalysisVersion: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "restoreSavedAnalysisVersion"
         public static let method = HTTPMethod.post
@@ -7319,7 +7319,7 @@ extension OpenAPIOperations {
 
     /// POST /api/analysis/saved/{id}/ai-proposal: Ask the configured local model for a typed
     /// inspectable edit proposal
-    public struct GenerateAnalysisProposal: APIOperation {
+    public struct GenerateAnalysisProposal: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "generateAnalysisProposal"
         public static let method = HTTPMethod.post
@@ -7358,7 +7358,7 @@ extension OpenAPIOperations {
 
     /// POST /api/analysis/ai-proposals/preview: Validate and preview a typed AI edit without changing
     /// the analysis
-    public struct PreviewAnalysisProposal: APIOperation {
+    public struct PreviewAnalysisProposal: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "previewAnalysisProposal"
         public static let method = HTTPMethod.post
@@ -7378,7 +7378,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/ai-proposals/apply: Apply a previously inspected typed edit as a new version
-    public struct ApplyAnalysisProposal: APIOperation {
+    public struct ApplyAnalysisProposal: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "applyAnalysisProposal"
         public static let method = HTTPMethod.post
@@ -7398,7 +7398,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/monitors: List bounded monitor rules with their latest observation
-    public struct ListAnalysisMonitors: APIOperation {
+    public struct ListAnalysisMonitors: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorListEnvelope
         public static let operationId = "listAnalysisMonitors"
         public static let method = HTTPMethod.get
@@ -7423,7 +7423,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/monitors: Create a local threshold or dossier evidence monitor
-    public struct CreateAnalysisMonitor: APIOperation {
+    public struct CreateAnalysisMonitor: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorEnvelope
         public static let operationId = "createAnalysisMonitor"
         public static let method = HTTPMethod.post
@@ -7443,7 +7443,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/analysis/monitors/{id}: Edit a monitor rule without changing its target
-    public struct PatchAnalysisMonitor: APIOperation {
+    public struct PatchAnalysisMonitor: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorEnvelope
         public static let operationId = "patchAnalysisMonitor"
         public static let method = HTTPMethod.patch
@@ -7466,7 +7466,7 @@ extension OpenAPIOperations {
 
     /// DELETE /api/analysis/monitors/{id}: Delete one monitor, its observations, and inbox
     /// notifications
-    public struct DeleteAnalysisMonitor: APIOperation {
+    public struct DeleteAnalysisMonitor: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAnalysisMonitor"
         public static let method = HTTPMethod.delete
@@ -7482,7 +7482,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/monitors/{id}/check: Run one local monitor check and persist its observation
-    public struct CheckAnalysisMonitor: APIOperation {
+    public struct CheckAnalysisMonitor: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorObservationEnvelope
         public static let operationId = "checkAnalysisMonitor"
         public static let method = HTTPMethod.post
@@ -7498,7 +7498,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/analysis/monitors/{id}/observations: List durable monitor observations newest first
-    public struct ListAnalysisMonitorObservations: APIOperation {
+    public struct ListAnalysisMonitorObservations: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorObservationListEnvelope
         public static let operationId = "listAnalysisMonitorObservations"
         public static let method = HTTPMethod.get
@@ -7526,7 +7526,7 @@ extension OpenAPIOperations {
 
     /// GET /api/analysis/monitors/notifications: List durable in-app monitor notifications and unread
     /// count
-    public struct ListAnalysisMonitorNotifications: APIOperation {
+    public struct ListAnalysisMonitorNotifications: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorNotificationListEnvelope
         public static let operationId = "listAnalysisMonitorNotifications"
         public static let method = HTTPMethod.get
@@ -7551,7 +7551,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/analysis/monitors/notifications/{id}/read: Mark one monitor notification read
-    public struct ReadAnalysisMonitorNotification: APIOperation {
+    public struct ReadAnalysisMonitorNotification: APIOperation, Sendable {
         public typealias Response = OpenAPI.AnalysisMonitorNotificationEnvelope
         public static let operationId = "readAnalysisMonitorNotification"
         public static let method = HTTPMethod.post
@@ -7567,7 +7567,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research-dossiers: List bounded local research dossier summaries in latest-update order
-    public struct ListResearchDossiers: APIOperation {
+    public struct ListResearchDossiers: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierListEnvelope
         public static let operationId = "listResearchDossiers"
         public static let method = HTTPMethod.get
@@ -7592,7 +7592,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research/search: Search tickers / securities across research providers
-    public struct ResearchSearch: APIOperation {
+    public struct ResearchSearch: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchSearchEnvelope
         public static let operationId = "researchSearch"
         public static let method = HTTPMethod.get
@@ -7615,7 +7615,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research/chart: Historical chart points for a symbol
-    public struct ResearchChart: APIOperation {
+    public struct ResearchChart: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchChartEnvelope
         public static let operationId = "researchChart"
         public static let method = HTTPMethod.get
@@ -7650,7 +7650,7 @@ extension OpenAPIOperations {
 
     /// GET /api/research/scorecard: Fundamentals heuristic scorecard (health score + flags) for a
     /// symbol
-    public struct ResearchScorecard: APIOperation {
+    public struct ResearchScorecard: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchScorecardEnvelope
         public static let operationId = "researchScorecard"
         public static let method = HTTPMethod.get
@@ -7675,7 +7675,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research/analyst: Analyst consensus, price targets, and recent actions for a symbol
-    public struct ResearchAnalyst: APIOperation {
+    public struct ResearchAnalyst: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchAnalystEnvelope
         public static let operationId = "researchAnalyst"
         public static let method = HTTPMethod.get
@@ -7700,7 +7700,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research/news: News articles for a symbol
-    public struct ResearchNews: APIOperation {
+    public struct ResearchNews: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchNewsEnvelope
         public static let operationId = "researchNews"
         public static let method = HTTPMethod.get
@@ -7722,7 +7722,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/market/search: Search for market symbols
-    public struct MarketSearch: APIOperation {
+    public struct MarketSearch: APIOperation, Sendable {
         public typealias Response = OpenAPI.MarketSearchData
         public static let operationId = "marketSearch"
         public static let method = HTTPMethod.get
@@ -7745,7 +7745,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/watchlist: List watchlist items
-    public struct GetWatchlist: APIOperation {
+    public struct GetWatchlist: APIOperation, Sendable {
         public typealias Response = OpenAPI.WatchlistData
         public static let operationId = "getWatchlist"
         public static let method = HTTPMethod.get
@@ -7776,7 +7776,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/watchlist: Add symbol to watchlist
-    public struct AddToWatchlist: APIOperation {
+    public struct AddToWatchlist: APIOperation, Sendable {
         public typealias Response = OpenAPI.WatchlistItem
         public static let operationId = "addToWatchlist"
         public static let method = HTTPMethod.post
@@ -7851,7 +7851,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/watchlist/{id}: Update watchlist item
-    public struct UpdateWatchlistItem: APIOperation {
+    public struct UpdateWatchlistItem: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "updateWatchlistItem"
         public static let method = HTTPMethod.patch
@@ -7925,7 +7925,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/watchlist/{id}: Remove from watchlist
-    public struct DeleteWatchlistItem: APIOperation {
+    public struct DeleteWatchlistItem: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteWatchlistItem"
         public static let method = HTTPMethod.delete
@@ -7941,7 +7941,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research/mappings: List stored cross-provider symbol mappings for an instrument
-    public struct ResearchListMappings: APIOperation {
+    public struct ResearchListMappings: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMappingsEnvelope
         public static let operationId = "researchListMappings"
         public static let method = HTTPMethod.get
@@ -7967,7 +7967,7 @@ extension OpenAPIOperations {
 
     /// POST /api/research/mappings/resolve: Auto-propose per-provider symbols for an instrument (does
     /// not persist)
-    public struct ResearchResolveMappings: APIOperation {
+    public struct ResearchResolveMappings: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMappingResolveEnvelope
         public static let operationId = "researchResolveMappings"
         public static let method = HTTPMethod.post
@@ -8032,7 +8032,7 @@ extension OpenAPIOperations {
 
     /// POST /api/research/mappings: Persist user-confirmed cross-provider mappings (upsert per
     /// provider)
-    public struct ResearchSaveMappings: APIOperation {
+    public struct ResearchSaveMappings: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMappingsEnvelope
         public static let operationId = "researchSaveMappings"
         public static let method = HTTPMethod.post
@@ -8120,7 +8120,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/research/mappings/{id}: Delete a stored mapping by id
-    public struct ResearchDeleteMapping: APIOperation {
+    public struct ResearchDeleteMapping: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "researchDeleteMapping"
         public static let method = HTTPMethod.delete
@@ -8137,7 +8137,7 @@ extension OpenAPIOperations {
 
     /// POST /api/research/mappings/audit: Cross-provider self-audit of an instrument's mappings
     /// (currency/price agreement)
-    public struct ResearchAuditMappings: APIOperation {
+    public struct ResearchAuditMappings: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMappingAuditEnvelope
         public static let operationId = "researchAuditMappings"
         public static let method = HTTPMethod.post
@@ -8190,7 +8190,7 @@ extension OpenAPIOperations {
 
     /// POST /api/research/portfolio-forecast: Monte-Carlo projection of portfolio value (on-demand, not
     /// persisted)
-    public struct ResearchPortfolioForecast: APIOperation {
+    public struct ResearchPortfolioForecast: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchPortfolioForecastEnvelope
         public static let operationId = "researchPortfolioForecast"
         public static let method = HTTPMethod.post
@@ -8270,7 +8270,7 @@ extension OpenAPIOperations {
 
     /// GET /api/research/macro/search: Search macroeconomic series (CPI, rates, unemployment, …) across
     /// macro providers
-    public struct ResearchMacroSearch: APIOperation {
+    public struct ResearchMacroSearch: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMacroSearchEnvelope
         public static let operationId = "researchMacroSearch"
         public static let method = HTTPMethod.get
@@ -8293,7 +8293,7 @@ extension OpenAPIOperations {
 
     /// GET /api/research/macro/series: Observations for one provider-pinned macro series (value→close
     /// chart points)
-    public struct ResearchMacroSeries: APIOperation {
+    public struct ResearchMacroSeries: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchMacroSeriesEnvelope
         public static let operationId = "researchMacroSeries"
         public static let method = HTTPMethod.get
@@ -8323,7 +8323,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/research-dossiers: Create a local research dossier and version one
-    public struct CreateResearchDossier: APIOperation {
+    public struct CreateResearchDossier: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierEnvelope
         public static let operationId = "createResearchDossier"
         public static let method = HTTPMethod.post
@@ -8344,7 +8344,7 @@ extension OpenAPIOperations {
 
     /// GET /api/research-dossiers/{id}: Read a current research dossier with live and deleted link
     /// details
-    public struct GetResearchDossier: APIOperation {
+    public struct GetResearchDossier: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierEnvelope
         public static let operationId = "getResearchDossier"
         public static let method = HTTPMethod.get
@@ -8360,7 +8360,7 @@ extension OpenAPIOperations {
     }
 
     /// PUT /api/research-dossiers/{id}: Append an immutable version if expectedVersion still matches
-    public struct UpdateResearchDossier: APIOperation {
+    public struct UpdateResearchDossier: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierEnvelope
         public static let operationId = "updateResearchDossier"
         public static let method = HTTPMethod.put
@@ -8445,7 +8445,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/research-dossiers/{id}: Delete a dossier and all its versions
-    public struct DeleteResearchDossier: APIOperation {
+    public struct DeleteResearchDossier: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteResearchDossier"
         public static let method = HTTPMethod.delete
@@ -8461,7 +8461,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research-dossiers/{id}/versions: List immutable dossier content snapshots, newest first
-    public struct ListResearchDossierVersions: APIOperation {
+    public struct ListResearchDossierVersions: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierVersionsEnvelope
         public static let operationId = "listResearchDossierVersions"
         public static let method = HTTPMethod.get
@@ -8477,7 +8477,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/research-dossiers/{id}/restore: Copy a historical snapshot into a new current version
-    public struct RestoreResearchDossier: APIOperation {
+    public struct RestoreResearchDossier: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierEnvelope
         public static let operationId = "restoreResearchDossier"
         public static let method = HTTPMethod.post
@@ -8514,7 +8514,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research-dossiers/export: Export all current dossiers with every version as JSON
-    public struct ExportResearchDossiers: APIOperation {
+    public struct ExportResearchDossiers: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierExportEnvelope
         public static let operationId = "exportResearchDossiers"
         public static let method = HTTPMethod.get
@@ -8526,7 +8526,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/research-dossiers/{id}/export: Export one current dossier with every version as JSON
-    public struct ExportResearchDossier: APIOperation {
+    public struct ExportResearchDossier: APIOperation, Sendable {
         public typealias Response = OpenAPI.ResearchDossierExportEnvelope
         public static let operationId = "exportResearchDossier"
         public static let method = HTTPMethod.get
@@ -8542,7 +8542,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai-research/documents: List locally indexed user-selected research documents
-    public struct ListAiResearchDocuments: APIOperation {
+    public struct ListAiResearchDocuments: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "listAiResearchDocuments"
         public static let method = HTTPMethod.get
@@ -8554,7 +8554,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai/status: Get AI chat service status
-    public struct GetAiStatus: APIOperation {
+    public struct GetAiStatus: APIOperation, Sendable {
         public typealias Response = OpenAPI.OllamaStatus
         public static let operationId = "getAiStatus"
         public static let method = HTTPMethod.get
@@ -8566,7 +8566,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai/models: List available AI models
-    public struct GetAiModels: APIOperation {
+    public struct GetAiModels: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getAiModels"
         public static let method = HTTPMethod.get
@@ -8593,7 +8593,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai/model/fit: Memory advisor facts for one model
-    public struct GetAiModelFit: APIOperation {
+    public struct GetAiModelFit: APIOperation, Sendable {
         public typealias Response = OpenAPI.AiModelFit
         public static let operationId = "getAiModelFit"
         public static let method = HTTPMethod.get
@@ -8616,7 +8616,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/ai/model/warm: Load the chat model and keep it resident
-    public struct WarmAiModel: APIOperation {
+    public struct WarmAiModel: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "warmAiModel"
         public static let method = HTTPMethod.post
@@ -8636,7 +8636,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/ai/model/release: Let the chat model unload
-    public struct ReleaseAiModel: APIOperation {
+    public struct ReleaseAiModel: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "releaseAiModel"
         public static let method = HTTPMethod.post
@@ -8656,7 +8656,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai/conversations: List AI conversations
-    public struct GetAiConversations: APIOperation {
+    public struct GetAiConversations: APIOperation, Sendable {
         public typealias Response = ResponseData
         public static let operationId = "getAiConversations"
         public static let method = HTTPMethod.get
@@ -8704,7 +8704,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/ai/conversations: Create AI conversation
-    public struct CreateAiConversation: APIOperation {
+    public struct CreateAiConversation: APIOperation, Sendable {
         public typealias Response = OpenAPI.AiConversationDetail
         public static let operationId = "createAiConversation"
         public static let method = HTTPMethod.post
@@ -8740,7 +8740,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai/conversations/{id}: Get conversation with message history
-    public struct GetAiConversation: APIOperation {
+    public struct GetAiConversation: APIOperation, Sendable {
         public typealias Response = OpenAPI.AiConversationDetail
         public static let operationId = "getAiConversation"
         public static let method = HTTPMethod.get
@@ -8756,7 +8756,7 @@ extension OpenAPIOperations {
     }
 
     /// PATCH /api/ai/conversations/{id}: Update conversation title
-    public struct UpdateAiConversation: APIOperation {
+    public struct UpdateAiConversation: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "updateAiConversation"
         public static let method = HTTPMethod.patch
@@ -8790,7 +8790,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/ai/conversations/{id}: Delete conversation
-    public struct DeleteAiConversation: APIOperation {
+    public struct DeleteAiConversation: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAiConversation"
         public static let method = HTTPMethod.delete
@@ -8806,7 +8806,7 @@ extension OpenAPIOperations {
     }
 
     /// POST /api/ai-research/investigations: Start a bounded evidence-backed investigation
-    public struct CreateAiInvestigation: APIOperation {
+    public struct CreateAiInvestigation: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "createAiInvestigation"
         public static let method = HTTPMethod.post
@@ -8826,7 +8826,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/ai-research/investigations/{id}: Get a job, checkpoints, partial evidence, and answer
-    public struct GetAiInvestigation: APIOperation {
+    public struct GetAiInvestigation: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "getAiInvestigation"
         public static let method = HTTPMethod.get
@@ -8842,7 +8842,7 @@ extension OpenAPIOperations {
     }
 
     /// DELETE /api/ai-research/investigations/{id}: Delete a local investigation and its checkpoints
-    public struct DeleteAiInvestigation: APIOperation {
+    public struct DeleteAiInvestigation: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAiInvestigation"
         public static let method = HTTPMethod.delete
@@ -8859,7 +8859,7 @@ extension OpenAPIOperations {
 
     /// POST /api/ai-research/investigations/{id}/resume: Resume a recoverable job while reusing
     /// completed steps
-    public struct ResumeAiInvestigation: APIOperation {
+    public struct ResumeAiInvestigation: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "resumeAiInvestigation"
         public static let method = HTTPMethod.post
@@ -8948,7 +8948,7 @@ extension OpenAPIOperations {
 
     /// POST /api/ai-research/investigations/{id}/cancel: Request cancellation and abort an active
     /// provider call
-    public struct CancelAiInvestigation: APIOperation {
+    public struct CancelAiInvestigation: APIOperation, Sendable {
         public typealias Response = JSONValue
         public static let operationId = "cancelAiInvestigation"
         public static let method = HTTPMethod.post
@@ -8965,7 +8965,7 @@ extension OpenAPIOperations {
 
     /// DELETE /api/ai-research/documents/{id}: Delete a document and all derived passages and
     /// embeddings
-    public struct DeleteAiResearchDocument: APIOperation {
+    public struct DeleteAiResearchDocument: APIOperation, Sendable {
         public typealias Response = APIEmpty
         public static let operationId = "deleteAiResearchDocument"
         public static let method = HTTPMethod.delete
@@ -8981,7 +8981,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/insights-count: Read the persisted undismissed insight count
-    public struct GetInsightsCount: APIOperation {
+    public struct GetInsightsCount: APIOperation, Sendable {
         public typealias Response = OpenAPI.InsightsCountEnvelope
         public static let operationId = "getInsightsCount"
         public static let method = HTTPMethod.get
@@ -8993,7 +8993,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/accounts/totals: Accounts hub totals in one display currency
-    public struct GetAccountTotals: APIOperation {
+    public struct GetAccountTotals: APIOperation, Sendable {
         public typealias Response = OpenAPI.AccountTotals
         public static let operationId = "getAccountTotals"
         public static let method = HTTPMethod.get
@@ -9015,7 +9015,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/info/net-worth/by-account: Get current net worth by account
-    public struct GetNetWorthByAccount: APIOperation {
+    public struct GetNetWorthByAccount: APIOperation, Sendable {
         public typealias Response = OpenAPI.NetWorthByAccountResponse
         public static let operationId = "getNetWorthByAccount"
         public static let method = HTTPMethod.get
@@ -9039,7 +9039,7 @@ extension OpenAPIOperations {
     }
 
     /// GET /api/planned-transactions/totals: Planned totals in one display currency
-    public struct GetPlannedTotals: APIOperation {
+    public struct GetPlannedTotals: APIOperation, Sendable {
         public typealias Response = OpenAPI.PlannedTotals
         public static let operationId = "getPlannedTotals"
         public static let method = HTTPMethod.get

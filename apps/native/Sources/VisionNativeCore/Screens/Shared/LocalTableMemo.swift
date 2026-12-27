@@ -4,7 +4,7 @@ import Foundation
 /// rows, the query and the caller's context are unchanged. A table asks for its rows on every
 /// body pass, and searching and sorting a few thousand rows costs far more than comparing the
 /// inputs: equal arrays compare in O(1) while they share a buffer.
-public final class LocalTableMemo<Source: Equatable, Context: Equatable, Row> {
+public final class LocalTableMemo<Source: Equatable, Context: Equatable, Row> {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     private var source: Source?
     private var context: Context?
     private var query: LocalTableQuery?

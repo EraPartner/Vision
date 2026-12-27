@@ -432,7 +432,7 @@ final class ResearchStack: Sendable {
                 switch value {
                 case .null: missing = true
                 case .number(let number): missing = !number.isFinite
-                default: break
+                case .bool, .string, .array, .object: break
                 }
                 if !missing { merged[field] = value }
             }
@@ -618,7 +618,7 @@ enum YahooResearchAdapter {
         switch value {
         case .number(let number)?: return .number(number)
         case .null?: return .null
-        default: return nil
+        case nil, .bool?, .string?, .array?, .object?: return nil
         }
     }
 
@@ -709,7 +709,7 @@ enum YahooResearchAdapter {
         switch meta?["currency"] {
         case .string(let currency)?: out["currency"] = .string(currency)
         case .null?: out["currency"] = .null
-        default: break
+        case nil, .bool?, .number?, .array?, .object?: break
         }
         return out
     }
@@ -860,7 +860,7 @@ enum YahooResearchAdapter {
             if let date = item["epochGradeDate"] {
                 switch date {
                 case .number(let ms): action["date"] = .string(Self.iso(ms))
-                default: action["date"] = .null
+                case .null, .bool, .string, .array, .object: action["date"] = .null
                 }
             }
             if let value = text(item["firm"]) { action["firm"] = .string(value) }
@@ -918,7 +918,7 @@ enum YahooResearchAdapter {
         case .string(let text)?:
             if let ms = MarketLookupService.parsedDate(text) { return .number(ms) }
             return .null
-        default:
+        case .bool?, .array?, .object?:
             return .null
         }
     }

@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchHomeView: View {
+public struct ResearchHomeView: View, Sendable {
     let model: ResearchHomeModel
     let shell: NativeShellModel
     @State private var visible = false

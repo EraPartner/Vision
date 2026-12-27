@@ -30,7 +30,7 @@ public struct PortfolioFormIssue: Error, Equatable, Sendable {
         self.key = key
     }
 }
-public enum PortfolioAssetKinds {
+public enum PortfolioAssetKinds: Sendable {
     /// The transaction types that move lots. The server also writes lot types the transaction
     /// type enum does not list (`transfer_in`, `transfer_out`, `asset_fee`, `unit_reversal`); they
     /// are the enum's unrecognized values.

@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Shared native equivalent of features/reports/ExportDialog.tsx.
-public struct NativeReportSheet: View {
+public struct NativeReportSheet: View, Sendable {
     @Bindable private var model: NativeReportModel
     private let strings: any Localizing
     @Environment(\.visionTheme) private var theme

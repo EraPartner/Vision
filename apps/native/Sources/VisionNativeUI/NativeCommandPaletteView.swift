@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// An overlay over the retained native route. Root owns the scrim, presentation and
 /// action dispatch, so opening the palette never remounts the underlying screen.
-public struct NativeCommandPaletteView: View {
+public struct NativeCommandPaletteView: View, Sendable {
     let model: NativeCommandPaletteModel
     let shell: NativeShellModel
     @State private var selectedID: String?  // lint:allow raw-id view selection key of mixed kinds, not an API entity
@@ -44,7 +44,7 @@ public struct NativeCommandPaletteView: View {
                             selectionWasMoved = true
                             selectedID = entries.last?.id
                             return .handled
-                        default:
+                        default:  // lint:allow switch-default KeyEquivalent is a struct: any key can come
                             guard press.modifiers.contains(.control) else { return .ignored }
                             switch press.characters.lowercased() {
                             case "n", "j": return move(1, modifiers: press.modifiers)

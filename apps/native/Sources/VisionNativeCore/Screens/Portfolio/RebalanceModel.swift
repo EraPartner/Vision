@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class RebalanceModel {
+public final class RebalanceModel: Sendable {
     public private(set) var draft = RebalanceDraft.defaults
     public private(set) var reserveFloor = "0"
     public private(set) var inputs: RebalanceResult?

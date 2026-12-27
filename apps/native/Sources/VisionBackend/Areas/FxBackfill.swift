@@ -12,7 +12,7 @@ import Synchronization
 /// UPDATE with its provenance filters and on-or-before window, and the 24-hour fetch caches with
 /// the full history's idle eviction. Every outbound call is an injected collaborator of `Deps`;
 /// the recorded scenarios of `parity/plans/fx-backfill.jsonl` pin each layer.
-public enum FxBackfill {
+public enum FxBackfill: Sendable {
     /// `ECB_HISTORY_90D_URL`.
     static let history90dUrl =
         "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"

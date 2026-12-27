@@ -4,7 +4,7 @@ public import VisionNativeCore
 
 /// No ScrollView, page loaders, appearance tasks, menu actions or live model references.
 /// The SDK can host individual section blocks to paginate before opening the native printer.
-public struct NativeTaxPrintDocument: View {
+public struct NativeTaxPrintDocument: View, Sendable {
     private let presentation: NativeTaxPrintPresentation
     private let sections: [NativeTaxPrintSection]
     public init(presentation: NativeTaxPrintPresentation, sections: [NativeTaxPrintSection]? = nil) {
@@ -38,7 +38,9 @@ public struct NativeTaxPrintDocument: View {
                     model: presentation.dashboard, overview: overview, shell: shell,
                     initialComparisonYear: snapshot.localState.comparisonYear, printLayout: true
                 ).printTable(width: width)
-            default:
+            case .header, .masthead, .trendStrip, .disclaimer, .noProfile, .summaryCards, .pitBreakdown, .taxRules,
+                .householdBreakdown, .incomeBreakdown, .currentInputs, .suggestions, .deductionCandidates,
+                .yearlyOverview, .automation:
                 return NativePrintHostingView(
                     rootView: NativeTaxPrintDocument(presentation: presentation, sections: [section])
                         .frame(width: width))
@@ -60,7 +62,7 @@ public struct NativeTaxPrintDocument: View {
     }
 }
 
-public struct NativeTaxPrintSectionView: View {
+public struct NativeTaxPrintSectionView: View, Sendable {
     private let presentation: NativeTaxPrintPresentation
     private let section: NativeTaxPrintSection
     public init(presentation: NativeTaxPrintPresentation, section: NativeTaxPrintSection) {

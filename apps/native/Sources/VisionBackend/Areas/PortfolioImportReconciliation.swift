@@ -1040,7 +1040,8 @@ enum PortfolioImportReconciliationArea {
                     eligibleSourceRecordHashes: proposed.row
                         .assetAdjustmentDetails?["eligibleSourceRecordHashes"].map(recordHashes) ?? [],
                     sourceRecordHash: proposed.row.sourceRecordHash))
-            default:
+            case .insert, .adopt, .duplicate, .duplicateSource, .cash, .internalAnnotation, .settled, .blocked,
+                .policyRequired:
                 guard case .transaction(let values, _)? = proposed.action.source,
                     let investmentID = proposed.action.investmentID.flatMap({ $0 })
                 else {

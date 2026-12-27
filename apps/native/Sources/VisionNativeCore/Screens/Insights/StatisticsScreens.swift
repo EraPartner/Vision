@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-public struct StatisticsScreens {
+public struct StatisticsScreens: Sendable {
     public let model: StatisticsModel
     public let saved: SavedChartsModel
     public let digest: StatisticsDigestModel

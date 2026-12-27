@@ -43,7 +43,7 @@ public func backupErrorMessage(_ error: any Error) -> String {
 
 /// File helpers for backup and restore. They work on real paths with streaming I/O, so a
 /// large dump or attachment tree is never held in memory.
-public enum BackupFiles {
+public enum BackupFiles: Sendable {
     /// Read and write chunk size.
     public static let chunkSize = 1024 * 1024
 

@@ -360,7 +360,7 @@ enum VisualCompiler {
         case .null: return "null"
         case .bool(let bool): return bool ? "true" : "false"
         case .string(let text): return text
-        default: return value.wireString
+        case .number, .array, .object: return value.wireString
         }
     }
 

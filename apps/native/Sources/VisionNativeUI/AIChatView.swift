@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AIChatView: View {
+public struct AIChatView: View, Sendable {
     let model: AIChatModel
     let investigation: AIInvestigationModel
     let shell: NativeShellModel

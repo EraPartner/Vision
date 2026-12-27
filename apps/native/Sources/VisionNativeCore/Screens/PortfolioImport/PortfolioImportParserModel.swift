@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioImportParserModel {
+public final class PortfolioImportParserModel: Sendable {
     public private(set) var source = "auto"
     public private(set) var file: PortfolioImportFile?
     public var config = PortfolioImportConfig() {

@@ -11,7 +11,7 @@ public import VisionNativeCore
 /// presentations, so `@Environment(\.dismiss)` does nothing inside them (`DismissAction` cannot be
 /// constructed outside SwiftUI); a header or close control inside a `visionDialog` calls this
 /// instead, or passes its own `onClose`.
-public struct VisionDialogDismiss {
+public struct VisionDialogDismiss: Sendable {
     private let handler: @MainActor () -> Void
 
     public init(_ handler: @escaping @MainActor () -> Void) { self.handler = handler }
@@ -118,7 +118,7 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
 /// The centred glass panel of `DialogContent` (components/ui/dialog.tsx): `glass-thick`, `rounded-sheet` continuous corners, `p-6 gap-5`, `max-w-lg`,
 /// `max-h-[90vh]` with the content scrolling inside. It draws the panel only; the scrim, the
 /// enter and exit motion and the key handling are the presenter's.
-public struct VisionGlassDialog<Content: View>: View {
+public struct VisionGlassDialog<Content: View>: View, Sendable {
     private let metrics: VisionDialogMetrics
     private let available: CGSize
     private let content: Content
@@ -273,7 +273,7 @@ extension View {
 /// The edge drawer of `SheetContent side="right"` (components/ui/sheet.tsx): `glass-thick`, full
 /// height, `w-3/4` up to `sm:max-w-sm`, `rounded-l-sheet`, `p-6 gap-4`. The trailing corners are
 /// drawn past the window edge, so only the leading corners show rounded.
-public struct VisionSideSheet<Content: View>: View {
+public struct VisionSideSheet<Content: View>: View, Sendable {
     /// `w-3/4` (sheet.tsx side right).
     nonisolated static var widthFraction: CGFloat { 0.75 }
     /// `sm:max-w-sm` (sheet.tsx side right), 24rem.

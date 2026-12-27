@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ShellFXStatusBanner: View {
+public struct ShellFXStatusBanner: View, Sendable {
     let model: ShellFXStatusModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

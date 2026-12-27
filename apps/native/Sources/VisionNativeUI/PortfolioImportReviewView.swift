@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Server-staged rows stay immutable: this review maps complete instrument groups.
-public struct PortfolioImportReviewView: View {
+public struct PortfolioImportReviewView: View, Sendable {
     let model: PortfolioImportReviewModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

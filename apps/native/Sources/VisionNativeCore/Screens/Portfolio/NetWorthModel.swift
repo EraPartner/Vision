@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class NetWorthModel {
+public final class NetWorthModel: Sendable {
     public struct Records: Sendable {
         public let accounts: [OpenAPI.Account]
         public let portfolio: PortfolioSummaryData?

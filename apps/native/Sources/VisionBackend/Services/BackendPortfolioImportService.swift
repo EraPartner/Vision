@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// saved parsers, the pickers, and the batches with their review, commit, rollback and
 /// reconciliation, served from the in-process areas. The files and setups go in as typed values
 /// (decision 3), under the upload routes' own checks.
-public struct BackendPortfolioImportService: PortfolioImportService {
+public struct BackendPortfolioImportService: PortfolioImportService, Sendable {
     let scope: ServiceScope
     private let caches: BackendResponseCaches
     private let followUps: LedgerFollowUps

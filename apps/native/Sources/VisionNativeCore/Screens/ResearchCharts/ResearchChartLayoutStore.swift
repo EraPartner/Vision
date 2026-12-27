@@ -5,7 +5,7 @@ public import Foundation
     func read() async throws -> Data?
     func write(_ data: Data) async -> Bool
 }
-@MainActor public final class ResearchChartLayoutMemoryStore: ResearchChartLayoutStore {
+@MainActor public final class ResearchChartLayoutMemoryStore: ResearchChartLayoutStore, Sendable {
     public var data: Data?
     public init(data: Data? = nil) { self.data = data }
     public func read() async throws -> Data? { data }
@@ -14,7 +14,7 @@ public import Foundation
         return true
     }
 }
-@MainActor public final class ResearchChartLayoutClosureStore: ResearchChartLayoutStore {
+@MainActor public final class ResearchChartLayoutClosureStore: ResearchChartLayoutStore, Sendable {
     private let reader: @MainActor () async throws -> Data?
     private let writer: @MainActor (Data) async -> Bool
     public init(read: @escaping @MainActor () async throws -> Data?, write: @escaping @MainActor (Data) async -> Bool) {
@@ -24,7 +24,7 @@ public import Foundation
     public func read() async throws -> Data? { try await reader() }
     public func write(_ data: Data) async -> Bool { await writer(data) }
 }
-public enum ResearchChartLayoutCodec {
+public enum ResearchChartLayoutCodec: Sendable {
     public static let storageKey = "vision.research.chartBuilder.layouts.v2"
     public static let maxLibraryBytes = 250_000
     public static let maxSharedLength = 20_000

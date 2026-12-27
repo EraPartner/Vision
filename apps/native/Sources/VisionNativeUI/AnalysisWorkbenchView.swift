@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisWorkbenchView: View {
+public struct AnalysisWorkbenchView: View, Sendable {
     @Bindable var model: AnalysisWorkbenchModel
     let shell: NativeShellModel
     @State private var preparationOpen = true

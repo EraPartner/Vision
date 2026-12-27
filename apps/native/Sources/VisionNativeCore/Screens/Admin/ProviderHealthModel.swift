@@ -65,7 +65,7 @@ public struct ProviderHealthRow: Equatable, Sendable, Identifiable {
 /// per-provider probes and the expanded error rows.
 @MainActor
 @Observable
-public final class ProviderHealthModel {
+public final class ProviderHealthModel: Sendable {
     /// `adminKeys.providerHealth`, `QUERY_STALE_TIME_MS.FREQUENT`.
     public let providers: ScreenQuery<[OpenAPI.ProviderHealth]>
     /// `probingSet`: providers whose probe is in flight.

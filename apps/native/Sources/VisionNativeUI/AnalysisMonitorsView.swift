@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisMonitorsView: View {
+public struct AnalysisMonitorsView: View, Sendable {
     let model: AnalysisMonitorsModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

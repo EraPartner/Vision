@@ -1,7 +1,7 @@
 import Foundation
 
 /// The shell notifications' settings: `fxDismissedAt` and `upcomingDismissals`, as text.
-@MainActor public struct NativeShellNotificationStorage {
+@MainActor public struct NativeShellNotificationStorage: Sendable {
     public let read: @MainActor (NativeShellState.TextField) async throws -> String?
     public let write: @MainActor (NativeShellState.TextField, String) async throws -> Void
 

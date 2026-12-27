@@ -2,7 +2,7 @@ public import Foundation
 
 /// The web app's number-field parsing and formatting (apps/frontend/src/utils/currency.ts
 /// and lib/decimal.ts) in the four app number formats.
-public enum LocaleNumber {
+public enum LocaleNumber: Sendable {
     /// `parseLocaleNumber`: `nil` where the web gets `NaN`. Accepts a sign or parentheses, one
     /// currency symbol before or after, and the format's grouping and decimal separators.
     public static func parse(_ input: String, format: NumberFormat) -> Decimal? {
@@ -78,7 +78,7 @@ public enum LocaleNumber {
 }
 
 /// JavaScript integer parsing for the number inputs of the forms.
-public enum JSInteger {
+public enum JSInteger: Sendable {
     /// `parseInt(text, 10)`: leading whitespace, an optional sign, then the run of ASCII
     /// digits; `nil` (`NaN`) when there are none.
     public static func parse(_ text: String) -> Int? {
@@ -105,7 +105,7 @@ public enum JSInteger {
 
 /// `slugify` of packages/shared-utils: lowercase, whitespace runs to `-`, only `a-z`, `0-9`
 /// and `-` kept, hyphen runs collapsed, no leading or trailing hyphen.
-public enum TagSlug {
+public enum TagSlug: Sendable {
     public static func slugify(_ input: String) -> String {
         let lowered = input.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         var output = ""
@@ -175,7 +175,7 @@ extension PlannedDay {
 
 /// The typed-date input of `DatePicker` (`parseAppDateInput`): exactly the app date format,
 /// a real calendar day, nothing else.
-public enum AppDateInput {
+public enum AppDateInput: Sendable {
     /// What committing the typed field does.
     public enum Commit: Equatable, Sendable {
         /// Nothing to change: the text shows the current day, or a required field was emptied.

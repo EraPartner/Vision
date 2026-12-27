@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// (Mark as settled, Delete split), and the Recent transactions table. Confirms are alerts;
 /// Record payment is a dialog. Both present from this view, not from the detail inside the
 /// scrolling page, so they centre over the screen.
-public struct OwesView: View {
+public struct OwesView: View, Sendable {
     private let model: OwesModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

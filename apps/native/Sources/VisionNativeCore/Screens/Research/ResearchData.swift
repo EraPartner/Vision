@@ -668,7 +668,7 @@ public struct ResearchMappingAuditData: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public enum ResearchDecode {
+public enum ResearchDecode: Sendable {
     public static func failure(_ message: String) -> DomainError {
         .defect(message)
     }

@@ -45,7 +45,7 @@ public struct AIChatModelsResponse: Codable, Equatable, Sendable {
 
 /// `POST /api/ai/chat/stream` (operationId `aiChatStream`): the event-stream route of the
 /// external contract, which the parity corpus replays; the app streams turns natively.
-public struct AIChatStreamRequest: APIOperation {
+public struct AIChatStreamRequest: APIOperation, Sendable {
     public typealias Response = APIEmpty
     public static let operationId = "aiChatStream"
     public static let method = HTTPMethod.post
@@ -56,7 +56,7 @@ public struct AIChatStreamRequest: APIOperation {
 /// A turn's terminal and stall semantics over its typed event stream: every event re-arms
 /// the stall watchdog, the first `complete` is the answer, and an `error` event fails the turn
 /// once the stream ends.
-public actor AIChatStreamReader {
+public actor AIChatStreamReader: Sendable {
     private let stallNanoseconds: UInt64
     private let sleep: @Sendable (UInt64) async throws -> Void
     private var watchdog: Task<Void, Never>?
@@ -122,7 +122,7 @@ public actor AIChatStreamReader {
             guard complete == nil else { return }
             complete = payload
         case .error(let detail, let code): terminalError = .terminal(detail: detail, code: code)
-        default: break
+        case .userMessage, .token, .answerRestarted, .toolCall, .toolResult: break
         }
         await onEvent(event)
     }

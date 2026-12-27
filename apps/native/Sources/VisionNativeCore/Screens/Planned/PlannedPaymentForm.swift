@@ -45,7 +45,7 @@ public struct PlannedFormSubmission: Equatable, Sendable {
 /// `mapToUpdateAPI`).
 @MainActor
 @Observable
-public final class PlannedPaymentFormModel: Identifiable {
+public final class PlannedPaymentFormModel: Identifiable, Sendable {
     /// The Currency select's options.
     public static let currencies: [CurrencyCode] = ["EUR", "USD", "GBP", "CHF", "CZK", "PLN"].compactMap {
         CurrencyCode(rawValue: $0)

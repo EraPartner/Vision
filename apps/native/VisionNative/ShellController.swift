@@ -1695,7 +1695,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             applyPageZoom(PageZoom.zoomedIn(from: shellModel.pageZoom))
         case .zoomOut:
             applyPageZoom(PageZoom.zoomedOut(from: shellModel.pageZoom))
-        default:
+        case .importFromDevice, .pageSetup, .showApp, .hide, .hideOthers, .showAll, .quit, .closeWindow, .undo, .redo,
+            .cut, .copy, .paste, .pasteAndMatchStyle, .delete, .selectAll, .text, .customizeToolbar, .toggleFullScreen,
+            .minimize, .zoom, .bringAllToFront:
             // Standard items use AppKit's own actions (MenuController).
             break
         }

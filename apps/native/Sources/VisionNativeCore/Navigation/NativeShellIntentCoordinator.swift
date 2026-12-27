@@ -4,7 +4,7 @@ public import Foundation
 /// must opt in explicitly and keep this same object for an ordinary graph rebuild.
 /// A restored authority needs its own session; this does not shorten restore/input fences.
 @MainActor
-public final class NativeShellIntentCoordinator {
+public final class NativeShellIntentCoordinator: Sendable {
     public enum Intent: Equatable, Sendable {
         case openCSV(ImportFile)
         case openStatement(PortfolioImportFile)
@@ -147,7 +147,9 @@ public final class NativeShellIntentCoordinator {
                 addOnArrival = true
                 let expiresAt = now().addingTimeInterval(Self.handoffLifetime)
                 receipts += files.map { ($0, expiresAt) }
-            default: break
+            case .navigate, .openSettings, .closeSettings, .setTheme, .toggleSidebar, .openPalette, .openShortcuts,
+                .traverse:
+                break
             }
             perform(intent)
         }

@@ -31,7 +31,7 @@ public struct ResearchMarketGroup: Equatable, Sendable {
         self.entries = entries
     }
 }
-public enum ResearchMarketCatalog {
+public enum ResearchMarketCatalog: Sendable {
     public static let regionOptions: [ResearchMarketOption] = ResearchMarketRegion.allCases.map {
         .init(id: $0.rawValue, labelKey: "research.markets.region." + $0.rawValue)
     }

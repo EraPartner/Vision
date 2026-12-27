@@ -835,7 +835,7 @@ struct TransactionRowView: View, Equatable {
     private func alignment(_ column: TransactionColumn) -> Alignment {
         switch column {
         case .amount, .runningBalance: return .trailing
-        default: return .leading
+        case .date, .recipient, .category, .bank, .tags, .currency, .isActive: return .leading
         }
     }
 

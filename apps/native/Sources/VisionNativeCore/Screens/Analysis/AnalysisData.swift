@@ -411,7 +411,7 @@ public struct AnalysisExportContext: Codable, Equatable, Sendable {
     public var sourceReferences: [String]
 }
 
-public enum AnalysisDecode {
+public enum AnalysisDecode: Sendable {
     public static func failure(_ message: String) -> DomainError {
         .defect(message)
     }

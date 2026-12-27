@@ -89,7 +89,7 @@ enum InterchangeJSON: Equatable, Sendable {
     var isPlainObject: Bool {
         switch self {
         case .null, .array, .object: true
-        default: false
+        case .bool, .number, .string: false
         }
     }
 

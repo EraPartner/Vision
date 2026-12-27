@@ -137,7 +137,7 @@ public struct PlannedEditorRequest: Equatable, Sendable, Identifiable {
 /// mutation writes the server's row into the current list instead of refetching.
 @MainActor
 @Observable
-public final class PlannedPaymentsModel {
+public final class PlannedPaymentsModel: Sendable {
     /// How long loaded planned payments stay fresh.
     public static let staleAfter: TimeInterval = 30
     /// `DEFAULT_UNDO_TTL_MS`: how long the Undo notice lives.
@@ -852,7 +852,7 @@ public final class PlannedPaymentsModel {
 /// transaction.
 @MainActor
 @Observable
-public final class PlannedHistoryModel {
+public final class PlannedHistoryModel: Sendable {
     public struct Entry: Equatable, Sendable, Identifiable {
         public let plannedPaymentId: PlannedTransactionID
         public let plannedPaymentName: String

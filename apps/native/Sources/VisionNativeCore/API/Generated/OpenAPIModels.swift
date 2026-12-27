@@ -6,7 +6,7 @@ public import Foundation
 /// The OpenAPI component schemas that the operations the app calls use. Calendar days are `CalendarDay` and timestamps `Instant`; numbers are
 /// `Decimal`; ids, currencies, string enums and oneOf unions are typed (`OpenAPIIdentifiers.swift`,
 /// `CurrencyCode`, enums with `.unknown`, enums with associated values).
-public enum OpenAPI {}
+public enum OpenAPI: Sendable {}
 
 extension OpenAPI {
     public struct Account: Codable, Equatable, Sendable {

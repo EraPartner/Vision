@@ -136,7 +136,7 @@ enum AnalysisProposals {
                 fields.append(.string(select["id"]?.stringValue ?? ""))
             case .object(let reference) where reference["kind"]?.stringValue == "metric":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
                 measures.append(.string(select["id"]?.stringValue ?? ""))
-            default: break
+            case nil, .null?, .bool?, .number?, .string?, .array?, .object?: break
             }
         }
         plan["fields"] = .array(fields)
@@ -313,7 +313,7 @@ enum AnalysisProposals {
             }
             items[index] = try step(items[index], rest, operation)
             return .array(items)
-        default:
+        case .null, .bool, .number, .string, .object:
             throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
         }
     }

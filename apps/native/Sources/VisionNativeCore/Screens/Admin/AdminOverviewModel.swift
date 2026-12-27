@@ -33,7 +33,7 @@ public struct AdminOverviewTile: Equatable, Sendable, Identifiable {
 }
 
 /// The three tiles of `AdminOverviewPage`, with its thresholds.
-public enum AdminOverviewPresentation {
+public enum AdminOverviewPresentation: Sendable {
     /// Error from three failing providers, warn from one.
     public static func providerStatus(failing: Int) -> AdminOverviewTile.Status {
         failing >= 3 ? .error : failing > 0 ? .warn : .ok
@@ -85,7 +85,7 @@ public enum AdminOverviewPresentation {
 /// The state of `/admin` (`AdminOverviewPage`): the three `useAdminOverviewQueries` queries.
 @MainActor
 @Observable
-public final class AdminOverviewModel {
+public final class AdminOverviewModel: Sendable {
     /// `useDbStats(60_000)`.
     public let dbStats: ScreenQuery<AdminDatabaseSummary>
     /// `adminKeys.providerHealth`, `QUERY_STALE_TIME_MS.FREQUENT`.

@@ -218,7 +218,7 @@ struct OllamaClient: Sendable {
     private func optNumber(_ object: WireObject, _ key: String) -> Double? {
         switch object[key] {
         case .number(let value)?: return value.isFinite ? value : nil
-        default: return nil
+        case nil, .null?, .bool?, .string?, .array?, .object?: return nil
         }
     }
 

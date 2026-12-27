@@ -1,7 +1,7 @@
 public import Foundation
 
 /// No service graph or mutable page model is involved in current-view print formatting.
-@MainActor public final class NativeNetWorthPrintPresentation {
+@MainActor public final class NativeNetWorthPrintPresentation: Sendable {
     public let snapshot: NativeNetWorthPrintSnapshot
     private init(snapshot: NativeNetWorthPrintSnapshot) { self.snapshot = snapshot }
     public static func prepare(_ snapshot: NativeNetWorthPrintSnapshot) -> NativeNetWorthPrintPresentation {

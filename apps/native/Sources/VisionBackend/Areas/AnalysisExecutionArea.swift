@@ -612,7 +612,7 @@ enum AnalysisExecutionArea {
         for (index, item) in list.enumerated() {
             switch item {
             case .string, .number, .bool, .null: continue
-            default:
+            case .array, .object:
                 throw BackendHTTPError.validation("\(field).\(index): Invalid input")
             }
         }

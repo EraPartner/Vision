@@ -98,7 +98,7 @@ public struct PreparedNativeDemo: Sendable, Equatable {
 
 /// Synthetic Demo data activation (ADR-114) for Vision Native's own data directory. The data
 /// is generated in-process by `DemoSeedGenerator`, dated from the day it is created.
-public enum NativeDemo {
+public enum NativeDemo: Sendable {
     public static let resetRequestName = "demo-reset-request.json"
     /// The scratch directory, below the data directory, where the seed database is created.
     public static let seedStagingName = "demo-seed-staging"

@@ -5,7 +5,7 @@ public import Foundation
 /// Electron (`readSavedWindowBounds`, `scheduleWindowBoundsSave`, `clampBoundsToWorkArea`).
 /// Stored values use Electron's screen coordinates: origin at the top left of the primary
 /// display, y growing downwards. AppKit frames have their origin at the bottom left.
-public enum WindowFrame {
+public enum WindowFrame: Sendable {
     public static let settingsKey = "windowBounds"
     /// Half of the smallest MacBook screen, so the window can be tiled beside another one.
     public static let minimumSize = CGSize(width: 640, height: 600)
@@ -19,7 +19,7 @@ public enum WindowFrame {
             switch bounds[key] {
             case .int(let value)?: return Double(value)
             case .double(let value)? where value.isFinite: return value
-            default: return nil
+            case nil, .null?, .bool?, .double?, .string?, .array?, .object?: return nil
             }
         }
         guard let x = number("x"), let y = number("y"), let width = number("width"), let height = number("height")

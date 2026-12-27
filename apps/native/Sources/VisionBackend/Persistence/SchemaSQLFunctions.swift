@@ -50,7 +50,7 @@ extension SQLiteConnection {
 }
 
 /// schemaFunctions.ts: vision_raise, portfolio_cash_receipt and the income snapshots.
-public enum SchemaFunctions {
+public enum SchemaFunctions: Sendable {
     /// A value as the TypeScript functions read it: text, a number's text, a blob as UTF-8.
     static func sqlText(_ value: SQLValue) -> String? {
         switch value {
@@ -119,7 +119,7 @@ public enum SchemaFunctions {
         case .object(let entries): return .object(entries.filter { $0.key != role })
         case .array(let items):
             return .array(items.filter { if case .string(role) = $0 { return false } else { return true } })
-        default: return value
+        case .null, .bool, .number, .string: return value
         }
     }
 
@@ -155,7 +155,7 @@ public enum SchemaFunctions {
         case .bool:
             switch value {
             case .integer(1), .real(1): return .bool(true)
-            default: return .bool(false)
+            case .null, .integer, .real, .text, .blob: return .bool(false)
             }
         case .date:
             // to_char(date, 'YYYY-MM-DD') prints a BC year without its suffix.

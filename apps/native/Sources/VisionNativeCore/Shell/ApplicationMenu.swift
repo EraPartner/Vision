@@ -164,7 +164,7 @@ public indirect enum MenuEntry: Hashable, Sendable {
 
 /// The menu bar and the Dock menu. Titles use Apple's own terms in both languages and come from
 /// the app's string table; the standard items (Hide, Cut, Minimize…) keep AppKit's actions.
-public enum ApplicationMenu {
+public enum ApplicationMenu: Sendable {
     /// The pages ⌘1 to ⌘9 open, wherever they sit in the Go menu.
     public static let goRoutes: [(path: String, titleKey: String)] = [
         ("/", "nav.home"),

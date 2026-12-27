@@ -51,7 +51,7 @@ public struct BundleDatabaseInfo: Sendable, Equatable {
 /// named `vision_backup_<deviceId>_<YYYY-MM-DD_HH-MM-SS>.visionbak`, optionally encrypted
 /// with the v2 (GCM) format as `<name>.visionbak.enc`. Older bundle formats are refused
 /// (`BACKUP_FORMAT_UNSUPPORTED`).
-public enum BackupBundle {
+public enum BackupBundle: Sendable {
     public static let encryptedMagicV1 = Array("VISIONBAK1".utf8)
     public static let encryptedMagicV2 = Array("VISIONBAK2".utf8)
     /// `BUNDLE_VERSION` (2: SQLite database).
@@ -219,7 +219,7 @@ public enum BackupBundle {
             case S_IFREG:
                 entries += 1
                 bytes += UInt64(max(status.st_size, 0))
-            default:  // lint:allow switch-default symlinks fail in addTree; other kinds are skipped there too
+            default:
                 continue
             }
         }

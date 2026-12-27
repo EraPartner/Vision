@@ -104,7 +104,7 @@ enum AiToolsInsights {
     private static func ymdOrNull(_ value: WireValue?) -> WireValue {
         switch value {
         case .string(let text)?: return .string(String(text.prefix(10)))
-        default: return .null
+        case nil, .null?, .bool?, .number?, .array?, .object?: return .null
         }
     }
 

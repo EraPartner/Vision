@@ -240,7 +240,7 @@ enum RequestID {
         case .number(let raw): number = raw
         case .string(let text) where !text.isEmpty && text.utf8.allSatisfy({ (48...57).contains($0) }):
             number = NumberText.fromString(text)
-        default: return nil
+        case .null, .bool, .string, .array, .object: return nil
         }
         guard number.isFinite, number.rounded(.towardZero) == number, number >= 1, number <= 2_147_483_647 else {
             return nil

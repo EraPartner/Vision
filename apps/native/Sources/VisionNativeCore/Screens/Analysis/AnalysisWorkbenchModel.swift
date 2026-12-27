@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class AnalysisWorkbenchModel {
+public final class AnalysisWorkbenchModel: Sendable {
     public var draft = AnalysisWorkbenchDraft() {
         didSet {
             guard draft != oldValue, !configuring else { return }

@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// `/import/:batchId/review` (apps/frontend/src/pages/ImportReviewPage.tsx) in SwiftUI: the
 /// badge legend, the accounts the batch writes to, one disclosure per payee group with its
 /// payee and category pickers and staged rows, and Discard (an alert) or Import {n} rows.
-public struct ImportReviewView: View {
+public struct ImportReviewView: View, Sendable {
     /// `max-w-3xl`.
     static let maxContentWidth: CGFloat = 768
 

@@ -175,7 +175,7 @@ enum RecipientText {
         switch kind {
         case RecipientPatternKind.literalPrefix: return "^" + escapeRegExp(pattern, escapeWildcards: true)
         case RecipientPatternKind.glob: return "^" + escapeRegExp(pattern, escapeWildcards: false) + "$"
-        default: return pattern
+        default: return pattern  // lint:allow switch-default the kind is stored text; what is left is a regular expression
         }
     }
 

@@ -59,7 +59,7 @@ enum TransactionExportArea {
             case UInt8(ascii: "\""), UInt8(ascii: ","), UInt8(ascii: "\n"), UInt8(ascii: "\r"):
                 isNumber = false
                 needsQuotes = true
-            default: isNumber = false  // lint:allow switch-default any other byte, not an enum
+            default: isNumber = false
             }
         }
         if isNumber, points <= 1, digitsInPart > 0 { return value }

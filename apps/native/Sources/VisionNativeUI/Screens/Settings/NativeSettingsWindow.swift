@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// The content of the Settings window (ADR-294): the sections in a source list with a search field,
 /// and the section's rows beside it. The window's title is the section's name.
-public struct NativeSettingsWindow: View {
+public struct NativeSettingsWindow: View, Sendable {
     nonisolated enum Layout {
         static let sidebarWidth: CGFloat = 216
         static let paneWidth: CGFloat = 640

@@ -136,7 +136,7 @@ public struct TransactionPatch: Equatable, Sendable, Encodable {
 /// `POST /api/transactions/bulk-update` (operationId `bulkUpdateTransactions`) in filter mode:
 /// the generated body has no selector, so this one carries the filter and its
 /// `expected_count`. `category_id` is the only field Use for all sends.
-public struct TransactionBulkCategoryRequest: APIOperation {
+public struct TransactionBulkCategoryRequest: APIOperation, Sendable {
     public typealias Response = BulkUpdateResult
     public static let operationId = OpenAPIOperations.BulkUpdateTransactions.operationId
     public static let method = OpenAPIOperations.BulkUpdateTransactions.method

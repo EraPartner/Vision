@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ShellFXStatusModel {
+@MainActor @Observable public final class ShellFXStatusModel: Sendable {
     public private(set) var data: OpenAPI.ExchangeRates?
     public private(set) var isFetching = false
     public private(set) var isRefreshing = false

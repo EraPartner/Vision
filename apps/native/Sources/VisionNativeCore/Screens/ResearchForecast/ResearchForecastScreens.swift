@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ResearchForecastScreens {
+@MainActor @Observable public final class ResearchForecastScreens: Sendable {
     public let model: ResearchForecastModel
     @ObservationIgnored private var isActive = false
     public init(service: any ForecastService, cache: ResearchReadCache? = nil) {

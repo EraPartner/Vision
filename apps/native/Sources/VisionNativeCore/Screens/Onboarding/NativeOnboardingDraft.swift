@@ -97,7 +97,7 @@ public struct NativeOnboardingDraft: Equatable, Sendable, Codable {
     func write(_ data: Data) async throws
     func remove() async throws
 }
-@MainActor public struct NativeOnboardingDraftCallbacks: NativeOnboardingDraftStore {
+@MainActor public struct NativeOnboardingDraftCallbacks: NativeOnboardingDraftStore, Sendable {
     private let reader: () async throws -> Data?
     private let writer: (Data) async throws -> Void
     private let remover: () async throws -> Void
@@ -120,7 +120,7 @@ public struct NativeOnboardingCategory: Equatable, Sendable {
     public let detailKey: String
     public let emoji: String
 }
-public enum NativeOnboardingPreset {
+public enum NativeOnboardingPreset: Sendable {
     public static func bankMonogram(name: String, key: String) -> String {
         let words = name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
         let first = words.first ?? ""

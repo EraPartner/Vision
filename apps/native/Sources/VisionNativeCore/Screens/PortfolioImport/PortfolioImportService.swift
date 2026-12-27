@@ -39,7 +39,7 @@ public protocol PortfolioImportUploading: Sendable {
 }
 
 /// The steps of a staged portfolio run and what they prove.
-public enum PortfolioImportStreamEvents {
+public enum PortfolioImportStreamEvents: Sendable {
     public enum Step: Equatable, Sendable {
         case progress(ImportProgress)
         /// The terminal step: the staged or committed result and the panel it leaves.

@@ -216,7 +216,7 @@ enum AnalysisMonitorChecks {
         switch value {
         case .string(let string): text = string
         case .number(let number): text = SQLArguments.wireText(number)
-        default: return nil
+        case .null, .bool, .array, .object: return nil
         }
         guard text.range(of: "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$", options: .regularExpression) != nil else {
             return nil
@@ -302,7 +302,7 @@ enum AnalysisMonitorChecks {
                 sorted[key] = canonical(item)
             }
             return .object(sorted)
-        default: return value
+        case .null, .bool, .number, .string: return value
         }
     }
 

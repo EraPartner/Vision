@@ -114,7 +114,12 @@ public enum NativeScreen: Equatable, Hashable, Sendable {
         case .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
             .portfolioImportReview:
             return true
-        default: return false
+        case .home, .statistics, .tax, .analysis, .analysisMonitors, .researchHome, .researchMarkets,
+            .researchMarketLookup, .researchWatchlist, .researchCompare, .researchForecast, .researchChartBuilder,
+            .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth,
+            .endpointLiveness, .exchangeRates, .plannedPayments, .importExport, .importReview, .transactions, .owes,
+            .accounts, .accountDetail, .categories, .recipients:
+            return false
         }
     }
 

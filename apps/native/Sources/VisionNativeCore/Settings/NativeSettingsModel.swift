@@ -3,7 +3,7 @@ import Observation
 
 /// Instant-apply settings live for the application lifetime. Closing the sheet does not cancel persistence.
 @MainActor @Observable
-public final class NativeSettingsModel {
+public final class NativeSettingsModel: Sendable {
     public private(set) var appRaw: TaxValue?
     public private(set) var dashboardRaw: TaxValue?
     public private(set) var themeRaw: TaxValue?

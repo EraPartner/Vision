@@ -1,7 +1,7 @@
 public import Foundation
 
 /// App-layout lifetime. Route changes only control where the Upcoming banner is drawn.
-@MainActor public final class NativeShellNotificationsModel {
+@MainActor public final class NativeShellNotificationsModel: Sendable {
     public let fx: ShellFXStatusModel
     public let upcoming: ShellUpcomingPaymentsModel
     private var active = true

@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// The Home-only presentation; the shared model also maintains the app-wide dock count.
-public struct ShellUpcomingPaymentsBanner: View {
+public struct ShellUpcomingPaymentsBanner: View, Sendable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ShellUpcomingPaymentsModel
     let shell: NativeShellModel

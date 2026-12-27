@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisWorkspaceView: View {
+public struct AnalysisWorkspaceView: View, Sendable {
     let model: AnalysisWorkspaceModel
     let workbench: AnalysisWorkbenchModel
     let shell: NativeShellModel

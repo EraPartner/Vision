@@ -11,7 +11,7 @@ public struct NativeSettingsAppearance: Equatable, Sendable {
 
 /// Foundation-only counterparts of ThemeHydration.resolveTheme and lib/visualEffects.resolveEffectiveTier.
 /// Doubles here represent geometry and clock components, never financial values.
-public enum NativeSettingsAppearanceResolver {
+public enum NativeSettingsAppearanceResolver: Sendable {
     /// `isLargeDisplay` of lib/visualEffects (ADR-075, ADR-244): a built-in panel is never large,
     /// since the cap exists for external 4K/5K outputs. `isBuiltIn` is nil when unknown (React:
     /// outside the desktop app), where the pixel heuristic applies.

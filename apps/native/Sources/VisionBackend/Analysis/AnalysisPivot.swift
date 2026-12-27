@@ -260,7 +260,7 @@ enum AnalysisPivot {
         switch value {
         case .number(let number): return (try? PrecisionDecimal(number)) ?? .zero
         case .string(let text): return (try? PrecisionDecimal.from(text)) ?? .zero
-        default: return .zero
+        case .null, .bool, .array, .object: return .zero
         }
     }
 

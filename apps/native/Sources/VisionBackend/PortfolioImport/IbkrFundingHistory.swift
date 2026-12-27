@@ -196,7 +196,7 @@ enum IbkrFundingHistory {
                     switch cell {
                     case nil: return true
                     case .text(let value): return TextWhitespace.trim(value).isEmpty
-                    default: return false
+                    case .number?, .boolean?: return false
                     }
                 }
                 if blank { continue }

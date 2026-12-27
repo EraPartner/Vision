@@ -26,19 +26,19 @@ public indirect enum JsonbValue: Sendable, Equatable {
         case (.array(let a), .array(let b)): return a == b
         case (.object(let a), .object(let b)):
             return a.count == b.count && zip(a, b).allSatisfy { $0.key == $1.key && $0.value == $1.value }
-        default: return false
+        case (.null, _), (.bool, _), (.number, _), (.string, _), (.array, _), (.object, _): return false
         }
     }
 
     var isContainer: Bool {
         switch self {
         case .array, .object: return true
-        default: return false
+        case .null, .bool, .number, .string: return false
         }
     }
 }
 
-public enum SQLJsonb {
+public enum SQLJsonb: Sendable {
     private static func invalid(_ detail: String) -> SQLStateError {
         SQLStateError("invalid input syntax for type json: \(detail)", code: "22P02")
     }
@@ -306,14 +306,14 @@ public enum SQLJsonb {
         case (.bool(let x), .bool(let y)): return x == y
         case (.number(let x), .number(let y)): return ExactDecimal.compare(x, y) == 0
         case (.string(let x), .string(let y)): return x == y
-        default: return false
+        case (.null, _), (.bool, _), (.number, _), (.string, _), (.array, _), (.object, _): return false
         }
     }
 
     private static func sameKind(_ a: JsonbValue, _ b: JsonbValue) -> Bool {
         switch (a, b) {
         case (.array, .array), (.object, .object): return true
-        default: return false
+        case (.null, _), (.bool, _), (.number, _), (.string, _), (.array, _), (.object, _): return false
         }
     }
 
@@ -338,7 +338,7 @@ public enum SQLJsonb {
                     ? have.contains { sameKind($0, item) && deepContains($0, item) }
                     : have.contains { !$0.isContainer && scalarEqual($0, item) }
             }
-        default:
+        case .null, .bool, .number, .string:
             return !b.isContainer && scalarEqual(a, b)
         }
     }

@@ -7,7 +7,7 @@ public enum ResearchCompareTab: String, CaseIterable, Sendable {
 
 /// The compare screen's symbol rule: trimmed, uppercased, at most 32 characters of the
 /// provider-symbol alphabet.
-public enum ResearchCompareSymbols {
+public enum ResearchCompareSymbols: Sendable {
     public static func normalize(_ raw: String) -> String? {
         // The request-text whitespace set (`TextWhitespace` in the backend). Foundation's
         // whitespace also holds U+0085, which the provider-symbol helper rejects.

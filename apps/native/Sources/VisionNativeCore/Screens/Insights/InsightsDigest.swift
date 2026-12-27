@@ -121,7 +121,7 @@ public protocol StatisticsDigestService: Sendable {
 
 @MainActor
 @Observable
-public final class StatisticsDigestModel {
+public final class StatisticsDigestModel: Sendable {
     public private(set) var data: StatisticsDigest?
     public private(set) var error: String?
     public private(set) var isLoading = true

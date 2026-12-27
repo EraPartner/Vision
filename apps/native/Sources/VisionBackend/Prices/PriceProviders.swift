@@ -147,7 +147,7 @@ enum PriceProviders {
                 if segment == "length" { value = .number(Double(units.count)) } else {
                     value = position.flatMap { $0 < units.count ? .string(String(decoding: [units[$0]], as: UTF16.self)) : nil }
                 }
-            default: value = nil
+            case .null, .bool, .number: value = nil
             }
         }
         return value
@@ -174,7 +174,7 @@ enum PriceProviders {
             switch stamp {
             case .number(let value)?: timestamp = value
             case .string(let text)? where !BankImportText.trim(text).isEmpty: timestamp = stamp?.wireNumber ?? .nan
-            default: timestamp = .nan
+            case nil, .null?, .bool?, .string?, .array?, .object?: timestamp = .nan
             }
             let price = read(row, config.pricePath)?.wireNumber ?? .nan
             if timestamp.isFinite, price.isFinite, price > 0 { points.append(PricePoint(timestampMs: timestamp, price: price)) }
@@ -256,7 +256,7 @@ enum PriceProviders {
             case .string(let text)? where !text.isEmpty: time = XLSXWorkbook.isoTime(text)
             case .number(let number)? where number != 0 && !number.isNaN: time = XLSXWorkbook.timeClip(number)
             case .bool(true)?: time = 1
-            default: time = nil
+            case nil, .null?, .bool?, .number?, .string?, .array?, .object?: time = nil
             }
             if let time, time.isFinite { points.append(PricePoint(timestampMs: time, price: price)) }
         }
@@ -300,7 +300,7 @@ enum PriceProviders {
             switch item["price"] {
             case .string(let value)?: text = value
             case .number(let value)?: text = NumberText.text(value)
-            default: continue
+            case nil, .null?, .bool?, .array?, .object?: continue
             }
             let parsed = BankImportText.parseFloat(text)
             if !text.isEmpty, parsed.isFinite, parsed > 0, symbol != "__proto__" { prices[Array(symbol.utf16)] = parsed }

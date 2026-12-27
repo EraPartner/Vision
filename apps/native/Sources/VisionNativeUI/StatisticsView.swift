@@ -2,7 +2,7 @@ import AppKit
 public import SwiftUI
 public import VisionNativeCore
 
-public struct StatisticsView: View {
+public struct StatisticsView: View, Sendable {
     let screens: StatisticsScreens
     let shell: NativeShellModel
     @State private var customize = false
@@ -1356,7 +1356,9 @@ public struct StatisticsView: View {
                     width: width),
                 table.block(presentation: presentation, width: width),
             ]
-        default: return nil
+        case nil, .header?, .rhythm?, .digest?, .monthly?, .netTrend?, .categoryPie?, .categoryTrend?,
+            .yearlyComparison?, .flow?, .customHeader?, .customStatus?, .savedChart?:
+            return nil
         }
     }
 

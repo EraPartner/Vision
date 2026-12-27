@@ -472,7 +472,7 @@ enum AnalysisSandbox {
         if present.allSatisfy({ value in
             switch value {
             case .integer, .real: return true
-            default: return false
+            case .null, .text, .blob: return false
             }
         }) { return "decimal" }
         let strings = present.compactMap(\.textValue)
@@ -549,7 +549,7 @@ enum AnalysisSandbox {
         switch value {
         case .integer(let number): return String(number)
         case .real(let number): return SQLArguments.wireText(number)
-        default: return nil
+        case .null, .text, .blob: return nil
         }
     }
 

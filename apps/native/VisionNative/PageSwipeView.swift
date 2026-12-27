@@ -47,7 +47,7 @@ final class PageSwipeView: NSView {
             return switch event.buttonNumber {
             case 3: .back
             case 4: .forward
-            default: nil  // lint:allow switch-default a button number, not an enum
+            default: nil
             }
         // Fingers to the right show the page before.
         case .swipe where event.deltaX != 0: return event.deltaX > 0 ? .back : .forward

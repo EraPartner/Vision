@@ -264,7 +264,7 @@ enum ScenarioModel {
         case "decimal": return number?.isFinite ?? text.map { matches($0, decimalPattern) } ?? false  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
         case "boolean": return value.boolValue != nil  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
         case "date": return text.map(isISODate) ?? false  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
-        default: return false  // lint:allow switch-default an open set of type spellings from stored JSON
+        default: return false
         }
     }
 

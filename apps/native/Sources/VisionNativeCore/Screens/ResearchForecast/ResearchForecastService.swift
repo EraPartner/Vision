@@ -4,7 +4,7 @@ import Foundation
 public protocol ForecastService: ResearchService {
     func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData>
 }
-public enum ResearchForecastWire {
+public enum ResearchForecastWire: Sendable {
     /// The same camel-to-snake mapping as lib/api/research.getPortfolioForecast.
     public static func body(_ input: TaxValue) -> TaxValue {
         let keys = [

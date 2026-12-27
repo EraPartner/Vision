@@ -7,7 +7,7 @@ public protocol PortfolioWidgetService: Sendable {
 }
 
 @MainActor @Observable
-public final class PortfolioWidgetsModel {
+public final class PortfolioWidgetsModel: Sendable {
     public static let definitions = [
         InsightWidget("ticker", "portfolio.widget.ticker"),
         InsightWidget("investments", "portfolio.widget.holdings"),

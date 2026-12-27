@@ -3,7 +3,7 @@ import VisionNativeCore
 
 /// What `now()` reads (`ConnectionClock` of functions.ts): the transaction start inside a
 /// transaction, else the statement start, else the current time.
-public final class SQLConnectionClock {
+public final class SQLConnectionClock {  // lint:allow public-sendable its connection's owner is its only user
     public var transactionStart: SQLTimestamps.Instant?
     public var statementStart: SQLTimestamps.Instant?
     /// The wall clock: the system's, or a fixed instant for a replay recorded at one.

@@ -1,6 +1,6 @@
 public import Foundation
 
-public enum NativeSettingsDefaults {
+public enum NativeSettingsDefaults: Sendable {
     /// About Reset replaces these envelopes, including dropping unknown fields, just like the source store.
     public static let app: TaxValue = .object([
         "defaultCurrency": .string("EUR"), "dateFormat": .string("DD/MM/YYYY"), "numberFormat": .string("eu"),

@@ -7,7 +7,7 @@ import Foundation
 ///
 /// d3-sankey: Copyright 2015, Mike Bostock. All rights reserved. Used under its BSD 3-clause
 /// licence; see the notice in `apps/frontend/src/features/statistics/sankeyLayout.ts`.
-public enum SankeyLayout {
+public enum SankeyLayout: Sendable {
     public struct Options: Equatable, Sendable {
         public var nodeWidth: Double
         public var nodePadding: Double

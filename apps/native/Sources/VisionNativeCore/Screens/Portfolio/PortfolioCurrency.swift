@@ -3,7 +3,7 @@ import Foundation
 /// The reporting currency of the portfolio, tax and import screens as a validated code.
 /// `NativeAppSettings.defaultCurrency` is stored text (the settings page does not change its
 /// case); the server requires `^[A-Z]{3}$`, so the code is upper-cased here, at the boundary.
-public enum PortfolioCurrency {
+public enum PortfolioCurrency: Sendable {
     /// The app default (`NativeAppSettings.defaults`), used when the stored text is not a code.
     public static var eur: CurrencyCode { .eur }
 

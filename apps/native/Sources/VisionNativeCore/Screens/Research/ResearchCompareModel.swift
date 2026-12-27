@@ -62,7 +62,7 @@ public struct ResearchComparePresentation: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class ResearchCompareModel {
+public final class ResearchCompareModel: Sendable {
     public let search: ResearchSearchModel
     public private(set) var state = Destination.Compare()
     public private(set) var charts: [String: ResearchSnapshot<ResearchChartData>] = [:]

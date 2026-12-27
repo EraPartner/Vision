@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchDossiersView: View {
+public struct ResearchDossiersView: View, Sendable {
     @State private var confirmingCancel = false
     let model: ResearchDossiersModel
     let shell: NativeShellModel

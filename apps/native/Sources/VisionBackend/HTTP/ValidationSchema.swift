@@ -121,7 +121,8 @@ indirect enum ValidationSchema: Sendable {
         case .nullableOf(let inner), .checked(let inner, _), .errored(let inner, _): return inner.acceptsAbsent
         case .transform(let inner, _): return inner.acceptsAbsent
         case .defaulted(_, _): return true
-        default: return false
+        case .unknown, .string, .number, .boolean, .never, .literal, .enumeration, .arrayOf, .object, .record:
+            return false
         }
     }
 
@@ -131,7 +132,9 @@ indirect enum ValidationSchema: Sendable {
         switch self {
         case .optionalOf: return true
         case .nullableOf(let inner), .checked(let inner, _), .errored(let inner, _): return inner.mayOmit
-        default: return false
+        case .unknown, .string, .number, .boolean, .never, .literal, .enumeration, .arrayOf, .object, .record,
+            .defaulted, .transform:
+            return false
         }
     }
 
@@ -419,7 +422,7 @@ extension ValidationCheck {
         switch value {
         case .string(let text)?: return ("string", "characters", text.unicodeScalars.count)
         case .array(let items)?: return ("array", "items", items.count)
-        default: return nil
+        case nil, .null?, .bool?, .number?, .object?: return nil
         }
     }
 

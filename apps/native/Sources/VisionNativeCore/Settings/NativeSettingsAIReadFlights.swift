@@ -1,7 +1,7 @@
 import Foundation
 
 /// Only pending, typed AI-status requests are shared. Completed values live in source-scoped model receipts.
-public actor NativeSettingsAIReadFlights {
+public actor NativeSettingsAIReadFlights: Sendable {
     private final class Flight {
         let token: UUID
         let task: Task<Data, any Error>
