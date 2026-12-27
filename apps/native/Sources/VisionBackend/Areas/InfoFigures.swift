@@ -44,7 +44,7 @@ enum InfoFiguresArea {
 
     /// `targetCurrencyQuerySchema`: `currency` or `target_currency`, upper-cased and trimmed,
     /// EUR when absent, empty or not a currency code.
-    static func targetCurrency(_ request: InProcessRequest) throws -> String {  // lint:allow raw-currency the normalized query currency
+    static func targetCurrency(_ request: InProcessRequest) throws -> String {
         let currency = try single(request, "currency")
         let alias = try single(request, "target_currency")
         guard let raw = currency ?? alias, !raw.isEmpty else { return "EUR" }
@@ -130,7 +130,7 @@ enum InfoFiguresArea {
     /// The performance series over typed options (ADR-276): the native service passes the
     /// target currency and period directly; the parity envelope keeps the query parse above.
     static func performance(
-        _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil
     ) throws -> Answer<PortfolioPerformanceData> {
         let startDate = "2000-01-01"
         let build = { () throws -> Answer<PortfolioPerformanceData> in
@@ -337,7 +337,7 @@ enum InfoFiguresArea {
     /// The net-worth series over a typed target currency and page (ADR-276): the native
     /// service passes the values directly; the parity envelope keeps the query parse above.
     static func netWorth(
-        _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized display currency
+        _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil
     ) throws -> Answer<OpenAPI.NetWorthResponse> {
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
         let build = { () throws -> OpenAPI.NetWorthResponse in
@@ -376,16 +376,16 @@ enum InfoFiguresArea {
 
     /// The per-account net worth over a typed target currency (ADR-276): the native service
     /// passes the code directly; the parity envelope keeps the query parse above.
-    static func netWorthByAccount(_ session: BackendSession, target: String) throws  // lint:allow raw-currency the normalized target currency of the route
+    static func netWorthByAccount(_ session: BackendSession, target: String) throws
         -> Answer<OpenAPI.NetWorthByAccountResponse>
     {
         let accounts = try AccountsArea.list(session, active: nil, page: nil).value.items
         let summary = try PortfolioSummaryResponse.build(session, target: target, figuresOnly: true)
         let rates = try AccountsArea.latestRatesToEur(session)
 
-        var accountsById: [Int: OpenAPI.Account] = [:]  // lint:allow raw-id account ids of the response rows
-        var cashById: [Int: Double?] = [:]  // lint:allow raw-id account ids of the response rows
-        var ids: [Int?] = []  // lint:allow raw-id account ids of the response rows
+        var accountsById: [Int: OpenAPI.Account] = [:]
+        var cashById: [Int: Double?] = [:]
+        var ids: [Int?] = []
         for account in accounts {
             let id = account.id.rawValue
             accountsById[id] = account
@@ -400,7 +400,7 @@ enum InfoFiguresArea {
                 balance, from: account.currency.rawValue, to: target, rates: rates)) ?? nil
             cashById[id] = .some(converted.map { PortfolioSummaryResponse.round($0) })
         }
-        var holdingsById: [Int?: [Double]] = [:]  // lint:allow raw-id account ids of the response rows
+        var holdingsById: [Int?: [Double]] = [:]
         for partition in summary.byAccount {
             let id = partition.accountId?.rawValue
             holdingsById[id, default: []].append(NumberText.fromString(partition.currentValue.description))

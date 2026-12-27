@@ -64,21 +64,6 @@ public struct NativeSettingsBehaviorView: View {
                 {
                     NativeSettingsNotificationHint(shell: shell)
                 }
-                if model.supportsServices {
-                    Divider()
-                    NativeSettingsRow(
-                        title: strings.t(.settingsGeneralKeepServicesOnQuit),
-                        description: strings.t(.settingsGeneralKeepServicesOnQuitHint)
-                    ) {
-                        Toggle(
-                            strings.t(.settingsGeneralKeepServicesOnQuit),
-                            isOn: Binding(
-                                get: { model.keepServicesOnQuit },
-                                set: { value in Task { await model.setKeepServicesOnQuit(value) } })
-                        )
-                        .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.servicesLoading || model.servicesSaving)
-                    }
-                }
             }
             NativeSettingsMacGroup(model: model, shell: shell)
             NativeSettingsGroup(

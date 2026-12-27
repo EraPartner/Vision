@@ -24,7 +24,7 @@ import Testing
     }
 
     /// The fetcher of one scenario: the recorded answers per URL, and the attempt log.
-    final class ScriptedFetcher: ProviderFetching, @unchecked Sendable {  // lint:allow unchecked-sendable the answers and the log live behind a Mutex, as the recorder's stub does
+    final class ScriptedFetcher: ProviderFetching, @unchecked Sendable {
         private let lock = Mutex<Inner>(.init())
 
         private struct Inner {

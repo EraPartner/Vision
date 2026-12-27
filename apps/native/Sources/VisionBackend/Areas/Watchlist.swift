@@ -85,7 +85,7 @@ enum WatchlistArea {
     struct Input: Sendable {
         var name: WireValue?
         var symbol: WireValue?
-        var priceProviderId: WireValue?  // lint:allow raw-id a provider name string, not an entity identifier
+        var priceProviderId: WireValue?
         var targetPrice: WireValue?
         var addedPrice: WireValue?
         var assetClass: String?

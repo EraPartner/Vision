@@ -215,7 +215,7 @@ extension SnapshotBuilder {
                 if custodyInvestments.contains(a.investmentId) || splitToday.contains(a.investmentId) {
                     if a.id != b.id { return a.id < b.id }
                 } else if (a.type == "sell") != (b.type == "sell") {  // lint:allow string-literal-compare the replay's sell-last rule
-                    return a.type != "sell"  // lint:allow string-literal-compare the replay's sell-last rule
+                    return a.type != "sell"
                 }
                 return ai < bi
             }
@@ -669,7 +669,7 @@ extension SnapshotBuilder {
                     throw SnapshotError("nonUnitState is seeded for every non-unit investment")
                 }
                 let isFixedIncome = fixedIncomeClasses.contains(inv.assetClass)
-                let isRealEstate = inv.assetClass == realEstateClass  // lint:allow string-literal-compare the non-unit asset class the walk dispatches on
+                let isRealEstate = inv.assetClass == realEstateClass
 
                 var invValue: PrecisionDecimal
                 if isFixedIncome {

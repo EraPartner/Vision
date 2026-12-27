@@ -675,7 +675,7 @@ extension PortfolioTransactionsArea {
         var candidate: UnitEvent?
         var excludeTransactionId: Int?  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         /// `excludeTransactionIds`: further rows the mutation removes (an import batch rollback).
-        var excludeTransactionIds: [Int] = []  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        var excludeTransactionIds: [Int] = []
         var omitCandidate = false
         var checkProjectedHistory = false
     }

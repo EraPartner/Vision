@@ -376,7 +376,7 @@ enum AnalysisFinancialDatasets {
             rates[try row.text("currency_code"), default: []].append(
                 StoredRate(date: try row.text("rate_date"), rate: try row.text("rate_to_eur")))
         }
-        var eventsByInvestment: [Double: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
+        var eventsByInvestment: [Double: [PortfolioSummaryService.MathRow]] = [:]
         for row in events {
             eventsByInvestment[Double(row.investmentId), default: []].append(row)
         }
@@ -400,7 +400,7 @@ enum AnalysisFinancialDatasets {
                 // the stamped rate to EUR is preferred over the stored dated rate.
                 func dated(to target: String) -> String? {
                     if rowCurrency == target { return "1" }
-                    if rowCurrency != "EUR", let stamped, stamped.gt(.zero) {  // lint:allow string-literal-compare the fixed base currency of the FX index
+                    if rowCurrency != "EUR", let stamped, stamped.gt(.zero) {
                         return strictDatedConversion(stamped, from: "EUR", to: target, date: rowDate, rates: rates).value
                     }
                     return strictDatedConversion(.one, from: rowCurrency, to: target, date: rowDate, rates: rates).value
@@ -653,7 +653,7 @@ enum AnalysisFinancialDatasets {
             }
         }
         // A benchmark also answers its provider and currency, so it is read per level.
-        if plan.datasetId != "benchmark-history" { shared?.filtered = filtered }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        if plan.datasetId != "benchmark-history" { shared?.filtered = filtered }
         var rows: [WireObject]
         if !measures.isEmpty {
             // First-seen order with a key index: a linear search per row made grouping

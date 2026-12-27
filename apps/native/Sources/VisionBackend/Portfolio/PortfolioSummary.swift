@@ -10,7 +10,7 @@ import VisionNativeCore
 enum PortfolioSummaryService {
     /// One holding as `aggregatePortfolioExposure` reads it: identity and converted value.
     struct Holding: Sendable {
-        let id: Int  // lint:allow raw-id `InvestmentRow.id`, a table id the summary groups by
+        let id: Int
         let name: String
         let assetClass: String
         /// `round2(cv.currentValue)`, the summary field the aggregate's `money()` reads back.
@@ -171,7 +171,7 @@ enum PortfolioSummaryService {
     /// `annotateTransactionFxMultipliers`: transaction-date FX per row, the stamped
     /// `fx_rate_to_eur` preferred, with the latest stored rate as the flagged fallback.
     static func annotate(
-        _ rows: inout [MathRow], investmentCurrency: [Int: String],  // lint:allow raw-id investment ids
+        _ rows: inout [MathRow], investmentCurrency: [Int: String],
         target: String, index: [String: [(day: String, rate: Double)]], multipliers: [String: Double]
     ) {
         for position in rows.indices {
@@ -239,7 +239,7 @@ enum PortfolioSummaryService {
         let targetCurrency = target.uppercased()
         let investmentRows = try investments(session)
 
-        var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
+        var investmentCurrency: [Int: String] = [:]
         var currencies: [String] = []
         for row in investmentRows {
             let id = try row.integerId("id")
@@ -262,7 +262,7 @@ enum PortfolioSummaryService {
 
         let method = try costBasisMethod(session)
         let today = session.today()
-        var byId: [Int: [PortfolioCore.Txn]] = [:]  // lint:allow raw-id investment ids
+        var byId: [Int: [PortfolioCore.Txn]] = [:]
         for row in rows {
             byId[row.investmentId, default: []].append(txn(row))
         }

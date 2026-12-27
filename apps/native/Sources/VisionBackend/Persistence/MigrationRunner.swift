@@ -296,7 +296,7 @@ public enum MigrationRunner {
             if case .text(let text)? = row.first { return text }
             return row.first.map { "\($0)" } ?? ""
         }
-        if integrity.count != 1 || integrity.first != "ok" {  // lint:allow string-literal-compare integrity_check's own success row
+        if integrity.count != 1 || integrity.first != "ok" {
             throw MigrationError(
                 "the copy failed integrity_check: \(integrity.prefix(5).joined(separator: "; "))")
         }

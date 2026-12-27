@@ -44,11 +44,9 @@ enum ReportData {
     }
 
     /// `Number(text)`.
-    // lint:allow double-money `Number` of the driver's text, as the fetchers read it
     static func number(_ text: String?) -> Double { text.map(NumberText.fromString) ?? .nan }
 
     /// `toNumber(addAll(values))`.
-    // lint:allow double-money the fetchers' JSON numbers, summed through the decimal type
     static func addMoney(_ values: Double...) -> Double {
         PortfolioSummaryResponse.addAll(values).toNumber
     }
@@ -60,7 +58,6 @@ enum ReportData {
     }
 
     /// `loadCurrentRates()`: the latest stored rate to EUR per currency, EUR at 1.
-    // lint:allow double-money the rate table `convertWithRates` reads, as numbers
     static func currentRates(_ session: BackendSession) throws -> [String: Double] {
         var rates: [String: Double] = [:]
         for (code, rate) in try AccountsArea.latestRatesToEur(session) { rates[code] = rate.toNumber }
@@ -69,7 +66,6 @@ enum ReportData {
 
     /// `convertRowsToEur(rows, target)` without per-date rates: the amount itself in the
     /// target currency, else through the latest rates; nil when either side has none.
-    // lint:allow double-money `convertRowsToEur`'s JavaScript doubles
     static func convertAtCurrentRates(_ amount: Double, _ currency: String?, target: String, rates: [String: Double])
         -> Double?
     {
@@ -95,7 +91,7 @@ enum ReportData {
     ]
 
     static func financial(
-        _ session: BackendSession, currency: String, period: WireValue?, sections: [String],  // lint:allow raw-currency the report's validated ISO code
+        _ session: BackendSession, currency: String, period: WireValue?, sections: [String],
         excludedCategoryIds: [Int], excludedRecipientIds: [Int]
     ) throws -> WireValue {
         let (startDate, endDate) = dateRange(period, today: session.today())
@@ -176,7 +172,7 @@ enum ReportData {
     /// report always passes its period's bounds, so the materialized-view fast path and the
     /// ancestor rollup, which only unfiltered or rollup calls take, are not ported.
     static func categoryBreakdown(
-        _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the report's validated ISO code
+        _ session: BackendSession, target: String, startDate: String?, endDate: String?,
         excludedCategoryIds: [Int], excludedRecipientIds: [Int]
     ) throws -> WireObject {
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -216,13 +212,13 @@ enum ReportData {
             session, target: target, currencies: try rows.map { try $0.optionalText("currency") ?? "" })
         var tally = AggregationsArea.UnconvertedTally()
         struct Total {
-            var id: Int?  // lint:allow raw-id a category id read back into JSON
+            var id: Int?
             var name: String
             var count = 0
             var total = PrecisionDecimal.zero
         }
         // `Object.values` of the id-keyed map: integer keys ascending, then the "null" key.
-        var totals: [Int: Total] = [:]  // lint:allow raw-id category ids
+        var totals: [Int: Total] = [:]
         var uncategorised: Total?
         for row in rows {
             let currency = try row.optionalText("currency")
@@ -268,7 +264,7 @@ enum ReportData {
 
     /// `getPlannedExpensesNextMonth(target)`: next month's planned occurrences in the app zone,
     /// recurring rows expanded into the month, each converted at the latest rates.
-    static func plannedNextMonth(_ session: BackendSession, target: String) throws -> WireObject {  // lint:allow raw-currency the report's validated ISO code
+    static func plannedNextMonth(_ session: BackendSession, target: String) throws -> WireObject {
         let todayYmd = session.today()
         let startYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 1)
         let endYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 2)
@@ -398,7 +394,7 @@ enum ReportData {
 
     // MARK: - Portfolio (`fetchPortfolioData`)
 
-    static func portfolio(_ session: BackendSession, currency: String, period: WireValue?, sections: [String]) throws  // lint:allow raw-currency the report's validated ISO code
+    static func portfolio(_ session: BackendSession, currency: String, period: WireValue?, sections: [String]) throws
         -> WireValue
     {
         let (startDate, endDate) = dateRange(period, today: session.today())
@@ -450,7 +446,7 @@ enum ReportData {
 
     /// `getSnapshots(start, end, currency)`: the stored daily snapshots, the decimals as their
     /// text (`dbNumeric`), the day as its calendar day.
-    static func portfolioSnapshots(_ session: BackendSession, startDate: String, endDate: String, currency: String)  // lint:allow raw-currency the report's validated ISO code
+    static func portfolioSnapshots(_ session: BackendSession, startDate: String, endDate: String, currency: String)
         throws -> [WireObject]
     {
         let rows = try session.rows(
@@ -567,7 +563,7 @@ enum ReportData {
     /// total separately. Every
     /// qualifying row is totalled: the 100,000-row cap cut totals short with no marker (Astra
     /// report 9 #22).
-    static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
+    static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws
         -> WireObject
     {
         let rows = try session.rows(
@@ -608,20 +604,20 @@ enum ReportData {
                 if let rate = PricesArea.findRate(index, code, day) ?? rates[code] { dateRates[code] = rate }
             }
             let currency = try row.text("currency")
-            if currency != "EUR", let stamped = try Self.stampedRate(row) { dateRates[currency] = stamped }  // lint:allow string-literal-compare the fixed base currency of the rate table
+            if currency != "EUR", let stamped = try Self.stampedRate(row) { dateRates[currency] = stamped }
             return dateRates
         }
 
         var byMonth: [String: (year: Double, month: Double, amount: Double)] = [:]
         struct Investment {
-            var id: Int  // lint:allow raw-id an investment id read back into JSON
+            var id: Int
             var name: String
             var symbol: String?
             var assetClass: String
             var total: Double
         }
-        var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
-        var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
+        var investments: [Int: Investment] = [:]
+        var investmentOrder: [Int] = []
         var totalInKindIncome = PrecisionDecimal.zero
         var inKindCount = 0
         var tally = AggregationsArea.UnconvertedTally()
@@ -761,7 +757,7 @@ enum ReportData {
         }
     }
 
-    static func tax(_ session: BackendSession, currency: String, period: WireValue?, body: WireObject) throws -> WireValue {  // lint:allow raw-currency the report's validated ISO code
+    static func tax(_ session: BackendSession, currency: String, period: WireValue?, body: WireObject) throws -> WireValue {
         let context = taxContext(period, today: session.today())
         let txns = try taxTransactions(session, target: currency, startDate: context.startDate, endDate: context.endDate)
         let taxProfile = body["taxProfile"]
@@ -801,7 +797,7 @@ enum ReportData {
 
     /// `fetchTaxTransactions`: the period's taxes and fees by kind, month, asset class and
     /// investment, each row converted at its day's rate (else the latest).
-    static func taxTransactions(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
+    static func taxTransactions(_ session: BackendSession, target: String, startDate: String, endDate: String) throws
         -> WireObject
     {
         let rows = try session.rows(
@@ -832,7 +828,7 @@ enum ReportData {
         let toCur = currencyKey(target)
         var relevant: [String] = []
         for code in try rows.map({ currencyKey(try $0.text("currency")) }) + [toCur]
-        where code != "EUR" && !relevant.contains(code) {  // lint:allow string-literal-compare the fixed base currency of the rate table
+        where code != "EUR" && !relevant.contains(code) {
             relevant.append(code)
         }
         var index: [String: [(day: String, rate: Double)]] = [:]
@@ -848,7 +844,7 @@ enum ReportData {
         struct Month { var year: Double; var month: Double; var tob = 0.0, wht = 0.0, sell = 0.0, other = 0.0, fees = 0.0 }
         struct AssetClass { var assetClass: String; var taxes = 0.0, fees = 0.0 }
         struct Investment {
-            var id: Int  // lint:allow raw-id an investment id read back into JSON
+            var id: Int
             var name: String
             var symbol: String?
             var assetClass: String
@@ -858,8 +854,8 @@ enum ReportData {
         var monthOrder: [String] = []
         var assetClasses: [String: AssetClass] = [:]
         var assetClassOrder: [String] = []
-        var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
-        var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
+        var investments: [Int: Investment] = [:]
+        var investmentOrder: [Int] = []
         var tally = AggregationsArea.UnconvertedTally()
         let classifications = try BelgianTaxArea.settingsWithBaselines(session)
             .settings["portfolio_tax_classifications_v1"]
@@ -870,7 +866,7 @@ enum ReportData {
             var rowRates: [String: Double] = ["EUR": 1]
             // The rate recorded on the transaction comes first, as in the Belgian tax summary
             // (Astra report 9 #19).
-            if cur != "EUR", let stamped = try Self.stampedRate(row) {  // lint:allow string-literal-compare the fixed base currency of the rate table
+            if cur != "EUR", let stamped = try Self.stampedRate(row) {
                 rowRates[cur] = stamped
             } else if let fromRate = rateToEur(cur, day) {
                 rowRates[cur] = fromRate

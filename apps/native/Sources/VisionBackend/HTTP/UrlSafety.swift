@@ -143,7 +143,7 @@ enum URLSafety {
         // `URL.hostname` keeps IPv6 brackets only in `host` (percent-encoded form); the literal
         // is the host without them.
         let literal = (host.first == "[") && (host.last == "]")  // lint:allow string-literal-compare the brackets an IPv6 literal carries
-            ? String(host.dropFirst().dropLast()) : host  // lint:allow string-literal-compare as above
+            ? String(host.dropFirst().dropLast()) : host
         if ipKind(literal) != 0 {
             if isBlockedAddress(literal) {
                 throw blocked("Blocked private/loopback address: \(host)")

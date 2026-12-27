@@ -66,7 +66,7 @@ enum PortfolioSummaryResponse {
 
     /// The emitted figures of one investment summary the totals and other routes read.
     struct Summary {
-        var id: Int  // lint:allow raw-id `investments.id`, the summary's identity field
+        var id: Int
         var isActive: Bool
         var assetClass: String
         var originalCurrency: String  // lint:allow raw-currency the stored investment code, emitted as is
@@ -254,7 +254,7 @@ enum PortfolioSummaryResponse {
         var txnRows = try PortfolioSummaryService.mathRows(session, activeOnly: activeInvestmentsOnly)
         if let cutoff { txnRows = txnRows.filter { String($0.date.prefix(10)) <= cutoff } }
 
-        var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
+        var investmentCurrency: [Int: String] = [:]
         var currencies: [String] = []
         for row in investmentRows {
             let code = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
@@ -280,7 +280,7 @@ enum PortfolioSummaryResponse {
     /// account-total reads of one screen share while nothing is written (consolidated-95 #2).
     /// Without caches, only the figures.
     static func active(
-        _ session: BackendSession, target: String, caches: BackendResponseCaches?  // lint:allow raw-currency the normalized query currency of the route
+        _ session: BackendSession, target: String, caches: BackendResponseCaches?
     ) throws -> Result {
         guard let caches else { return try build(session, target: target, figuresOnly: true) }
         return try caches.activePortfolio.resolve(
@@ -313,7 +313,7 @@ enum PortfolioSummaryResponse {
             ? inputs.txnRows : inputs.txnRows.filter { String($0.date.prefix(10)) <= cutoff }
         let (multipliers, unavailable, latestRates) = (inputs.multipliers, inputs.unavailable, inputs.latestRates)
 
-        var byInvestment: [Int: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
+        var byInvestment: [Int: [PortfolioSummaryService.MathRow]] = [:]
         for row in txnRows { byInvestment[row.investmentId, default: []].append(row) }
 
         var summaries: [Summary] = []
@@ -337,12 +337,12 @@ enum PortfolioSummaryResponse {
                 exactValue: exactValue, exactAccountValue: exactAccountValue)
         }
 
-        var activeIds = Set<Int>()  // lint:allow raw-id investment ids
+        var activeIds = Set<Int>()
         for summary in summaries where summary.isActive { activeIds.insert(summary.id) }
         let firstInvestmentDate = txnRows
             .filter {
-                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"  // lint:allow string-literal-compare the event types of the TypeScript filter
-                    && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"
+                    && $0.type != "asset_adjustment"
             }
             .map { String($0.date.prefix(10)) }
             .min()
@@ -370,7 +370,7 @@ enum PortfolioSummaryResponse {
                 ? ArchivedReplay(
                     investments: investmentRows,
                     transactions: txnRows.filter {
-                        $0.type != "asset_transfer" && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                        $0.type != "asset_transfer" && $0.type != "asset_adjustment"
                     },
                     multipliers: multipliers, unavailable: unavailable, method: method, todayYmd: todayYmd)
                 : nil)
@@ -805,8 +805,8 @@ enum PortfolioSummaryResponse {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         PortfolioSummaryService.annotate(
             &mathRows, investmentCurrency: [:], target: target, index: index, multipliers: multipliers)
-        var order: [Int] = []  // lint:allow raw-id investment ids
-        var totals: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id investment ids
+        var order: [Int] = []
+        var totals: [Int: PrecisionDecimal] = [:]
         for row in mathRows {
             if totals[row.investmentId] == nil { order.append(row.investmentId) }
             totals[row.investmentId] = (totals[row.investmentId] ?? .zero)
@@ -934,8 +934,8 @@ enum PortfolioSummaryResponse {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         let latest = try AccountsArea.latestRatesToEur(session)
         var usedFallbackRate = false
-        var order: [Int] = []  // lint:allow raw-id account ids of the fee rows
-        var accounts: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id account ids of the fee rows
+        var order: [Int] = []
+        var accounts: [Int: PrecisionDecimal] = [:]
         for row in rows {
             let currency = try row.text("currency")
             let day = try row.text("date")

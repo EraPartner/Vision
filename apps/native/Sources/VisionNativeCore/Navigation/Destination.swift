@@ -155,7 +155,7 @@ public enum Destination: Equatable, Sendable {
         /// Trimmed and upper-cased; `nil` when empty.
         public var symbol: String?
         /// The holding a lookup was opened from, as written; typed by the screen when read.
-        public var investmentText: String?  // lint:allow raw-id unparsed link value, typed by the screen
+        public var investmentText: String?
         /// One of `ResearchRangeOption.lookup`.
         public var range: String
         public var tab: ResearchLookupTab

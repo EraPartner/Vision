@@ -4095,8 +4095,6 @@
  "settings.general.dateFormat": "Datumnotatie",
  "settings.general.decimalPlaces": "Decimalen",
  "settings.general.formatPreview": "Opmaakvoorbeelden",
- "settings.general.keepServicesOnQuit": "Diensten actief houden bij afsluiten",
- "settings.general.keepServicesOnQuitHint": "Laat de achtergronddiensten van Vision draaien na het afsluiten. De volgende start duurt ongeveer een seconde in plaats van twee tot drie, ten koste van wat geheugen terwijl de app gesloten is.",
  "settings.general.lang.en": "Engels",
  "settings.general.lang.nl": "Nederlands",
  "settings.general.language": "Taal",

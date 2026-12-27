@@ -46,7 +46,7 @@ enum IbkrFundingHistory {
     private struct Facts {
         var deposit: Bool
         var day: String
-        var currency: String  // lint:allow raw-currency checked against the funding currency list on the line that sets it
+        var currency: String
         var amount: String
         var account: String
         var reference: String

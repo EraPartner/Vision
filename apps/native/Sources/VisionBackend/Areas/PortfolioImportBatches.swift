@@ -362,7 +362,7 @@ enum PortfolioImportBatchesArea {
             // owns is approved before any row is deleted. `portfolioRows` names
             // the trade ids the route deletes (cash rows only on a non-brokerage batch).
             let portfolioRows = try committed
-                .filter { !isBrokerage || ((try? $0.optionalText("route")) ?? "") != "cash" }  // lint:allow string-literal-compare the staging-row route values
+                .filter { !isBrokerage || ((try? $0.optionalText("route")) ?? "") != "cash" }
                 .map { row -> (id: Int, investmentID: Int?) in  // lint:allow raw-id business table ids of the TypeScript route and repository reads
                     (Int(try row.int64("id")),
                      (try row.optionalInt64("investment_id")).flatMap { Int(exactly: $0) })
@@ -474,9 +474,9 @@ enum PortfolioImportBatchesArea {
              ORDER BY investment_id, id
             """,
             [.integer(Int64(id))])
-        var order: [Int] = []  // lint:allow raw-id business table ids of the TypeScript route and repository reads
-        var idsByInvestment: [Int: [Int]] = [:]  // lint:allow raw-id business table ids of the TypeScript route and repository reads
-        func add(_ investment: Int?, _ txn: Int) {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        var order: [Int] = []
+        var idsByInvestment: [Int: [Int]] = [:]
+        func add(_ investment: Int?, _ txn: Int) {
             guard let investment else { return }
             if idsByInvestment[investment] == nil { order.append(investment) }
             idsByInvestment[investment, default: []].append(txn)

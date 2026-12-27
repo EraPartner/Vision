@@ -513,7 +513,7 @@ enum PortfolioImportUploadsArea {
 
     /// `createBatch` of `stage.ts`: the pending batch row, its id as a number.
     static func createBatch(
-        _ session: BackendSession, adapterName: String, filename: String?, size: Int?,  // lint:allow raw-id the batch the pipeline creates
+        _ session: BackendSession, adapterName: String, filename: String?, size: Int?,
         configJSON: String, defaultAssetClass: String?, defaultType: String?,
         isBrokerage: Bool, accountId: Int?  // lint:allow raw-id the sleeve account the batch stamps
     ) throws -> Int {
@@ -703,7 +703,7 @@ enum PortfolioImportUploadsArea {
 
     /// One pending staging row of the validate projection.
     struct StagedPendingRow: Sendable {
-        var id: Int64  // lint:allow raw-id the staged rows the phase marks
+        var id: Int64
         var status: String
         var txDate: String?
         var typeRaw: String?
@@ -1179,7 +1179,7 @@ enum PortfolioImportUploadsArea {
             """,
             [.integer(Int64(batchId))])
         struct MatchRow {
-            var id: Int64  // lint:allow raw-id the staged rows the phase resolves
+            var id: Int64
             var symbol: String?
             var name: String?
         }
@@ -1344,7 +1344,7 @@ enum PortfolioImportUploadsArea {
 
     /// `providerAssetAlias`: the explicit alias a holding's price provider names.
     static func providerAssetAlias(
-        symbol: String?, name: String?, assetClass: String?,  // lint:allow raw-id the holding the alias resolves
+        symbol: String?, name: String?, assetClass: String?,
         provider: String?, providerId: String?  // lint:allow raw-id the provider symbol the alias derives from
     ) -> String? {
         let providerSymbol = TextWhitespace.trim(providerId ?? "")
@@ -1419,7 +1419,7 @@ enum PortfolioImportUploadsArea {
 
     /// `runPortfolioImportPipeline`: create, prepare, then auto-commit or review.
     static func runPipeline(
-        _ session: BackendSession, file: UploadedFile, built: BuiltConfig,  // lint:allow raw-id the batch the pipeline creates
+        _ session: BackendSession, file: UploadedFile, built: BuiltConfig,
         isBrokerage: Bool, accountId: Int?,  // lint:allow raw-id the sleeve account the batch stamps
         onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> PipelineResult {

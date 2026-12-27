@@ -2144,8 +2144,6 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case settingsGeneralCurrencyHint = "settings.general.currencyHint"
     case settingsGeneralDateFormat = "settings.general.dateFormat"
     case settingsGeneralDecimalPlaces = "settings.general.decimalPlaces"
-    case settingsGeneralKeepServicesOnQuit = "settings.general.keepServicesOnQuit"
-    case settingsGeneralKeepServicesOnQuitHint = "settings.general.keepServicesOnQuitHint"
     case settingsGeneralLangEn = "settings.general.lang.en"
     case settingsGeneralLangNl = "settings.general.lang.nl"
     case settingsGeneralLanguage = "settings.general.language"

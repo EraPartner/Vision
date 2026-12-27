@@ -29,7 +29,7 @@ enum Warmup {
     /// provider id.
     static func hasLivePriceRefreshConfig(_ investment: WireObject) -> Bool {
         guard let provider = investment["price_provider"]?.stringValue,
-            !provider.isEmpty, provider != "manual"  // lint:allow string-literal-compare the manual provider never fetches
+            !provider.isEmpty, provider != "manual"
         else { return false }
         switch provider {
         case "custom":  // lint:allow string-literal-compare the custom provider's URL rule
@@ -95,7 +95,7 @@ enum Warmup {
         for (key, value) in prices.entries {
             let priceData = value.objectValue ?? WireObject()
             guard let price = priceData["price"], price != .null,
-                priceData["source"]?.stringValue != "cached"  // lint:allow string-literal-compare a cached price never rewrites
+                priceData["source"]?.stringValue != "cached"
             else { continue }
             if case .number(let number) = price, number.isNaN { continue }
             updates.append((Int(NumberText.fromString(key)), price))
@@ -113,7 +113,7 @@ enum Warmup {
         let fxOnline = online && source(policy, "exchangeRates")
         let pricesOnline =
             online && source(policy, "marketData")
-            && priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
+            && priceRefresh(policy) != "manual"
         let skipReason: String?
         if pricesOnline {
             skipReason = nil
@@ -134,10 +134,10 @@ enum Warmup {
         guard online else { return [] }
         var actions: [String] = []
         if source(policy, "exchangeRates") {
-            actions.append("exchange-rates")  // lint:allow string-literal-compare the tick's action labels
+            actions.append("exchange-rates")
         }
         if source(policy, "inflation") {
-            actions.append("inflation")  // lint:allow string-literal-compare the tick's action labels
+            actions.append("inflation")
         }
         return actions
     }
@@ -146,7 +146,7 @@ enum Warmup {
     /// decides first, then whether the internet is reachable.
     static func quotesTickAction(_ online: Bool, _ policy: WireObject) -> String {
         guard source(policy, "marketData"),
-            priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
+            priceRefresh(policy) != "manual"
         else { return "skip-policy" }
         guard online else { return "skip-offline" }
         return priceRefresh(policy) == "daily"  // lint:allow string-literal-compare the daily setting takes the daily job
@@ -158,7 +158,7 @@ enum Warmup {
     /// the gates close it.
     static func startupPriceDispatch(_ online: Bool, _ policy: WireObject) -> String? {
         guard online, source(policy, "marketData"),
-            priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
+            priceRefresh(policy) != "manual"
         else { return nil }
         return priceRefresh(policy) == "daily"  // lint:allow string-literal-compare the daily setting takes the daily job
             ? "daily" : "now"
@@ -174,6 +174,6 @@ enum Warmup {
     /// hourly tick retries) while market data is switched off or price fetching is manual.
     static func holdingGapBackfillDue(_ policy: WireObject) -> Bool {
         source(policy, "marketData")
-            && priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
+            && priceRefresh(policy) != "manual"
     }
 }

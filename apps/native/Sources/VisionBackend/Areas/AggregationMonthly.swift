@@ -126,7 +126,7 @@ extension AggregationsArea {
     /// The monthly summary over typed options (ADR-276): the native service passes the values
     /// directly; the parity envelope keeps the query parse above.
     static func monthlySummary(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?, allTime: Bool
     ) throws -> Enveloped<InsightMonthlySummary> {
         let summary = try monthlySummaryData(
@@ -155,8 +155,8 @@ extension AggregationsArea {
     /// tools' scope (`getMonthlyFinancialSummary`'s `accountIds`): empty means every account;
     /// a scope skips the MV, which has no account grain.
     static func monthlySummaryData(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
-        startDate: String?, endDate: String?, allTime: Bool, accountIds: [Int] = []  // lint:allow raw-id the AI tool scope's account ids
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
+        startDate: String?, endDate: String?, allTime: Bool, accountIds: [Int] = []
     ) throws -> MonthlySummary {
         let todayYmd = session.today()
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -455,7 +455,7 @@ extension AggregationsArea {
 
     /// The pace over a typed target currency (ADR-276): the native service passes the code
     /// directly; the parity envelope keeps the query parse above.
-    static func averageVsCurrent(_ session: BackendSession, target: String) throws -> Enveloped<HomeSpendingPace> {  // lint:allow raw-currency the normalized target currency of the route
+    static func averageVsCurrent(_ session: BackendSession, target: String) throws -> Enveloped<HomeSpendingPace> {
         let todayYmd = session.today()
         let nowYear = Int(todayYmd.prefix(4)) ?? 1970
         let nowMonth = Int(todayYmd.dropFirst(5).prefix(2)) ?? 1

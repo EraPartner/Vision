@@ -117,7 +117,7 @@ struct VisionFieldChromeModifier: ViewModifier {
 /// per prompt with `Text.visionPlaceholder(theme:)`, since a style cannot reach it.
 struct VisionTextFieldStyle: TextFieldStyle {
     // swiftlint:disable:next identifier_name
-    func _body(configuration: TextField<Self._Label>) -> some View {
+    func _body(configuration: TextField<Self._Label>) -> some View {  // lint:allow dead-declaration TextFieldStyle requires it; SwiftUI calls it
         configuration.textFieldStyle(.plain)
             .transformEnvironment(\.font) { font in
                 // `type-body` like selects and text areas, unless the call site chose a font.
