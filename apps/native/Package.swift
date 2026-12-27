@@ -48,9 +48,17 @@ let package = Package(
             resources: [.copy("Resources/Strings"), .copy("Resources/Fonts"), auroraShader],
             swiftSettings: [mainActorIsolation] + safetySettings
         ),
+        // The request client the screens had before their typed services (ADR-289), kept for the
+        // tests that answer a screen with recorded JSON. No product links it.
+        .target(
+            name: "VisionNativeTestSupport",
+            dependencies: ["VisionNativeCore"],
+            path: "Tests/VisionNativeTestSupport",
+            swiftSettings: safetySettings
+        ),
         .testTarget(
             name: "VisionNativeCoreTests",
-            dependencies: ["VisionNativeCore"],
+            dependencies: ["VisionNativeCore", "VisionNativeTestSupport"],
             // The Vision 1.0.2 backup fixture (packaging/electron/backup/fixtures), byte for byte,
             // and the per-schema JSON samples of the OpenAPI models (maintained with the models, ADR-280).
             resources: [.copy("Fixtures/vision-1.0.2-sanitized.visionbak.enc"), .copy("Fixtures/api")],
@@ -61,12 +69,12 @@ let package = Package(
         .target(name: "VisionBackend", dependencies: ["VisionNativeCore"], swiftSettings: safetySettings),
         .testTarget(
             name: "VisionBackendTests",
-            dependencies: ["VisionBackend"],
+            dependencies: ["VisionBackend", "VisionNativeTestSupport"],
             swiftSettings: safetySettings
         ),
         .testTarget(
             name: "VisionNativeUITests",
-            dependencies: ["VisionNativeUI", "VisionNativeCore"],
+            dependencies: ["VisionNativeUI", "VisionNativeCore", "VisionNativeTestSupport"],
             swiftSettings: [mainActorIsolation] + safetySettings
         ),
     ]

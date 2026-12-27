@@ -4,14 +4,6 @@ import Foundation
 public protocol ForecastService: ResearchService {
     func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData>
 }
-extension APIClient: ForecastService {
-    public func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData> {
-        let response = try await sendWithMeta(
-            ResearchRequest<OpenAPIOperations.ResearchPortfolioForecast, ResearchForecastData>(
-                OpenAPIOperations.ResearchPortfolioForecast.self, body: ResearchForecastWire.body(input)))
-        return .init(data: response.data, meta: .init(raw: response.meta))
-    }
-}
 public enum ResearchForecastWire {
     /// The same camel-to-snake mapping as lib/api/research.getPortfolioForecast.
     public static func body(_ input: TaxValue) -> TaxValue {

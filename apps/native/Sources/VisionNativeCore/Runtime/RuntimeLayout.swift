@@ -5,7 +5,7 @@ import Foundation
 /// so a later phase can switch directories without converting files.
 ///
 ///     ~/Library/Application Support/Vision Native/
-///       settings.json             appPort (the persisted random backend port)
+///       settings.json             the shell's own settings (window frame, language, backup)
 ///       vision-native.lock        single-instance lock (flock)
 ///       demo-reset-request.json   optional request to restore the canonical seed
 ///       logs/main.log             app lifecycle log (rotated at 2 MB)

@@ -1,3 +1,4 @@
+import VisionNativeTestSupport
 import AppKit
 import SwiftUI
 import Testing

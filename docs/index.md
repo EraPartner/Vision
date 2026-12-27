@@ -2,9 +2,9 @@
 title: Vision Project Knowledge Base
 type: index
 status: active
-date: 2026-12-23
-updated: 2026-12-23
-last_modified: 2026-12-23
+date: 2026-12-27
+updated: 2026-12-27
+last_modified: 2026-12-27
 tags:
   [
     knowledge-base,
@@ -123,7 +123,7 @@ LIMIT 5
 > 2. **Use ADRs for decisions** - Document significant design choices in `docs/adr/`
 > 3. **Update relevant docs** - Keep API, features, and guides docs in sync with code
 > 4. **Use templates** - Start new documents from templates in `docs/templates/`
-> 5. **Use wiki-links** - Link to code with `[[apps/native/Sources/VisionBackend/Routing/RoutingAPITransport.swift]]` format
+> 5. **Use wiki-links** - Link to code with `[[apps/native/Sources/VisionBackend/Routing/InProcessBackend.swift]]` format
 > 6. **Search first** - Use repository search to find existing docs
 
 **Start here:** [[AGENTS.md]] → [[docs/guides/ai-agent-kb-usage|AI Agent KB Usage]] → [[docs/guides/kb-maintenance|KB Maintenance]]

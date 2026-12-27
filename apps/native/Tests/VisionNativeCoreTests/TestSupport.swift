@@ -369,25 +369,6 @@ final class FakeProcesses: ProcessControlling, @unchecked Sendable {
     }
 }
 
-final class FakePorts: PortProbing, @unchecked Sendable {
-    private let lock = NSLock()
-    private var busy: Set<Int> = []
-    private(set) var probed: [Int] = []
-
-    func occupy(_ port: Int) {
-        lock.lock()
-        busy.insert(port)
-        lock.unlock()
-    }
-
-    func isPortFree(_ port: Int) async -> Bool {
-        lock.withLock {
-            probed.append(port)
-            return !busy.contains(port)
-        }
-    }
-}
-
 /// Virtual time: `sleep` advances the clock instead of waiting.
 final class FakeClock: RuntimeClock, @unchecked Sendable {
     private let lock = NSLock()
@@ -408,11 +389,10 @@ final class FakeClock: RuntimeClock, @unchecked Sendable {
     }
 }
 
-/// Deterministic randomness: secrets are 64 hex characters, ports come from a list.
+/// Deterministic randomness: secrets are 64 hex characters.
 final class FakeRandom: RandomSource, @unchecked Sendable {
     private let lock = NSLock()
     private var counter = 0
-    var ports: [Int] = [41_000]
 
     func hex(byteCount: Int) -> String {
         lock.lock()
@@ -420,13 +400,6 @@ final class FakeRandom: RandomSource, @unchecked Sendable {
         counter += 1
         let digit = Array("0123456789abcdef")[counter % 16]
         return String(repeating: String(digit), count: byteCount * 2)
-    }
-
-    func integer(in range: ClosedRange<Int>) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        counter += 1
-        return ports.isEmpty ? range.lowerBound : ports[(counter - 1) % ports.count]
     }
 }
 
@@ -498,7 +471,6 @@ final class Harness: @unchecked Sendable {
     let fileSystem = FakeFileSystem()
     let runner = FakeRunner()
     let processes = FakeProcesses()
-    let ports = FakePorts()
     let clock = FakeClock()
     let random = FakeRandom()
     let layout: RuntimeLayout
@@ -534,8 +506,8 @@ final class Harness: @unchecked Sendable {
 
     var dependencies: RuntimeDependencies {
         RuntimeDependencies(
-            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports,
-            clock: clock, random: random)
+            fileSystem: fileSystem, runner: runner, processes: processes, clock: clock,
+            random: random)
     }
 
     init(payload: Bool = true) throws {
@@ -544,11 +516,11 @@ final class Harness: @unchecked Sendable {
         runner.handler = { [unowned self] call in try self.respond(call) }
     }
 
-    func makeRuntime(appPort: Int = 41_000, environment: [String: String] = ["PATH": "/usr/bin", "HOME": testHome])
+    func makeRuntime(environment: [String: String] = ["PATH": "/usr/bin", "HOME": testHome])
         throws -> NativeRuntime
     {
         try NativeRuntime(
-            layout: layout, runtimeRoot: testRuntimeRoot, appPort: appPort, inheritedEnvironment: environment,
+            layout: layout, runtimeRoot: testRuntimeRoot, inheritedEnvironment: environment,
             dependencies: dependencies, databaseFiles: databaseFiles)
     }
 

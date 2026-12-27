@@ -48,7 +48,6 @@ import Observation
     @ObservationIgnored private var noticeID = 0
     private var baseline: ResearchDossierContent?
     public init(service: any DossiersService) { self.service = service }
-    public convenience init(client: APIClient) { self.init(service: client) }
     public func configure(settings: NativeAppSettings) { self.settings = settings }
     public func didAppear() async { await load() }
     public func load(force: Bool = false) async {

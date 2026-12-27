@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -177,7 +178,7 @@ struct TaxScreensTests {
         let originalSnapshot = await transport.settings[TaxYearMutation.snapshotsKey]?["2024"]
         let group = try #require(screens.deductions.groups.first)
         await transport.loseNextWriteAcknowledgement()
-        await #expect(throws: APIError.self) {
+        await #expect(throws: DomainError.self) {
             try await screens.applyDeduction(.init(year: 2025, group: group))
         }
         #expect(screens.overview.overview?.year == 2024)

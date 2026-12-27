@@ -1,7 +1,7 @@
 public import Foundation
 
 extension TaxValue {
-    var importIntValue: Int? {
+    package var importIntValue: Int? {
         guard let value = decimalValue, value >= 0, value <= 9_007_199_254_740_991 else { return nil }
         let integer = NSDecimalNumber(decimal: value).intValue
         return Decimal(integer) == value ? integer : nil
@@ -32,11 +32,6 @@ public struct PortfolioImportFile: Identifiable, Equatable, Sendable {
             return Self(filename: url.lastPathComponent, data: data)
         }.value
     }
-}
-
-extension IntIdentifier where Tag == PortfolioImportBatchNumericIDTag {
-    /// The same batch as the path parameters name it: the paths carry the batch's decimal text.
-    public var pathID: PortfolioImportBatchID { PortfolioImportBatchID(String(rawValue)) }
 }
 
 /// The statement sources the server detects.

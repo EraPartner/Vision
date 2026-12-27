@@ -11,17 +11,6 @@ public protocol PortfolioClassificationService: Sendable {
         -> OpenAPI.PortfolioExposureClassifications
 }
 
-extension APIClient: PortfolioClassificationService {
-    public func portfolioClassifications() async throws -> OpenAPI.PortfolioExposureClassifications {
-        try await send(OpenAPIOperations.GetPortfolioExposureClassifications())
-    }
-    public func portfolioSaveClassifications(_ changes: PortfolioClassificationChanges) async throws
-        -> OpenAPI.PortfolioExposureClassifications
-    {
-        try await send(OpenAPIOperations.SavePortfolioExposureClassifications(body: changes.body))
-    }
-}
-
 /// One row of the sheet as the user is editing it (`Draft`, classificationChanges.ts).
 public struct PortfolioClassificationDraft: Equatable, Sendable {
     public var issuerName: String

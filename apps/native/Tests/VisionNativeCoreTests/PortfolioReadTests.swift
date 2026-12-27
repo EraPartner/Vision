@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -46,7 +47,7 @@ struct PortfolioReadTests {
         #expect(summary.summaries.first?.cadastralIncome == Decimal(string: "987.654321"))
         #expect(summary.firstInvestmentDate == "2024-02-03")
         await transport.omitRequiredMoney()
-        await #expect(throws: APIError.self) {
+        await #expect(throws: DomainError.self) {
             try await client.portfolioSummary(currency: "EUR", includeArchived: false)
         }
     }

@@ -20,13 +20,6 @@ public final class AnalysisScreens {
         workbench.didApply = { [weak self] output in self?.workspace.applyExtension(output) }
         synchronizeWorkbench()
     }
-    public convenience init(
-        client: APIClient, sqlRead: (@MainActor () async -> Data?)? = nil,
-        sqlWrite: (@MainActor (Data) async -> Void)? = nil
-    ) {
-        self.init(service: client, sqlRead: sqlRead, sqlWrite: sqlWrite)
-    }
-
     /// The ADR-275 seam: the analysis reads and writes go through a typed service the shell
     /// wires to the in-process areas.
     public convenience init(

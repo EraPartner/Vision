@@ -9,16 +9,6 @@ public protocol ExchangeRatesService: Sendable {
     func refreshExchangeRates() async throws -> OpenAPI.InfoMessage
 }
 
-extension APIClient: ExchangeRatesService {
-    public func exchangeRates() async throws -> OpenAPI.ExchangeRates {
-        try await send(OpenAPIOperations.GetExchangeRates(dbOnly: true))
-    }
-
-    public func refreshExchangeRates() async throws -> OpenAPI.InfoMessage {
-        try await send(OpenAPIOperations.RefreshExchangeRates())
-    }
-}
-
 /// A notice: `toast.success` / `toast.error` with a catalog key, its `t()` variables and
 /// an optional `description` line.
 public struct ScreenNotice: Equatable, Sendable, Identifiable {

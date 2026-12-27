@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -199,7 +200,7 @@ struct NativeSettingsModelTests {
         while !(await transport.writeIsGated) { await Task.yield() }
         let next = Task { try await writer.save(.rebalancePlans, value: .string("second")) }
         await transport.releaseWrite()
-        await #expect(throws: APIError.self) { _ = try await failing.value }
+        await #expect(throws: DomainError.self) { _ = try await failing.value }
         _ = try await next.value
         #expect(await transport.value("rebalance_plans") == .string("second"))
     }
@@ -222,7 +223,7 @@ struct NativeSettingsModelTests {
         _ = try await writer.read(.rebalancePlans)
         #expect(await writer.baseline(.rebalancePlans) == .object(["exists": .bool(true), "value": .null]))
         #expect(await writer.baseline(.fxFullHistoryRepairDone) == .object(["exists": .bool(false)]))
-        await #expect(throws: APIError.self) { try await writer.save(.rebalancePlans, value: .string("mine")) }
+        await #expect(throws: DomainError.self) { try await writer.save(.rebalancePlans, value: .string("mine")) }
     }
     @Test func falseyThemeUsesExplicitLegacyFallbackButRawCASRemainsFalsey() async throws {
         let transport = NativeSettingsFixture(values: ["theme_settings": .number(0)])

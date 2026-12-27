@@ -4,6 +4,7 @@
     import SwiftUI
     import Testing
     import VisionNativeCore
+    import VisionNativeTestSupport
     @testable import VisionNativeUI
 
     @MainActor @Suite("Frozen Statistics table rows across printed pages")

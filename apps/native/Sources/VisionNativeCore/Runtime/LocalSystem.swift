@@ -222,39 +222,6 @@ public struct DarwinProcessControl: ProcessControlling {
     }
 }
 
-/// Probes a loopback port by binding and listening on it, then closing the socket.
-/// It sets `SO_REUSEADDR` like Node's `net.createServer().listen` (libuv), so a port
-/// held only by `TIME_WAIT` connections counts as free.
-public struct LoopbackPortProbe: PortProbing {
-    public init() {}
-
-    public func isPortFree(_ port: Int) async -> Bool {
-        Self.canListen(port: port)
-    }
-
-    public static func canListen(port: Int) -> Bool {
-        guard (1...65535).contains(port) else { return false }
-        let socketDescriptor = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard socketDescriptor >= 0 else { return false }
-        defer { Darwin.close(socketDescriptor) }
-        var reuse: Int32 = 1
-        _ = Darwin.setsockopt(
-            socketDescriptor, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = in_port_t(UInt16(port).bigEndian)
-        address.sin_addr.s_addr = inet_addr(RuntimeConstants.loopbackHost)
-        let bound = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
-                Darwin.bind(socketDescriptor, generic, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bound == 0 else { return false }
-        return Darwin.listen(socketDescriptor, 1) == 0
-    }
-}
-
 public struct SystemClock: RuntimeClock {
     public init() {}
 
@@ -265,7 +232,7 @@ public struct SystemClock: RuntimeClock {
     }
 }
 
-/// `SecRandomCopyBytes` for secrets and nonces; the system generator for ports.
+/// `SecRandomCopyBytes` for secrets and nonces.
 public struct SecureRandomSource: RandomSource {
     public init() {}
 
@@ -274,10 +241,6 @@ public struct SecureRandomSource: RandomSource {
         let status = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
         precondition(status == errSecSuccess, "SecRandomCopyBytes failed")
         return FixedText.hex(bytes)
-    }
-
-    public func integer(in range: ClosedRange<Int>) -> Int {
-        Int.random(in: range)
     }
 }
 
@@ -521,7 +484,6 @@ extension RuntimeDependencies {
             fileSystem: LocalFileSystem(),
             runner: FoundationProcessRunner(),
             processes: DarwinProcessControl(),
-            ports: LoopbackPortProbe(),
             clock: SystemClock(),
             random: SecureRandomSource()
         )

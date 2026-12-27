@@ -26,12 +26,13 @@ stays the project-file tool (ADR-204 decision 3). The deployment target and the 
 | `Sources/VisionNativeCore/`            | Non-UI logic: runtime supervision, health, override                            |
 | `Sources/VisionNativeCore/Shell/`      | Shell state store, menus, appearance, CSV handoff                              |
 | `Sources/VisionNativeCore/Backup/`     | Backup bundles, encryption and restore (phase 1d)                              |
-| `Sources/VisionNativeCore/API/`        | `APIClient` and the OpenAPI client (hand-maintained since ADR-280)             |
+| `Sources/VisionNativeCore/API/`        | The OpenAPI models and operations (hand-maintained since ADR-280)              |
 | `Sources/VisionNativeCore/Design/`     | Design tokens, `ThemeSelection` (2)                                            |
 | `Sources/VisionNativeCore/Navigation/` | Sidebar registry, routes, shell model (2)                                      |
 | `Sources/VisionNativeCore/Screens/`    | Screen models: Rates, Admin, Planned, Import, Transactions, Accounts, Insights |
 | `Sources/VisionNativeUI/`              | SwiftUI shell and screens, `Resources/Strings/<language>.json` (EN and NL)     |
 | `Tools/`                               | Swift developer tools: `vision-native-lint`, `vision-native-data` (ADR-280)    |
+| `Tests/VisionNativeTestSupport/`       | The request client older tests send with (`APIClient`); no product links it    |
 | `Tests/VisionNativeCoreTests/`         | Swift Testing tests and `Fixtures/` from Electron                              |
 | `Tests/VisionNativeUITests/`           | String Catalog (EN and NL) and SwiftUI layout tests                            |
 
@@ -93,8 +94,7 @@ either the build is signed ad-hoc, and the signature changes on every build.
 
 On launch the app takes a single-instance lock, verifies the payload against its `manifest.json`,
 recovers an interrupted restore, generates and activates the synthetic Demo database when it is
-missing or outdated (see below), starts the backend on a random loopback port (persisted as `appPort`
-in `settings.json`) and loads the frontend once `/health/detailed` is ready. The backend opens
+missing or outdated (see below), starts the backend in-process and shows the SwiftUI shell. The backend opens
 `database/vision.sqlite3` in the application-data folder and applies pending migrations itself;
 when the database is behind the payload's migrations it first copies it to
 `database/pre-migration-backups` (ADR-242/263), and the splash says "backing up" meanwhile. A
