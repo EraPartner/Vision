@@ -361,7 +361,9 @@ private struct AuroraGrain: NSViewRepresentable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        if host.opacity != opacity { host.opacity = opacity }
+        // On the tile, not on the canvas-wide host: the tiles do not overlap, so the picture is the same,
+        // and the render server does not have to draw all of them apart first to fade them as one.
+        if tileLayer.opacity != opacity { tileLayer.opacity = opacity }
         guard next != size else { return }
         size = next
         let side = Self.side
