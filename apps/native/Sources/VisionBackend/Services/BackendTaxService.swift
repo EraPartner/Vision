@@ -83,21 +83,14 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
 
     public func readTaxWidgets() async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.get(session, key: TaxWidgetsModel.settingsKey.rawValue).envelopeValue
-                .decode(OpenAPI.Setting.self)
+            try SettingsArea.record(session, key: TaxWidgetsModel.settingsKey.rawValue)
         }
     }
 
     public func saveTaxWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
-            let key = TaxWidgetsModel.settingsKey.rawValue
-            try SettingsArea.checkWriteKey(key)
-            let body = OpenAPIOperations.SaveSetting.Body(
-                value: value, expected: try OpenAPI.SettingBaseline(json: expected))
-            let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseWire(try APIBody.encode(body)))
-            let validated = try SettingsArea.validate(key: key, value: value)
-            return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.save(
+                session, key: TaxWidgetsModel.settingsKey.rawValue, value: value, expected: expected)
         }
     }
 }

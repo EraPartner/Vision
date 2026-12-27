@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `fundHoldingsDocumentSchema` of `packages/types/src/fundHoldings.ts`: the holdings-document
 /// contract a fund import must satisfy before it can become the basis for reported exposure.
@@ -301,7 +302,7 @@ enum FundHoldingsContract {
         let bytes = Array(text.utf8)
         guard bytes.count >= 10, ValidationSchema.isISODate(String(decoding: bytes[0..<10], as: UTF8.self)) else { return nil }
         func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + Int(bytes[$1] - 0x30) } }
-        let days = daysFromCivil(number(0..<4), number(5..<7), number(8..<10))
+        let days = CivilCalendar.dayNumber(year: number(0..<4), month: number(5..<7), day: number(8..<10))
         var ms = Double(days) * 86_400_000
         guard bytes.count > 10 else { return ms }
         guard isISODateTime(text) else { return nil }
@@ -328,16 +329,6 @@ enum FundHoldingsContract {
             ms -= sign * offset
         }
         return ms
-    }
-
-    /// Days since 1970-01-01 of a proleptic Gregorian date.
-    static func daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
     }
 
     /// `asScaledInteger(value, 12)` of a weight. One that is too long to be a percentage has its own

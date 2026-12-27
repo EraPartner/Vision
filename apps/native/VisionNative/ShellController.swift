@@ -367,7 +367,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
             await self.shellModel.nativePreferencesDidReset()
         }
-        settingsAbout.onOpenExternal = { url in NSWorkspace.shared.open(url) }
         settingsAbout.onRestartOnboarding = { [weak self, weak nativeSettings] in
             guard let self, let nativeSettings, self.nativeSettingsGeneration == settingsGeneration else {
                 throw APIError.backendUnavailable

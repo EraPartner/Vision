@@ -2,7 +2,7 @@ import Foundation
 
 /// The sorted distinct x keys of a set of chart series, and each key's position. Charts need
 /// both on every body pass and on every pointer move, and building them sorts every key, so a
-/// view keeps one `ChartKeyLayout` per series value (`ChartKeyLayoutCache`).
+/// view keeps one `ChartKeyLayout` per series value (`ChartPlotMemo`).
 public struct ChartKeyLayout: Equatable, Sendable {
     public let keys: [String]
     public let index: [String: Int]
@@ -23,26 +23,6 @@ public struct ChartKeyLayout: Equatable, Sendable {
             for point in line.points { distinct.insert(point.key) }
         }
         self.init(keys: distinct.sorted())
-    }
-}
-
-/// Remembers the `ChartKeyLayout` of the last series it saw. Comparing equal arrays is O(1)
-/// while the buffer is the same (a hover re-renders with the same series) and O(n) otherwise,
-/// both far cheaper than sorting every key again.
-public final class ChartKeyLayoutCache {
-    private var series: [InsightChartSeries]?
-    private var layout = ChartKeyLayout.empty
-    /// How often the layout was built, for tests.
-    public private(set) var builds = 0
-
-    public init() {}
-
-    public func layout(for series: [InsightChartSeries]) -> ChartKeyLayout {
-        if let last = self.series, last == series { return layout }
-        self.series = series
-        layout = ChartKeyLayout(series: series)
-        builds += 1
-        return layout
     }
 }
 
@@ -206,7 +186,9 @@ public struct ChartSeriesPlot: Sendable {
     }
 }
 
-/// Remembers the `ChartSeriesPlot` of the last series it saw, like `ChartKeyLayoutCache`.
+/// Remembers the `ChartSeriesPlot` of the last series it saw. Comparing
+/// equal arrays is O(1) while the buffer is the same (a hover re-renders with the same series)
+/// and O(n) otherwise, both far cheaper than sorting every key again.
 public final class ChartSeriesPlotCache {
     private var series: [InsightChartSeries]?
     private var shared = false

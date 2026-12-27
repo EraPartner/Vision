@@ -123,7 +123,8 @@ public enum NativeDemo {
     }
 
     /// `hasDemoResetRequest`: a regular `demo-reset-request.json` with `version: 1`,
-    /// read through one `O_NOFOLLOW | O_NONBLOCK` descriptor.
+    /// read through one `O_NOFOLLOW | O_NONBLOCK` descriptor. The data tool
+    /// (`Tools/Sources/VisionNativeTools/Data`) writes it.
     public static func hasResetRequest(_ layout: RuntimeLayout, fileSystem: any RuntimeFileSystem) throws -> Bool {
         try assertIsolation(layout)
         switch try fileSystem.readNoFollow(layout.demoResetRequest) {
@@ -137,14 +138,6 @@ public enum NativeDemo {
             }
             return true
         }
-    }
-
-    /// `requestNativeDemoReset`: fresh Demo data is generated on the next launch.
-    public static func requestReset(_ layout: RuntimeLayout, fileSystem: any RuntimeFileSystem, now: Date) throws {
-        try assertIsolation(layout)
-        try fileSystem.createDirectory(layout.userDataDirectory, mode: 0o700)
-        let request = JSONValue.object(["version": .int(1), "requestedAt": .string(isoTimestamp(now))])
-        try fileSystem.writeFile(layout.demoResetRequest, try request.serialized(), mode: 0o600)
     }
 
     private static func seedMarker(_ seed: DemoSeedIdentity, _ timeKey: String, _ date: Date) -> JSONValue {
@@ -196,14 +189,13 @@ public enum NativeDemo {
     /// rollback. `generate` maps a reference date to its seed.
     public static func prepare(
         runtime: any DemoSeedingRuntime,
-        reset: Bool = false,
         fileSystem: any RuntimeFileSystem,
         now: @Sendable () -> Date,
         generate: (String) throws -> GeneratedDemoSeed = { try DemoSeedGenerator.generate(referenceDate: $0) }
     ) async throws -> PreparedNativeDemo {
         let layout = runtime.layout
         try assertIsolation(layout)
-        let resetRequested = try reset || hasResetRequest(layout, fileSystem: fileSystem)
+        let resetRequested = try hasResetRequest(layout, fileSystem: fileSystem)
         try await runtime.ensureLayout()
         try await runtime.discover()
         // Recover both generations before deciding whether the seed is current (ADR-207).

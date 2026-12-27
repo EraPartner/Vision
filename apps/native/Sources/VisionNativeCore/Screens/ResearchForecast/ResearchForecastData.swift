@@ -75,18 +75,13 @@ public struct ResearchForecastData: Codable, Equatable, Sendable {
     public var seed: String? { raw["seed"]?.stringValue }
     public var horizonMonths: Int? { raw["horizonMonths"]?.decimalValue.map { NSDecimalNumber(decimal: $0).intValue } }
     public var paths: Int? { raw["paths"]?.decimalValue.map { NSDecimalNumber(decimal: $0).intValue } }
-    public var goalMonth: Int? { raw["goalMonth"]?.decimalValue.map { NSDecimalNumber(decimal: $0).intValue } }
     public var lowConfidence: Bool { raw["lowConfidence"]?.boolValue ?? false }
     public var usedForward: Bool { raw["usedForward"]?.boolValue ?? false }
     public var startValue: Decimal? { raw["startValue"]?.decimalValue }
-    public var startInvested: Decimal? { raw["startInvested"]?.decimalValue }
     public var monthlyContribution: Decimal? { raw["monthlyContribution"]?.decimalValue }
-    public var totalContributions: Decimal? { raw["totalContributions"]?.decimalValue }
     public var netInvested: Decimal? { raw["netInvested"]?.decimalValue }
     public var expectedAnnualReturn: Decimal? { raw["expectedAnnualReturn"]?.decimalValue }
-    public var historicalAnnualReturn: Decimal? { raw["historicalAnnualReturn"]?.decimalValue }
     public var annualVolatility: Decimal? { raw["annualVolatility"]?.decimalValue }
-    public var forwardBlend: Decimal? { raw["forwardBlend"]?.decimalValue }
     public var probBelowInvested: Decimal? { raw["probBelowInvested"]?.decimalValue }
     public var targetValue: Decimal? { raw["targetValue"]?.decimalValue }
     public var probTarget: Decimal? { raw["probTarget"]?.decimalValue }

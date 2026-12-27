@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// A refusal of the migration runner, with the message `migrate.ts` gives (`MigrationError`).
 public struct MigrationError: Error, Equatable, Sendable, CustomStringConvertible {
@@ -235,13 +236,9 @@ public enum MigrationRules {
         let dayMs: Int64 = 86_400_000
         let days = epochMs >= 0 ? epochMs / dayMs : -((-epochMs + dayMs - 1) / dayMs)
         let inDay = Int(epochMs - days * dayMs) / 1000
-        let civil = XLSXWorkbook.civil(fromDays: Int(days))
-        func pad(_ value: Int, _ width: Int) -> String {
-            let text = String(value)
-            return String(repeating: "0", count: max(0, width - text.count)) + text
-        }
-        let year = (0...9999).contains(civil.year) ? pad(civil.year, 4) : (civil.year < 0 ? "" : "+") + pad(abs(civil.year), 6)
-        return "\(year)\(pad(civil.month, 2))\(pad(civil.day, 2))T\(pad(inDay / 3600, 2))\(pad(inDay / 60 % 60, 2))\(pad(inDay % 60, 2))Z"
+        let civil = CivilCalendar.date(ofDay: Int(days))
+        let year = (0...9999).contains(civil.year) ? zeroPadded(civil.year, 4) : (civil.year < 0 ? "" : "+") + zeroPadded(abs(civil.year), 6)
+        return "\(year)\(zeroPadded(civil.month, 2))\(zeroPadded(civil.day, 2))T\(zeroPadded(inDay / 3600, 2))\(zeroPadded(inDay / 60 % 60, 2))\(zeroPadded(inDay % 60, 2))Z"
     }
 
     /// The file name of the copy `writePreMigrationBackup` writes at `epochMs`.

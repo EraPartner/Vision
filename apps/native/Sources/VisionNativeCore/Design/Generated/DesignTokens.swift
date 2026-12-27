@@ -257,9 +257,6 @@ public enum DesignTokens {
         }
     }
 
-    /// `--label-primary-alpha`
-    public static let labelPrimaryAlpha: Double = 1
-
     /// Corner radii in points (1rem = 16pt).
     public enum Radius {
         /// `--radius`
@@ -280,8 +277,6 @@ public enum DesignTokens {
         public static let sm: Double = 6
         /// `rounded-xl`: `--radius` + 4px (tailwind.config.ts borderRadius.xl).
         public static let xl: Double = 14
-        /// `rounded-2xl`: `--radius` + 10px (tailwind.config.ts borderRadius.2xl).
-        public static let x2l: Double = 20
     }
 
     /// Motion durations in seconds.
@@ -298,16 +293,6 @@ public enum DesignTokens {
         public static let dismiss: Double = 0.2
         /// `--duration-reveal`
         public static let reveal: Double = 0.6
-    }
-
-    /// Font families, most preferred first.
-    public enum FontFamily {
-        /// `--font-display`
-        public static let display = ["Fraunces", "Iowan Old Style", "Palatino", "Georgia", "serif"]
-        /// `--font-body`
-        public static let body = ["Inter", "-apple-system", "BlinkMacSystemFont", "SF Pro Text", "Segoe UI", "system-ui", "sans-serif"]
-        /// `--font-mono`
-        public static let mono = ["SF Mono", "JetBrains Mono", "Menlo", "Consolas", "monospace"]
     }
 
     /// Easing curves (cubic-bezier control points).
@@ -332,11 +317,6 @@ public enum DesignTokens {
             mass: 1, stiffness: 300, damping: 30,
             settleDuration: 0.506,
             samples: [0, 0.0212, 0.0746, 0.1479, 0.232, 0.3201, 0.4075, 0.4908, 0.5681, 0.6381, 0.7005, 0.755, 0.8021, 0.8422, 0.8759, 0.9039, 0.9269, 0.9455, 0.9604, 0.9722, 0.9814, 0.9884, 0.9937, 0.9975, 1.0002, 1.0021, 1.0033, 1.004, 1.0043, 1.0043, 1.0042, 1.0039, 1.0036, 1.0032, 1.0028, 1.0024, 1.0021, 1.0018, 1.0015, 1.0012, 1])
-        /// `--spring-bouncy` sampled at 41 points, settling in `--spring-bouncy-duration`; physics from `springs.bouncy` (motion.ts springs.bouncy).
-        public static let bouncy = SpringToken(
-            mass: 1, stiffness: 260, damping: 20,
-            settleDuration: 0.637,
-            samples: [0, 0.0296, 0.1056, 0.2111, 0.3321, 0.4576, 0.5794, 0.6915, 0.7904, 0.8741, 0.942, 0.9947, 1.0333, 1.0595, 1.0752, 1.0824, 1.083, 1.0788, 1.0713, 1.0618, 1.0515, 1.0411, 1.0312, 1.0223, 1.0145, 1.0081, 1.0029, 0.999, 0.9962, 0.9944, 0.9934, 0.993, 0.9932, 0.9937, 0.9944, 0.9952, 0.9961, 0.9969, 0.9977, 0.9984, 1])
     }
 
     /// Contact plus ambient shadow per level (inset highlight first); hues come from the glass tokens.
@@ -388,26 +368,6 @@ public enum DesignTokens {
                 ShadowLayer(color: .highlight, alpha: 0.1, x: 0, y: 1, blur: 0, spread: 0, inset: true),
                 ShadowLayer(color: .shadow, alpha: 0.42, x: 0, y: 8, blur: 16, spread: 0, inset: false),
                 ShadowLayer(color: .shadow, alpha: 0.55, x: 0, y: 32, blur: 80, spread: -28, inset: false),
-            ])
-        /// `shadow-glass-soft` (tailwind.config.ts boxShadow.glass-soft); the same in both appearances.
-        public static let glassSoft: AppearanceValue<[ShadowLayer]> = AppearanceValue(
-            light: [
-                ShadowLayer(color: .highlight, alpha: 0.35, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.35, x: 0, y: 10, blur: 30, spread: -12, inset: false),
-            ],
-            dark: [
-                ShadowLayer(color: .highlight, alpha: 0.35, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.35, x: 0, y: 10, blur: 30, spread: -12, inset: false),
-            ])
-        /// `shadow-glass-elevated` (tailwind.config.ts boxShadow.glass-elevated); the same in both appearances.
-        public static let glassElevated: AppearanceValue<[ShadowLayer]> = AppearanceValue(
-            light: [
-                ShadowLayer(color: .highlight, alpha: 0.5, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.55, x: 0, y: 22, blur: 48, spread: -18, inset: false),
-            ],
-            dark: [
-                ShadowLayer(color: .highlight, alpha: 0.5, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.55, x: 0, y: 22, blur: 48, spread: -18, inset: false),
             ])
     }
 
@@ -507,12 +467,6 @@ public enum DesignTokens {
         public static let scale: Double = 0.97
     }
 
-    /// Text selection.
-    public enum Selection {
-        /// `::selection` background: `--primary` at this alpha (index.css ::selection).
-        public static let alpha: Double = 0.25
-    }
-
     /// Dark-mode text halos (`text-shadow` in `--background`) that keep text legible over the aurora.
     public enum Halo {
         /// The single halo of page header titles and subtitles (`.dark .page-header-title`, index.css .dark .page-header-subtitle).
@@ -545,12 +499,6 @@ public enum DesignTokens {
         public static let footnote = TypeStyle(face: .body, size: 12, lineHeight: 16, weight: 400, tracking: 0)
         /// `type-caption` (index.css @utility type-caption).
         public static let caption = TypeStyle(face: .body, size: 11, lineHeight: 14, weight: 500, tracking: 0.01)
-        /// `text-2xs`, 11px over 14px in the body face at regular weight (fontSize `2xs`, tailwind.config.ts fontSize 2xs).
-        public static let twoXS = TypeStyle(face: .body, size: 11, lineHeight: 14, weight: 400, tracking: 0)
-        /// `body { letter-spacing }`: tracking of text outside a `type-*` role, in em (index.css body).
-        public static let bodyTracking: Double = -0.005
-        /// `h1, h2, h3, .font-display { letter-spacing }`: tracking of headings outside a `type-*` role, in em (index.css .font-display).
-        public static let headingTracking: Double = -0.02
     }
 
     /// Control heights in points (Tailwind `h-*` classes; there are no CSS variables for them).

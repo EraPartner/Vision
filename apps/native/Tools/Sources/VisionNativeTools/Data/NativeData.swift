@@ -348,7 +348,7 @@ public enum NativeData {
     }
 
     /// The request file both Demos read on launch (`requestNativeDemoReset` in
-    /// packaging/electron/runtime/native-demo.ts, `NativeDemo.requestReset` in the Swift app):
+    /// packaging/electron/runtime/native-demo.ts, `NativeDemo.hasResetRequest` in the Swift app):
     /// `{"version":1,"requestedAt":"<ISO time>"}`, mode 0600, written through a rename.
     public static func resetRequestContents(_ now: Date) -> String {
         let formatter = ISO8601DateFormatter()

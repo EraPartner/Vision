@@ -275,7 +275,7 @@ struct TaxActionsMutationTests {
         #expect(!(await actions.perform(.unfreeze)))
         #expect(await service.writes.count == 1)
         #expect(await service.overviewCount == 2)
-        #expect(!overview.isFrozen)
+        #expect(overview.overview?.calculationSource != .frozen)
         #expect(actions.error?.contains("Synthetic lost acknowledgement") == true)
         #expect(!actions.isSaving)
     }
@@ -289,8 +289,6 @@ struct TaxActionsMutationTests {
         #expect(await service.writes.isEmpty)
         #expect(actions.computeFailure?.year == 2024)
         #expect(actions.computeFailure?.detail.contains("Synthetic compute failure") == true)
-        actions.clearComputeFailure()
-        #expect(actions.computeFailure == nil)
     }
 
     @Test func unreadableSourceStopsAnActionBeforePersistence() async throws {

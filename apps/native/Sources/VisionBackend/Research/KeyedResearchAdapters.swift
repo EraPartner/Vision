@@ -74,24 +74,8 @@ enum ResearchLeaf {
         return values.last.flatMap { loose($0) }
     }
 
-    /// `a ?? b`: the first value that is neither null nor undefined.
-    static func coalesce(_ values: WireValue?...) -> WireValue? {
-        values.first { $0 != nil && $0 != .null } ?? values.last ?? nil
-    }
-
     /// `numish` / `num()`.
     static func num(_ value: WireValue?) -> Double? { MacroCatalog.num(value) }
-
-    /// JavaScript truthiness of a JSON value (`undefined` is falsy).
-    static func truthy(_ value: WireValue?) -> Bool {
-        switch value {
-        case nil, .null?: return false
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return number != 0 && !number.isNaN
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
-        }
-    }
 
     /// `isRecord`: a non-null, non-array object.
     static func record(_ value: WireValue?) -> WireObject? { value?.objectValue }
@@ -146,7 +130,7 @@ enum TwelveDataAdapter {
         if let record = ResearchLeaf.record(payload), record["status"] == .string("error") {
             let message = record["message"]
             throw YahooError(
-                ResearchLeaf.truthy(message) ? MacroCatalog.valueText(message) : "twelve_data error")
+                message.isTruthy ? MacroCatalog.valueText(message) : "twelve_data error")
         }
         return payload
     }
@@ -334,7 +318,7 @@ enum FinnhubAdapter {
             "\(base)/stock/recommendation?symbol=\(KeyedResearchContext.encoded(symbol))&token=\(try context.key("finnhub"))"
         )
         let latestRaw = recs.arrayValue?.first
-        let consensus: [(String, Double)]? = ResearchLeaf.truthy(latestRaw)
+        let consensus: [(String, Double)]? = latestRaw.isTruthy
             ? ["strongBuy", "buy", "hold", "sell", "strongSell"].map { key in
                 (key, ResearchLeaf.num(latestRaw?.objectValue?[key]) ?? 0)
             }
@@ -418,7 +402,7 @@ enum FMPAdapter {
         let raw = first(
             try await context.getJson(
                 "\(base)/quote?symbol=\(KeyedResearchContext.encoded(symbol))&apikey=\(try context.key("fmp"))"))
-        guard ResearchLeaf.truthy(raw) else { throw YahooError("fmp: no quote") }
+        guard raw.isTruthy else { throw YahooError("fmp: no quote") }
         let q = ResearchLeaf.record(raw) ?? WireObject()
         var out = ResearchShape()
         out.put("symbol", ResearchLeaf.or(q["symbol"], .string(symbol)))
@@ -487,7 +471,7 @@ enum FMPAdapter {
             await (profileCall, ratiosCall, keyMetricsCall, growthCall)
         let profileRaw = (try? profileResult.get()) ?? nil
         let ratiosRaw = (try? ratiosResult.get()) ?? nil
-        if !ResearchLeaf.truthy(profileRaw) && !ResearchLeaf.truthy(ratiosRaw) {
+        if !profileRaw.isTruthy && !ratiosRaw.isTruthy {
             var coreError: (any Error)?
             if case .failure(let error) = profileResult { coreError = error }
             if coreError == nil, case .failure(let error) = ratiosResult { coreError = error }
@@ -547,7 +531,7 @@ enum FMPAdapter {
             action.put("action", ResearchLeaf.loose(row["action"]))
             return .object(action.object)
         }
-        let consensus: [(String, Double)]? = ResearchLeaf.truthy(consensusRaw)
+        let consensus: [(String, Double)]? = consensusRaw.isTruthy
             ? ["strongBuy", "buy", "hold", "sell", "strongSell"].map { key in
                 (key, ResearchLeaf.num(consensusRaw?.objectValue?[key]) ?? 0)
             }
@@ -576,7 +560,7 @@ enum AlphaVantageAdapter {
     /// `assertData`: a rate-limit or information answer carries no data.
     private static func assertData(_ payload: WireValue) throws -> WireValue {
         if let record = ResearchLeaf.record(payload) {
-            for key in ["Note", "Information", "Error Message"] where ResearchLeaf.truthy(record[key]) {
+            for key in ["Note", "Information", "Error Message"] where record[key].isTruthy {
                 throw YahooError(MacroCatalog.valueText(record[key]))
             }
         }
@@ -588,8 +572,8 @@ enum AlphaVantageAdapter {
             "\(base)?function=GLOBAL_QUOTE&symbol=\(KeyedResearchContext.encoded(symbol))&apikey=\(try context.key("alpha_vantage"))"
         let payload = try assertData(try await context.getJson(url))
         let q = ResearchLeaf.record(payload)?["Global Quote"]?.objectValue ?? WireObject()
-        guard ResearchLeaf.truthy(q["05. price"]) else { throw YahooError("alpha_vantage: no quote") }
-        let percent = ResearchLeaf.truthy(q["10. change percent"]) ? MacroCatalog.valueText(q["10. change percent"]) : ""
+        guard q["05. price"].isTruthy else { throw YahooError("alpha_vantage: no quote") }
+        let percent = q["10. change percent"].isTruthy ? MacroCatalog.valueText(q["10. change percent"]) : ""
         let percentText = percent.range(of: "%").map { percent.replacingCharacters(in: $0, with: "") } ?? percent
         var out = ResearchShape()
         if let quoted = ResearchLeaf.text(q["01. symbol"]), !quoted.isEmpty {
