@@ -295,8 +295,8 @@ enum PortfolioSummaryResponse {
     ) throws -> Result {
         guard let caches else { return try build(session, target: target, figuresOnly: true) }
         return try caches.activePortfolio.resolve(
-            key: "\(target):\(session.today())", ttlMs: 60_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp()
+            key: "\(target):\(session.today())",
+            stamp: session.changeStamp()
         ) { try build(session, target: target) }
     }
 

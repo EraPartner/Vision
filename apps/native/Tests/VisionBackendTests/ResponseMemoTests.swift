@@ -5,7 +5,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// The response caches of ADR-273: the TTL, the write stamp and the entry limit.
+/// The response caches of ADR-273 and ADR-302: the stamp, the TTL and the entry limit.
 @Suite struct ResponseMemoTests {
     /// A stamp a test controls, like the session's (connection identity, changed rows).
     private final class StampBox: Sendable {
@@ -18,6 +18,56 @@ import VisionNativeCore
         var stamp: BackendChangeStamp {
             BackendChangeStamp(connection: serial, changes: changes.withLock { $0 })
         }
+    }
+
+    /// A wall clock that a test moves.
+    private final class Clock: Sendable {
+        let ms: Mutex<Int64>
+        init(noonOf day: String) { ms = Mutex(Int64(PriceHistory.noon(day))) }
+        func advance(hours: Int64) { ms.withLock { $0 += hours * 3_600_000 } }
+    }
+
+    /// ADR-302: results that the forecast and the digest keep for themselves drop no cached
+    /// answer, and neither does time within a day. Data, a rollback and a new day do.
+    @Test func theStampMovesWithTheDataAndTheDay() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let clock = Clock(noonOf: "2026-01-15")
+        let file = try ParityTests.migratedDatabase(
+            seed: [R4.recipients, R4.account(1), R4.transaction(id: 1, date: "2025-12-01", amount: "-10")])
+        let database = BackendDatabase(
+            path: file.path, time: ParityTests.recorderTime,
+            wall: { SQLTimestamps.Instant(ms: clock.ms.withLock { $0 }) })
+        func stamp() async throws -> BackendChangeStamp { try await database.run { $0.changeStamp() } }
+
+        let first = try await stamp()
+        let written = try await database.run { session in
+            let before = session.connection.totalChanges
+            _ = try CashflowForecast.computeMonth(session, options: .init())
+            _ = try session.write("UPDATE insight_digest_state SET undismissed_count = 0")
+            return session.connection.totalChanges - before
+        }
+        #expect(written > 1)
+        clock.advance(hours: 6)
+        #expect(try await stamp() == first)
+
+        try await database.run { _ = try $0.write("UPDATE transactions SET comment = 'x' WHERE id = 1") }
+        let second = try await stamp()
+        #expect(second != first)
+        struct Undo: Error {}
+        let inside = Mutex<BackendChangeStamp?>(nil)
+        await #expect(throws: Undo.self) {
+            try await database.run { session in
+                try session.transaction {
+                    _ = try session.write("UPDATE transactions SET comment = 'y' WHERE id = 1")
+                    inside.withLock { $0 = session.changeStamp() }
+                    throw Undo()
+                }
+            }
+        }
+        let third = try await stamp()
+        #expect(third != second && third != inside.withLock { $0 })
+        clock.advance(hours: 12)
+        #expect(try await stamp() != third)
     }
 
     @Test func aFreshEntryAnswersWithinItsTtl() throws {

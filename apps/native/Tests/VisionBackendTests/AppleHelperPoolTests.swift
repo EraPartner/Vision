@@ -25,6 +25,12 @@ import Testing
                   ;;
                 *crash*) echo '{"error":"gone"}'; exit 3 ;;
                 *silent*) : > "$0.silent"; while IFS= read -r line; do :; done; exit 0 ;;
+                *halfway*continue*) echo '{"message":{"content":"half"}}'; echo '{"error":"context"}'; echo '{"end":1}'; continue ;;
+                *slowly*)
+                  # Writes its second line once the first one was read.
+                  echo '{"message":{"content":"first"}}'
+                  while [ ! -e "$0.go" ]; do sleep 0.05; done
+                  echo '{"message":{"content":"second"},"done":true}'; echo '{"end":0}'; continue ;;
                 *refuse*continue*) echo '{"error":"context"}'; echo '{"end":1}'; continue ;;
                 *lookup*)
                   echo '{"message":{"content":"","tool_calls":[{"function":{"name":"getX","arguments":{}}}]},"done":true}'
@@ -257,6 +263,58 @@ import Testing
             #expect(pool.hasIdleHelper(chat: "a"))
             for _ in 0..<6000 where pool.hasIdleHelper(chat: "a") { try await Task.sleep(for: .milliseconds(50)) }
             #expect(!pool.hasIdleHelper(chat: "a"))
+        }
+    }
+
+    /// The first line of an answer arrives while the helper still writes the rest.
+    @Test(.timeLimit(hangGuard(minutes: 2))) func linesArriveWhileTheHelperWrites() async throws {
+        try await withHelper { path in
+            let pool = AppleHelperPool(idleFor: 60)
+            var lines: [String] = []
+            let reply = try await pool.stoppableAnswer(path: path, chat: "a", body: ask("slowly"), timeoutMs: 600_000) {
+                guard case .line(let line) = $0 else { return }
+                // The helper waits for this file, so it cannot have finished before the first line.
+                if lines.isEmpty { try Data().write(to: URL(fileURLWithPath: path + ".go")) }
+                lines.append(line)
+            }
+            #expect(lines == ["{\"message\":{\"content\":\"first\"}}\n", "{\"message\":{\"content\":\"second\"},\"done\":true}\n"])
+            #expect(reply.code == 0 && reply.body == lines.joined())
+        }
+    }
+
+    /// A kept session that fails after its first words is replaced, and the reader is told so.
+    @Test func aSessionThatFailsHalfwayStartsTheAnswerAgain() async throws {
+        try await withHelper { path in
+            let pool = AppleHelperPool(idleFor: 60)
+            _ = try pool.answer(path: path, chat: "a", body: ask("one"))
+            let chat = [message("user", "one"), message("assistant", "answer"), message("user", "halfway")]
+            var parts: [AppleHelperPool.ReplyPart] = []
+            let reply = try await pool.stoppableAnswer(path: path, chat: "a", body: body(chat), timeoutMs: 600_000) {
+                parts.append($0)
+            }
+            #expect(parts.first == .line("{\"message\":{\"content\":\"half\"}}\n"))
+            #expect(parts.dropFirst().first == .restart)
+            let rest = parts.dropFirst(2).map { part in if case .line(let line) = part { line } else { "" } }
+            #expect(reply.code == 0 && rest.joined() == reply.body)
+        }
+    }
+
+    /// Failures are not lines of an answer, and a reader that gives up ends the helper.
+    @Test(.timeLimit(hangGuard(minutes: 2))) func errorLinesStayBackAndAFailedReaderEndsTheHelper() async throws {
+        try await withHelper { path in
+            let pool = AppleHelperPool(idleFor: 60)
+            var parts: [AppleHelperPool.ReplyPart] = []
+            let failed = try await pool.stoppableAnswer(path: path, chat: "a", body: ask("fail"), timeoutMs: 600_000) {
+                parts.append($0)
+            }
+            #expect(failed.code == 1 && parts.isEmpty)
+            struct GivenUp: Error {}
+            await #expect(throws: GivenUp.self) {
+                try await pool.stoppableAnswer(path: path, chat: "b", body: ask("slowly"), timeoutMs: 600_000) { _ in
+                    throw GivenUp()
+                }
+            }
+            #expect(!pool.hasIdleHelper(chat: "b"))
         }
     }
 

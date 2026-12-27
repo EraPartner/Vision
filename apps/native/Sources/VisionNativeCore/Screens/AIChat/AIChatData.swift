@@ -185,6 +185,8 @@ public struct AIChatComplete: Equatable, Sendable {
 public enum AIChatEvent: Equatable, Sendable {
     case userMessage(AIChatMessage)
     case token(String)
+    /// The answer starts again: the text shown so far does not count.
+    case answerRestarted
     case toolCall(name: String, args: TaxValue)
     case toolResult(AIChatMessage)
     case complete(AIChatComplete)

@@ -827,13 +827,13 @@ import VisionNativeCore
         }
     }
 
-    /// Audit-102 #45: a cached rolling forecast reports when it was computed.
+    /// Audit-102 #45: a stored forecast reports when it was computed.
     @Test func aCachedForecastKeepsItsComputedAt() async throws {
         let database = try AstraReport3BackendTests.database([])
         let (first, second, stored) = try await database.run { session in
-            let first = try CashflowForecast.computeRolling(session, options: .init())
-            let second = try CashflowForecast.computeRolling(session, options: .init())
-            let stored = try session.row("SELECT computed_at AS v FROM cashflow_forecast_mc_rolling")?
+            let first = try CashflowForecast.computeMonth(session, options: .init())
+            let second = try CashflowForecast.computeMonth(session, options: .init())
+            let stored = try session.row("SELECT computed_at AS v FROM cashflow_forecast_mc")?
                 .optionalText("v")
             return (first.source, second, stored)
         }
@@ -845,11 +845,11 @@ import VisionNativeCore
     /// Audit-102 #46: a cache that cannot be written does not fail the forecast.
     @Test func aCacheWriteFailureStillAnswers() async throws {
         let database = try AstraReport3BackendTests.database([
-            "CREATE TRIGGER astra_no_cache BEFORE INSERT ON cashflow_forecast_mc_rolling"
+            "CREATE TRIGGER astra_no_cache BEFORE INSERT ON cashflow_forecast_mc"
                 + " BEGIN SELECT RAISE(ABORT, 'cache unavailable'); END",
         ])
         let source = try await database.run { session in
-            try CashflowForecast.computeRolling(session, options: .init()).source
+            try CashflowForecast.computeMonth(session, options: .init()).source
         }
         #expect(source == "live")
     }

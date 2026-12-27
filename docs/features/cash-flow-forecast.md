@@ -2,7 +2,7 @@
 title: Cash Flow Forecast
 type: feature
 status: active
-date: 2026-12-26
+date: 2026-12-27
 updated: 2026-11-03
 last_modified: 2026-11-03
 tags: [feature, cash-flow, forecast, planning, aggregations, phase-6, phase-10, phase-c, phase-d, phase-e, phase-g, planned-transactions, statistical-forecasting, ensemble-methods, ensemble-v2, empirical-bayes, frontend-visualization, multi-method-forecast, diagnostics-sheet, accuracy-persistence, materialized-cache, nightly-job, category-breakdown, fallback-resilience]
@@ -570,12 +570,12 @@ Modular forecast orchestrator with 7 pluggable methods:
   [[apps/node-backend/tests/cashflowForecastMemo.db.test.ts]].
 
 > [!note] Swift app: a stored forecast belongs to its inputs (December 2026)
-> The Swift app reads the inputs before it looks in `cashflow_forecast_mc` or
-> `cashflow_forecast_mc_rolling`, and keeps a SHA-256 of them in the stored payload as
-> `inputs_stamp`: the history, current, scheduled and planned series and the amounts without a
-> rate, plus the accuracy rows for the rolling forecast. A row with another stamp is a miss, so a
-> new planned payment, exchange rate or transaction shows at once instead of after six hours. The
-> field never leaves the store. The key columns are unchanged.
+> The Swift app reads the inputs before it looks in `cashflow_forecast_mc`, and keeps a SHA-256 of
+> them in the stored payload as `inputs_stamp`: the history, current, scheduled and planned series
+> and the amounts without a rate. A row with another stamp is a miss, so a new planned payment,
+> exchange rate or transaction shows at once instead of after six hours. The field never leaves the
+> store. The key columns are unchanged. The Swift app keeps the rolling forecast in memory only
+> ([[docs/adr/302-cached-answers-follow-the-data|ADR-302]]).
 
 **Response Envelope Changes:**
 
@@ -841,7 +841,8 @@ The `mode` and `rollingDays` parameters are persisted to the URL via `useSearchP
 
 ## Phase H v2: Rolling MC Cache
 
-The rolling forecast endpoint now uses a dedicated materialized cache table:
+The rolling forecast endpoint of the TypeScript backend uses a dedicated materialized cache table.
+The Swift app does not use it ([[docs/adr/302-cached-answers-follow-the-data|ADR-302]]).
 
 **New Table:** `cashflow_forecast_mc_rolling` (created by historical Alembic migration 0016; part of the `0001` baseline)
 

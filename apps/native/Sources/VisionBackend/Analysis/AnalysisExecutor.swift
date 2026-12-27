@@ -9,10 +9,11 @@ import Synchronization
 /// aborts.
 ///
 /// The TypeScript executor runs one child-process sandbox at a time behind a slot and
-/// queue; the Swift sandbox is in-process, so a request runs within its own database
-/// session and the queue behaviour (and its 30 s wait) does not arise. A cancel marks
-/// the job and fails it before the sandbox starts; a statement that already runs stops at
-/// the sandbox's next look at the mark or at its own deadline (`AnalysisSandbox`).
+/// queue; the Swift sandbox is in-process, so the queue behaviour (and its 30 s wait) does not
+/// arise. `prepare` needs the database session and copies the views; the statement runs on the
+/// copies alone, so a caller can end its session first and other reads do not wait for it. A
+/// cancel marks the job and fails it before the sandbox starts; a statement that already runs
+/// stops at the sandbox's next look at the mark or at its own deadline (`AnalysisSandbox`).
 enum AnalysisExecutor {
     /// A service Error with the optional SQLSTATE and SQL character position it carries.
     struct Failure: Error {
@@ -61,13 +62,21 @@ enum AnalysisExecutor {
         jobs.withLock { $0[requestId]?.cancelled }
     }
 
-    private static func register(_ requestId: String, _ job: Job) {  // lint:allow raw-id the analysis request id the registry keys by
-        jobs.withLock { $0[requestId] = job }
-    }
+    /// A job's place in the registry, given back with the last reference to it: a prepared
+    /// analysis that never runs leaves nothing behind.
+    private final class Registration: Sendable {
+        private let requestId: String  // lint:allow raw-id the analysis request id the registry keys by
+        let job = Job()
 
-    private static func unregister(_ requestId: String, _ job: Job) {  // lint:allow raw-id the analysis request id the registry keys by
-        jobs.withLock { jobs in
-            if jobs[requestId] === job { jobs[requestId] = nil }
+        init(_ requestId: String) {  // lint:allow raw-id the analysis request id the registry keys by
+            self.requestId = requestId
+            jobs.withLock { $0[requestId] = job }
+        }
+
+        deinit {
+            jobs.withLock { jobs in
+                if jobs[requestId] === job { jobs[requestId] = nil }
+            }
         }
     }
 
@@ -143,15 +152,9 @@ enum AnalysisExecutor {
                 "\"\(column.name)\" AS \"\(column.name)\(storedValueHint(column.declaredType))\""
             }
             .joined(separator: ", ")
+        // The statement lists the columns in the copy's order, so a row's values are the copy's row.
         let rows = try session.rows("SELECT \(list) FROM \"\(source)\"")
-        return AnalysisSandboxTable(
-            view: view,
-            columns: columns,
-            rows: rows.map { row in
-                columns.map { column in
-                    (try? row.value("\(column.name)\(storedValueHint(column.declaredType))")) ?? .null
-                }
-            })
+        return AnalysisSandboxTable(view: view, columns: columns, rows: rows.map(\.values))
     }
 
     /// `checkParameters`: scalar values only, bound the way SQLite stores them
@@ -175,8 +178,16 @@ enum AnalysisExecutor {
 
     // MARK: - executeAnalysisSql
 
+    /// What is left of an analysis once its data is read: it needs no database session.
+    typealias Prepared = @Sendable () throws -> WireObject
+
     /// `executeAnalysisSql`: one bounded read statement over the copied views.
     static func execute(_ session: BackendSession, _ request: Request) throws -> WireObject {
+        try prepare(session, request)()
+    }
+
+    /// Checks the request and copies its views; the answer runs the statement on the copies.
+    static func prepare(_ session: BackendSession, _ request: Request) throws -> Prepared {
         guard let requestId = request.requestId,
             AnalysisFinancialDatasets.matchesRequestId(requestId)
         else {
@@ -187,18 +198,27 @@ enum AnalysisExecutor {
         let views = referencedViews(checked.masked, request.datasetIds)
         let pageLimit = min(max(nonZeroOr(request.limit, Double(defaultRows)), 1), Double(maxRows))
         let pageOffset = max(nanToZero(request.offset), 0)
-        let job = Job()
-        register(requestId, job)
-        defer { unregister(requestId, job) }
-        let startedAt = AnalysisFinancialDatasets.nowISO(session)
-        var tables: [AnalysisSandboxTable] = []
-        for view in views { tables.append(try copyView(session, view)) }
+        let registration = Registration(requestId)
+        let wall = session.clock.wall
+        let startedAt = AnalysisFinancialDatasets.nowISO(wall)
+        let tables = try views.map { try copyView(session, $0) }
+        return {
+            try run(
+                AnalysisSandboxRequest(
+                    sql: checked.sql, params: params, limit: Int(pageLimit), offset: Int(pageOffset),
+                    statementTimeoutMs: statementTimeoutMs, startedAt: startedAt, tables: tables,
+                    cancelled: { Self.jobs.withLock { _ in registration.job.cancelled != nil } }),
+                requestId: requestId, wall: wall)
+        }
+    }
+
+    /// Runs the statement in the sandbox and builds the answer from its messages.
+    private static func run(
+        _ request: AnalysisSandboxRequest, requestId: String,  // lint:allow raw-id the analysis request id the registry keys by
+        wall: @Sendable () -> SQLTimestamps.Instant
+    ) throws -> WireObject {
         if let cancelled = jobCancelled(requestId) { throw cancelled }
-        let sandbox = AnalysisSandbox.run(
-            AnalysisSandboxRequest(
-                sql: checked.sql, params: params, limit: Int(pageLimit), offset: Int(pageOffset),
-                statementTimeoutMs: statementTimeoutMs, startedAt: startedAt, tables: tables,
-                cancelled: { Self.jobs.withLock { _ in job.cancelled != nil } }))
+        let sandbox = AnalysisSandbox.run(request)
         // A cancellation that lands after the last tick still wins over the result (Astra
         // audit-102 #56).
         if let cancelled = jobCancelled(requestId) { throw cancelled }
@@ -227,19 +247,19 @@ enum AnalysisExecutor {
         if byteTruncated {
             window["kind"] = .string("truncated")
             window["returnedRows"] = .int(rows.count)
-            window["enforcedLimit"] = .int(Int(pageLimit))
+            window["enforcedLimit"] = .int(request.limit)
             window["reason"] = .string("byte-limit")
         } else {
             window["kind"] = .string("page")
-            window["offset"] = .int(Int(pageOffset))
-            window["limit"] = .int(Int(pageLimit))
+            window["offset"] = .int(request.offset)
+            window["limit"] = .int(request.limit)
             window["hasMore"] = .bool(hasMore)
             window["returnedRows"] = .int(rows.count)
         }
         var result = WireObject()
         result["requestId"] = .string(requestId)
-        result["startedAt"] = .string(startedAt)
-        result["completedAt"] = .string(AnalysisFinancialDatasets.nowISO(session))
+        result["startedAt"] = .string(request.startedAt)
+        result["completedAt"] = .string(AnalysisFinancialDatasets.nowISO(wall))
         result["executor"] = .string(executorName)
         result["rows"] = .array(rows.map(WireValue.object))
         result["columns"] = .array(columns.map(WireValue.object))

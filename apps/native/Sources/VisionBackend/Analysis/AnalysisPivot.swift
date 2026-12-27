@@ -16,6 +16,13 @@ enum AnalysisPivot {
     static func execute(
         _ session: BackendSession, plan: WireObject, config: WireObject?, requestId: String?  // lint:allow raw-id the analysis request and dataset ids the pivot reads
     ) throws -> WireObject {
+        try prepare(session, plan: plan, config: config, requestId: requestId)()
+    }
+
+    /// `execute` up to where the database is no longer needed.
+    static func prepare(
+        _ session: BackendSession, plan: WireObject, config: WireObject?, requestId: String?  // lint:allow raw-id the analysis request and dataset ids the pivot reads
+    ) throws -> AnalysisExecutor.Prepared {
         let datasetId = plan["datasetId"]?.stringValue ?? ""
         func list(_ value: WireValue?) -> [String] {
             value?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -63,11 +70,11 @@ enum AnalysisPivot {
             throw Failure(message: "Invalid pivot request ID")
         }
         let financial = AnalysisFinancialDatasets.isFinancialDataset(datasetId)
-        var levels: [(rowDepth: Int, columnDepth: Int, groups: [String], columns: WireValue, rows: [WireObject])] = []
+        var levels: [Level] = []
         var totalRows = 0
         var unavailableRows = 0
         var financialComplete = true
-        var compiledLevels: [(rowDepth: Int, columnDepth: Int, groups: [String], compiled: VisualCompiler.Compiled)] = []
+        var compiledLevels: [CompiledLevel] = []
         let source = AnalysisFinancialDatasets.SharedSource()
         for r in 0...rows.count {
             for c in 0...columns.count {
@@ -107,6 +114,7 @@ enum AnalysisPivot {
                 levels.append((r, c, groups, result["declaredColumns"] ?? .array([]), result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []))
             }
         }
+        var statement: AnalysisExecutor.Prepared?
         if !financial {
             let fields = dedupe(rows + columns + partitions)
             func quote(_ id: String) -> String { "\"\(id.replacingOccurrences(of: "\"", with: "\"\""))\"" }
@@ -129,29 +137,66 @@ enum AnalysisPivot {
                 datasetIds: baseLevel.compiled.datasetIds)
             request.limit = 1000
             request.offset = 0
-            let result = try AnalysisExecutor.execute(session, request)
-            let window = result["window"]?.objectValue
-            if window?["kind"]?.stringValue != "page" || window?["hasMore"] == .bool(true)
-                || (window?["offset"]?.wireNumber ?? 0) != 0
-            {
-                throw Failure(message: "Pivot exceeds the complete-output limit; narrow its filters")
-            }
-            totalRows = result["rows"]?.arrayValue?.count ?? 0
-            let resultRows = result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
-            for level in compiledLevels {
-                var levelRows: [WireObject] = []
-                for row in resultRows
-                where row["__row_depth"]?.wireNumber == Double(level.rowDepth)
-                    && row["__column_depth"]?.wireNumber == Double(level.columnDepth) {
-                    var projected = WireObject()
-                    for id in level.groups + measures {
-                        if let value = row[id] { projected[id] = value }
-                    }
-                    levelRows.append(projected)
-                }
-                levels.append((level.rowDepth, level.columnDepth, level.groups, WireValue(.array(level.compiled.columns)), levelRows))
-            }
+            statement = try AnalysisExecutor.prepare(session, request)
         }
+        let coverage = Coverage(
+            financial: financial, complete: financialComplete, unavailableRows: unavailableRows, rows: totalRows)
+        return { [statement, levels, compiledLevels, partitions] in
+            var (levels, coverage) = (levels, coverage)
+            if let statement {
+                let result = try statement()
+                coverage.rows = result["rows"]?.arrayValue?.count ?? 0
+                levels = try splitLevels(result, compiledLevels, measures: measures)
+            }
+            return try answer(
+                levels, coverage, partitions: partitions, rows: rows, columns: columns, measures: measures,
+                filters: config?["filters"]?.arrayValue ?? [])
+        }
+    }
+
+    /// One subtotal level: its depth on each axis, its groups and its rows.
+    private typealias Level = (rowDepth: Int, columnDepth: Int, groups: [String], columns: WireValue, rows: [WireObject])
+    private typealias CompiledLevel = (rowDepth: Int, columnDepth: Int, groups: [String], compiled: VisualCompiler.Compiled)
+
+    /// How much of the filtered source the levels cover.
+    private struct Coverage {
+        let financial: Bool
+        let complete: Bool
+        let unavailableRows: Int
+        var rows: Int
+    }
+
+    /// The rows of the one statement that reads every level, by level.
+    private static func splitLevels(
+        _ result: WireObject, _ compiledLevels: [CompiledLevel], measures: [String]
+    ) throws -> [Level] {
+        let window = result["window"]?.objectValue
+        if window?["kind"]?.stringValue != "page" || window?["hasMore"] == .bool(true)
+            || (window?["offset"]?.wireNumber ?? 0) != 0
+        {
+            throw Failure(message: "Pivot exceeds the complete-output limit; narrow its filters")
+        }
+        let resultRows = result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
+        return compiledLevels.map { level in
+            var levelRows: [WireObject] = []
+            for row in resultRows
+            where row["__row_depth"]?.wireNumber == Double(level.rowDepth)
+                && row["__column_depth"]?.wireNumber == Double(level.columnDepth) {
+                var projected = WireObject()
+                for id in level.groups + measures {
+                    if let value = row[id] { projected[id] = value }
+                }
+                levelRows.append(projected)
+            }
+            return (level.rowDepth, level.columnDepth, level.groups, WireValue(.array(level.compiled.columns)), levelRows)
+        }
+    }
+
+    /// The pivot's answer: every level with its share of the totals, and the coverage.
+    private static func answer(
+        _ levels: [Level], _ coverage: Coverage, partitions: [String], rows: [String], columns: [String],
+        measures: [String], filters: [WireValue]
+    ) throws -> WireObject {
         guard let totalsLevel = levels.first else {
             throw Failure(message: "Pivot produced no levels")
         }
@@ -195,17 +240,17 @@ enum AnalysisPivot {
                 ("rows", .array(rows.map(WireValue.string))),
                 ("columns", .array(columns.map(WireValue.string))),
                 ("values", .array(measures.map(WireValue.string))),
-                ("filters", .array(config?["filters"]?.arrayValue ?? [])),
+                ("filters", .array(filters)),
             ]))
         data["coverage"] = .object(
             WireObject([
-                ("complete", .bool(financialComplete)),
-                ("financialComplete", .bool(financialComplete)),
-                ("unavailableRows", .int(unavailableRows)),
-                ("rows", .int(totalRows)),
+                ("complete", .bool(coverage.complete)),
+                ("financialComplete", .bool(coverage.complete)),
+                ("unavailableRows", .int(coverage.unavailableRows)),
+                ("rows", .int(coverage.rows)),
                 ("population", .string("complete filtered source")),
-                ("maxRows", .int(financial ? 4000 : 1000)),
-                ("snapshot", .string(financial ? "one canonical source snapshot" : "one SQLite statement")),
+                ("maxRows", .int(coverage.financial ? 4000 : 1000)),
+                ("snapshot", .string(coverage.financial ? "one canonical source snapshot" : "one SQLite statement")),
             ]))
         return data
     }

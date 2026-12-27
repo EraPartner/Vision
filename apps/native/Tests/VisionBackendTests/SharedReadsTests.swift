@@ -76,12 +76,8 @@ import VisionNativeCore
         // Both memos are filled: neither loader runs again.
         try await database.run { session in
             let stamp = session.changeStamp()
-            let now = session.currentInstant().ms
-            _ = try caches.activePortfolio.resolve(
-                key: "USD:\(session.today())", ttlMs: 60_000, nowMs: now, stamp: stamp) { throw Rebuilt() }
-            _ = try caches.accountRows.resolve(key: session.today(), ttlMs: 60_000, nowMs: now, stamp: stamp) {
-                throw Rebuilt()
-            }
+            _ = try caches.activePortfolio.resolve(key: "USD:\(session.today())", stamp: stamp) { throw Rebuilt() }
+            _ = try caches.accountRows.resolve(key: session.today(), stamp: stamp) { throw Rebuilt() }
         }
         try await database.run { session in
             _ = try session.rows("UPDATE investments SET current_price = vision_numeric('20', 18, 6) WHERE id = 1")

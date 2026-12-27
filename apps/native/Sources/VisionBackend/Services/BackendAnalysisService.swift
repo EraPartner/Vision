@@ -33,10 +33,9 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
                 [AnalysisExecutionArea.benchmarkPlan(body)], research: research
             ) {
-                try await run { session in
-                    return try AnalysisExecutionArea.execute(session, body)
-                        .envelopeValue.decode(AnalysisResult.self)
-                }
+                // The statement runs after the session ends, so other reads do not wait for it.
+                let prepared = try await run { try AnalysisExecutionArea.prepareExecute($0, body) }
+                return try prepared().envelopeValue.decode(AnalysisResult.self)
             }
             if let expected = input["requestId"]?.stringValue, result.requestId != expected {
                 throw AnalysisDecode.failure("Analysis result belongs to a different request")
@@ -66,10 +65,9 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
                 [AnalysisExecutionArea.benchmarkPlan(body)], research: research
             ) {
-                try await run { session in
-                    return try AnalysisExecutionArea.drill(session, body)
-                        .envelopeValue.decode(AnalysisResult.self)
-                }
+                // The statement runs after the session ends, so other reads do not wait for it.
+                let prepared = try await run { try AnalysisExecutionArea.prepareDrill($0, body) }
+                return try prepared().envelopeValue.decode(AnalysisResult.self)
             }
             if result.requestId != requestId {
                 throw AnalysisDecode.failure("Drill result belongs to a different request")
@@ -90,10 +88,9 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             return try await AnalysisFinancialDatasets.withBenchmarks(
                 [AnalysisExecutionArea.benchmarkPlan(wire)], research: research
             ) {
-                try await run { session in
-                    return try AnalysisExecutionArea.pivot(session, wire)
-                        .envelopeValue.decode(AnalysisPivotResult.self)
-                }
+                // The statement runs after the session ends, so other reads do not wait for it.
+                let prepared = try await run { try AnalysisExecutionArea.preparePivot($0, wire) }
+                return try prepared().envelopeValue.decode(AnalysisPivotResult.self)
             }
         }
     }

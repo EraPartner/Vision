@@ -47,14 +47,14 @@ import VisionNativeCore
             [
                 try CashflowForecast.computeMonth(session, options: month, caches: caches, simulations: simulations).payload,
                 try CashflowForecast.computeRolling(
-                    session, options: rolling, caches: caches, simulations: simulations).payload,
+                    session, options: rolling, caches: caches, simulations: simulations),
             ]
         }
         #expect(reads.withLock { $0 } > 1)
         let single = try await database.run { session in
             [
                 try CashflowForecast.computeMonth(session, options: month).payload,
-                try CashflowForecast.computeRolling(session, options: rolling).payload,
+                try CashflowForecast.computeRolling(session, options: rolling),
             ]
         }
         #expect(shown == single)
@@ -349,6 +349,52 @@ import VisionNativeCore
         _ = try await live.send(.delete, "/api/transactions/2")
         #expect(try await answer(page, cached: true) == answer(page, cached: false))
         #expect(try await answer(page, cached: true) != before)
+    }
+
+    /// An analysis reads its data in the session and runs its statement after it: a write in between
+    /// does not wait and does not show, and Cancel still reaches the statement.
+    @Test func anAnalysisStatementRunsOutsideTheSession() async throws {
+        let database = try Self.database(
+            [R4.recipients, R4.account(1)]
+                + (1...3).map { R4.transaction(id: $0, date: "2026-01-0\($0)", amount: "-\($0).50") },
+            today: "2026-01-10")
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        func prepare() async throws -> AnalysisExecutor.Prepared {
+            try await database.run { session in
+                try AnalysisExecutor.prepare(
+                    session,
+                    .init(
+                        requestId: id,
+                        sql: "SELECT transaction_id, transaction_date, amount, is_active"
+                            + " FROM vision_analysis.transactions_v2 ORDER BY transaction_id",
+                        datasetIds: ["transactions"]))
+            }
+        }
+        let run = try await prepare()
+        try await database.run { _ = try $0.write("DELETE FROM transactions WHERE id = 3") }
+        let rows = try run()["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
+        #expect(rows.map { $0["transaction_date"]?.stringValue } == ["2026-01-01", "2026-01-02", "2026-01-03"])
+        #expect(rows.first?["amount"] == .string("-1.5000") && rows.first?["is_active"] == .bool(true))
+
+        do {
+            let cancelled = try await prepare()
+            #expect(AnalysisExecutor.cancel(id).cancelled)
+            #expect(throws: AnalysisExecutor.Failure.self) { try cancelled() }
+        }
+        _ = try await prepare()
+    }
+
+    /// A CSV cell keeps the rules of the shared csv utility: a number is safe, another cell that
+    /// could be a formula gets a quote mark, and separators are quoted.
+    @Test(arguments: [
+        ("", ""), ("-12.50", "-12.50"), ("7", "7"), ("0.1", "0.1"), ("-", "'-"), ("-.5", "'-.5"), ("5.", "5."),
+        (".", "."), ("1.2.3", "1.2.3"), ("-1.2.3", "'-1.2.3"), ("--1", "'--1"), ("1-2", "1-2"), ("+1", "'+1"),
+        ("=A1", "'=A1"), ("  @x", "'  @x"), ("\u{A0}=x", "'\u{A0}=x"), ("a,b", "\"a,b\""), ("1,5", "\"1,5\""),
+        ("say \"hi\"", "\"say \"\"hi\"\"\""), ("=\"x\"", "\"'=\"\"x\"\"\""), ("two\nlines", "\"two\nlines\""),
+        ("a\r\nb", "\"a\r\nb\""), ("é,ß", "\"é,ß\""), ("١٢", "١٢"), ("-١", "'-١"), ("\tx", "'\tx"),
+    ])
+    func aCsvCellIsEscaped(value: String, cell: String) {
+        #expect(TransactionExportArea.escape(value) == cell)
     }
 
     /// Consolidated-95 #3: every level of a financial pivot answers as its own run over the source.

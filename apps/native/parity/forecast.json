@@ -24256,11 +24256,11 @@
           },
           "meta": {
             "computedAt": "2026-06-15T09:00:00.000Z",
-            "source": "cache"
+            "source": "live"
           }
         }
       },
-      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A05-15: only the whole ledger in euros stores accuracy, so a filtered or converted request no longer moves these figures."
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A05-15: only the whole ledger in euros stores accuracy, so a filtered or converted request no longer moves these figures. ADR-302: the rolling forecast is not stored in the database, so the second read is a new answer with the same figures."
     },
     {
       "operationId": "getCashflowForecastRolling",

@@ -284,18 +284,27 @@ struct OllamaClient: Sendable {
     }
 
     /// `request()` without the JSON parse: the answer's lines as they arrive, for the NDJSON
-    /// reader of `chatStream` (which parses each line itself).
+    /// reader of `chatStream` (which parses each line itself). `onRestart` says that the answer
+    /// starts again and the lines before it do not count (the Apple model's kept session).
     private func requestLines(
         _ method: String, _ path: String, body: WireValue, chat: String?, timeoutMs: Int,
-        onLine: (Data) async throws -> Void
+        onRestart: () async -> Void, onLine: (Data) async throws -> Void
     ) async throws {
-        if Self.isChatPost(method, path), let apple = try await AppleFoundationModel.chatAnswer(body, chat: chat, timeoutMs: timeoutMs) {
+        if Self.isChatPost(method, path),
+            let apple = try await AppleFoundationModel.chatAnswer(
+                body, chat: chat, timeoutMs: timeoutMs,
+                onPart: { part in
+                    switch part {
+                    case .line(let line): try await onLine(Data(line.utf8))
+                    case .restart: await onRestart()
+                    }
+                })
+        {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
                     status: apple.status, code: "HTTP_ERROR")
             }
-            for line in Data(apple.body.utf8).split(separator: UInt8(ascii: "\n")) { try await onLine(Data(line)) }
             return
         }
         let url = URL(string: baseUrl + path) ?? URL(fileURLWithPath: baseUrl + path)
@@ -564,10 +573,12 @@ struct OllamaClient: Sendable {
     }
 
     /// `chatStream`: the NDJSON chunks are read line by line as they arrive, the content deltas
-    /// flow to `onToken` in order, and tool calls dedupe by their signature.
+    /// flow to `onToken` in order, and tool calls dedupe by their signature. After `onRestart` the
+    /// content starts again from nothing.
     func chatStream(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, chat: String? = nil, onToken: ((String) async -> Void)? = nil
+        keepAlive: KeepAlive?, chat: String? = nil, onToken: ((String) async -> Void)? = nil,
+        onRestart: (() async -> Void)? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chatStream requires a non-empty messages array", code: "INVALID_INPUT")
@@ -590,7 +601,13 @@ struct OllamaClient: Sendable {
         // Lines end at the "\n" byte; the "\r" of a CRLF-delimited stream is trimmed with the
         // other white space (Astra report 10 #12).
         try await requestLines(
-            "POST", "/api/chat", body: body, chat: chat, timeoutMs: AiSettings.requestTimeoutMs
+            "POST", "/api/chat", body: body, chat: chat, timeoutMs: AiSettings.requestTimeoutMs,
+            onRestart: {
+                accumulated = ""
+                calls = []
+                signatures = []
+                await onRestart?()
+            }
         ) { line in
             let trimmed = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }

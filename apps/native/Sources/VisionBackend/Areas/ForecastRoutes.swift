@@ -86,9 +86,9 @@ enum ForecastRoutesArea {
         _ session: BackendSession, options: CashflowForecast.RollingOptions, caches: BackendResponseCaches? = nil,
         simulations: ForecastSimulations = .inPlace
     ) throws -> HandlerResult {
-        let (payload, source, computedAt) = try CashflowForecast.computeRolling(
+        let payload = try CashflowForecast.computeRolling(
             session, options: options, caches: caches, simulations: simulations)
-        return try AggregationsArea.envelope(session, document: payload, source: source, computedAt: computedAt)
+        return try AggregationsArea.envelope(session, document: payload, source: "live", computedAt: nil)
     }
 
     /// `req.get("x-actor")` — a case-insensitive header read — else "anonymous".

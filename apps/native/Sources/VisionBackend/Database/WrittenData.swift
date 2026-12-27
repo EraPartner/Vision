@@ -34,10 +34,9 @@ extension DataArea {
 
     /// The tables whose writes no other screen has to hear of. A new table belongs here or in
     /// `tables`; a test holds the two against the schema.
-    static let unobservedTables: Set<String> = [
-        // Derived from the tables above, or caches of an answer.
-        "agg_split_outstanding", "mv_category_totals", "mv_monthly_summary", "cashflow_forecast_accuracy",
-        "cashflow_forecast_mc", "cashflow_forecast_mc_rolling", "insight_cash_projections", "insight_digest_state",
+    static let unobservedTables: Set<String> = KeptAnswers.tables.union([
+        // Derived from the tables above.
+        "agg_split_outstanding", "mv_category_totals", "mv_monthly_summary",
         // Bookkeeping of writes that touch an observed table as well.
         "adr109_legacy_cleanup_marker", "category_merge_aliases", "category_root_aliases",
         "manual_transaction_dedup_claims", "portfolio_import_duplicate_repair_journal",
@@ -52,6 +51,16 @@ extension DataArea {
         "user_settings",
         // The migration ledger.
         "vision_migrations",
+    ])
+}
+
+/// Where the forecast and the insights digest keep their own results. Computing one writes here, and
+/// no answer cached under `changeStamp` reads these tables, so such a write leaves the response
+/// caches alone (ADR-302).
+enum KeptAnswers {
+    static let tables: Set<String> = [
+        "cashflow_forecast_accuracy", "cashflow_forecast_mc", "cashflow_forecast_mc_rolling",
+        "insight_cash_projections", "insight_digest_state",
     ]
 }
 

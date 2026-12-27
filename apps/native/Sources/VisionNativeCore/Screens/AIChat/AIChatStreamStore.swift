@@ -227,6 +227,7 @@ import Observation
             merge(message, id: id)
             touch(id)
         case .token: return
+        case .answerRestarted: current.assistantDraft = ""
         case .toolResult(let message):
             current.toolMessages.append(message)
             merge(message, id: id)

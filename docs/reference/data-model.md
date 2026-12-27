@@ -2,7 +2,7 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-12-26
+date: 2026-12-27
 updated: 2026-12-23
 last_modified: 2026-12-23
 tags:
@@ -963,7 +963,7 @@ checked yet. The flag lives in its own table so that recording it does not fire 
 
 ### cashflow_forecast_mc_rolling (migration 0016)
 
-**Purpose:** Monte Carlo cache for the rolling-window forecast view (as opposed to the calendar-month view above), keyed by `(user_id, today_iso, days_back, days_forward, filter_hash)`. Row expires after ~6 hours (application-layer TTL).
+**Purpose:** Monte Carlo cache for the rolling-window forecast view (as opposed to the calendar-month view above), keyed by `(user_id, today_iso, days_back, days_forward, filter_hash)`. Row expires after ~6 hours (application-layer TTL). The Swift app no longer writes it ([[docs/adr/302-cached-answers-follow-the-data|ADR-302]]).
 
 | Field          | Type        | Constraints                     | Description                                                                                        |
 | -------------- | ----------- | ------------------------------- | -------------------------------------------------------------------------------------------------- |

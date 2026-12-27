@@ -158,15 +158,15 @@ enum AppleFoundationModel {
         return fitted
     }
 
-    /// `runHelper` (non-streaming): the helper's stdout with its exit-code status. The
-    /// in-process transport answers whole bodies, so the streamed shape is served the same
-    /// way and the helper's NDJSON is parsed by the stream reader from the complete answer. The
-    /// helper stays for the next turn (`AppleHelperPool`), with the model session of `chat`.
+    /// `runHelper`: the helper's stdout with its exit-code status. `onPart` gets the lines of the
+    /// answer as the helper writes them. The helper stays for the next turn (`AppleHelperPool`),
+    /// with the model session of `chat`.
     static func runHelper(
-        _ helper: String, _ body: WireObject, chat: String?, timeoutMs: Int
+        _ helper: String, _ body: WireObject, chat: String?, timeoutMs: Int,
+        onPart: (AppleHelperPool.ReplyPart) async throws -> Void
     ) async throws -> (status: Int, body: String) {
         let reply = try await AppleHelperPool.shared.stoppableAnswer(
-            path: helper, chat: chat, body: body, timeoutMs: timeoutMs)
+            path: helper, chat: chat, body: body, timeoutMs: timeoutMs, onPart: onPart)
         return (reply.code == 0 ? 200 : 500, reply.body)
     }
 
@@ -174,13 +174,14 @@ enum AppleFoundationModel {
     /// Apple Foundation model, else nil (the request goes to Ollama unchanged). Requests with the
     /// same `chat` can share a model session; one without gets its own.
     static func chatAnswer(
-        _ body: WireValue?, chat: String?, timeoutMs: Int
+        _ body: WireValue?, chat: String?, timeoutMs: Int,
+        onPart: (AppleHelperPool.ReplyPart) async throws -> Void = { _ in }
     ) async throws -> (status: Int, body: String)? {
         guard let object = body?.objectValue, object["model"]?.stringValue == name else { return nil }
         guard let helper = helperPath(), available() else {
             return (503, "{\"error\":\"Apple Foundation Models are not available on this Mac\"}")
         }
-        return try await runHelper(helper, object, chat: chat, timeoutMs: timeoutMs)
+        return try await runHelper(helper, object, chat: chat, timeoutMs: timeoutMs, onPart: onPart)
     }
 
     /// `withAppleFoundation`'s `/api/tags` branch: the Apple model listed with Ollama's when
