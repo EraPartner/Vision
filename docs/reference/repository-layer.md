@@ -2,8 +2,8 @@
 title: Repository Layer Reference
 type: reference
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags: [backend, repositories, reference, data-access, sqlite, phase-0, phase-1, phase-3, phase-3-1, phase-9, phase-q, decimal, money, recipient-groups]
 aliases: [repositories, repository layer, data access, DAL, database access]
 description: Complete reference for all 21 backend repository domains (plus infoRepository's 7 sub-modules and portfolioTransactionRepository's 3 split files). Phase 3.1: infoRepository split into 7 domain sub-modules with batch FX optimization. Phase Q: transactionRepository supports recipientGroupId filtering via filterBuilder.
@@ -11,6 +11,12 @@ related_code: ["apps/node-backend/src/repositories/"]
 ---
 
 # Repository Layer Reference
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Purpose
 > This document is a complete reference for every repository in the backend's data access layer. Each repository is documented with its purpose, exported methods, and key query patterns. Designed for **developers** adding features, **AI agents** analyzing code, and **computer scientists** studying data access patterns.

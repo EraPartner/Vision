@@ -14,7 +14,7 @@ related_code: ["packaging/electron/backup/bundle.ts", "packaging/electron/main.t
 # Backup Coverage Audit
 
 > [!tip] Backup coverage and restore rollback
-> [Open the journey](../flow-visualizer.html#backup-create) or [the companion flow](../flow-visualizer.html#backup-restore). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 > [!abstract] Overview
 > Authoritative inventory of every persistence surface in Vision — SQLite database tables, filesystem files, and browser localStorage — with coverage status in the `.visionbak` bundle format.
@@ -427,7 +427,7 @@ source reads or writes a raw localStorage key that is not registered in `LOCAL_S
 
 ### Native macOS end-to-end journey
 
-`bun run native:isolated-smoke` is the destructive backup/restore acceptance journey for the
+The archived ([[docs/adr/287-archive-the-javascript-code|ADR-287]]) `native:isolated-smoke` script was the destructive backup/restore acceptance journey for the
 supported native macOS application. It creates its own temporary application-data directory and
 SQLite database, writes a synthetic account, recipient, transaction, setting, and attachment,
 creates a current AES-256-GCM `.visionbak.enc` bundle with frontend state, mutates the temporary

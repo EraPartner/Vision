@@ -38,9 +38,9 @@ body:
         - Belgian tax
         - Planned / recurring transactions
         - Dashboard / Statistics
-        - Electron desktop app
-        - Backend / API
-        - i18n (en/nl)
+        - App window, menus or settings
+        - Backup and restore
+        - Translations (en/nl)
         - Other
     validations:
       required: true

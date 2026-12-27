@@ -1,0 +1,86 @@
+name: CodeQL (Swift)
+
+# Scans the Swift app weekly, in place of the JavaScript analysis that went with the archived app
+# (ADR-287). CodeQL traces a full build on a macOS runner, so it does not run on pull requests or
+# on pushes: alerts appear under Security, Code scanning. Start it by hand for an earlier answer:
+#
+#   gh workflow run codeql-swift.yml
+#
+# A file of its own, so the push runs of codeql.yml never cancel it.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"  # weekly, Monday 03:00 UTC
+
+concurrency:
+  group: codeql-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze (swift)
+    runs-on: macos-26
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+
+      # Pinned XcodeGen release, verified by SHA-256 before use (same pin as
+      # ci.yml, hash of the 2.46.0 release zip downloaded on 2026-10-12).
+      - name: Install XcodeGen
+        env:
+          XCODEGEN_VERSION: "2.46.0"
+          XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec apps/native/project.yml
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: swift
+          build-mode: manual
+          queries: security-extended
+
+      # Under the tracer Xcode does not find the Metal toolchain; CodeQL reads no shaders.
+      - name: Build the app (Debug, unsigned)
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          xcodebuild -quiet -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal" build > "$log" 2>&1 || {
+            grep -E '(error|fatal error): ' "$log" | sort -u | head -50 || true
+            tail -40 "$log" | cut -c1-400
+            exit 1
+          }
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          upload: never
+          output: ${{ runner.temp }}/sarif
+
+      # The ruleset lets a pull request merge only when it has every CodeQL result that main has. A
+      # weekly scan can never meet that, so its results go in under a tool name of their own.
+      - name: Name the results "CodeQL Swift"
+        run: |
+          set -euo pipefail
+          jq '.runs[].tool.driver.name = "CodeQL Swift"' "$RUNNER_TEMP/sarif/swift.sarif" > "$RUNNER_TEMP/swift.sarif"
+
+      - name: Upload the results
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: ${{ runner.temp }}/swift.sarif
+          category: /language:swift

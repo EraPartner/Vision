@@ -6,8 +6,8 @@ behind each item is in `AGENTS.md` (Conventions, Verification, Security) and `do
 
 ## Secrets & safety
 
-- [ ] No real secrets staged: `.env`, `.env.local`, `.env.production` stay gitignored; only
-      `.env.example` (placeholders) is tracked. No tokens/PII in code or logs.
+- [ ] No real secrets staged: `.env`, `.env.local`, `.env.production` stay gitignored.
+      No tokens/PII in code or logs.
 - [ ] gitleaks passes on the staged diff (`gitleaks git --staged -c config/gitleaks.toml .`);
       the `Repo Checks` CI job and the `.githooks/pre-commit` hook both gate on it.
 - [ ] No files >1 MB staged (pre-commit blocks them; `ALLOW_BIG_FILES=1` only if truly intended)
@@ -15,29 +15,26 @@ behind each item is in `AGENTS.md` (Conventions, Verification, Security) and `do
 
 ## Correctness & invariants
 
-- [ ] Backend: **no `null` — use `undefined`**; ES2022+ ESM `async/await`; functions over classes.
-- [ ] All inputs validated with **Zod** (frontend _and_ server-side).
+- [ ] Swift code follows [`apps/native/AGENTS.md`](apps/native/AGENTS.md).
+- [ ] No JavaScript or TypeScript file is added (ADR-287); `scripts/check-repository.sh` passes.
 - [ ] ADRs in `docs/adr/` are **append-only** — supersede with a new ADR, never rewrite.
 - [ ] DB schema change → a numbered `db/migrations/NNNN_name.sql` in the SQLite dialect
       (`docs/reference/sqlite-sql-dialect.md`), with a `.down.sql` rollback when it can be
-      reverted (the migration tests revert and re-apply every migration that has one),
-      `schema.generated.ts` regenerated (`bun run db:codegen`); pending migrations auto-run
-      during backend startup.
-- [ ] Route/API change → `docs/reference/api-endpoint-matrix.md` + the `docs/api/` doc updated,
-      count matches `openapi.yaml` (`bun run check-endpoint-matrix`), and `generated.ts`
-      regenerated (`bun run generate:types`). Note breaking vs non-breaking.
-- [ ] i18n change → `bun run generate-locales`; en/nl key parity holds; committed locale TS is in sync.
+      reverted (`MigrationFilesTests` upgrades every earlier version and runs every down file);
+      pending migrations run at the next app launch.
+- [ ] Backend operation change → `openapi.yaml`, `docs/reference/api-endpoint-matrix.md` and the
+      `docs/api/` page updated. Note breaking vs non-breaking.
+- [ ] String change → the key exists in both `en.json` and `nl.json` of
+      `apps/native/Sources/VisionNativeUI/Resources/Strings/`; `CatalogStringsTests` passes.
 - [ ] Packaging or persistence edit → the SQLite database and attachment paths stay inside the
       application data directory, and backup/restore coverage passes.
 
 ## Tests & validation
 
-- [ ] `bun run lint` (frontend ESLint, `lint:deps` import boundaries, `lint:dead` knip) and
-      `bun run lint:backend` (backend ESLint) clean.
-- [ ] `bun run typecheck` (frontend strict) and `bun run typecheck:backend`.
-- [ ] `bun run test` (backend vitest) and `bun run test:frontend` — scale depth to risk per AGENTS.md.
-- [ ] `bun run validate-locales` and `bun run check-endpoint-matrix` pass.
-- [ ] High-risk (security / migration / destructive) also: `bun run build`. One-shot: `bun run check`.
+- [ ] `swift run --package-path apps/native/Tools vision-native-lint` clean.
+- [ ] `swift test --package-path apps/native`, scaled to risk per AGENTS.md.
+- [ ] High-risk (security / migration / destructive) also: the full suite and an app build
+      (`./install-native.sh`).
 - [ ] CI (workflow **CI**, required check **CI Complete**) expected green; run the relevant local
       checks explicitly before publication because pushes do not run a local gate.
 

@@ -12,7 +12,7 @@ aliases: [internal transfers, transfer detection, transfer exclusion]
 # Feature: Internal Transfers
 
 > [!tip] Internal transfer reconciliation
-> [Open the journey](../flow-visualizer.html#internal-transfer-reconciliation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 > [!abstract] Overview
 > Money moved between a user's own accounts (e.g. checking → savings) is recorded as two

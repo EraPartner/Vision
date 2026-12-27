@@ -2,7 +2,7 @@
 title: AI Agent KB Usage Guide
 type: guide
 status: active
-date: 2026-08-17
+date: 2026-12-23
 tags: [guide, ai-agent, obsidian, usage, documentation, model-agnostic]
 description: Model-agnostic workflow for coding agents to find, evaluate, and update the Vision knowledge base.
 aliases: [ai agent guide, agent instructions, how to use kb]
@@ -48,7 +48,7 @@ Use the `update-vision-docs` skill for changes that may affect a documented surf
 
 ## Completion
 
-Report documents changed, diagram or flow-visualizer impact, graph and frontmatter checks,
+Report documents changed, diagram impact, graph and frontmatter checks,
 validation, skipped checks, and remaining gaps. Confirm documentation claims against code and
 tests; never present planned behavior as implemented.
 

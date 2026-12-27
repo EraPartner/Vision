@@ -1,8 +1,0 @@
-{
-  "//": "Strict check for the backend tests (tests/**/*.ts) together with the sources they import (ADR-192).",
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": ["node", "vitest/globals"]
-  },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
-}

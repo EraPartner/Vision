@@ -2,8 +2,8 @@
 title: API Documentation Index
 type: api-index
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     api,
@@ -32,6 +32,12 @@ aliases: [API, endpoints, REST]
 ---
 
 # API Documentation
+
+> [!note] No HTTP server
+> The Swift app serves these operations inside its own process and listens on no port
+> ([[docs/adr/272-swift-app-drops-bun|ADR-272]]). Paths, parameters and answers are the contract
+> between its screens and its backend, so the `curl` examples work only with the archived backend
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). 45 operations have no Swift handler.
 
 > [!abstract] Overview
 > Vision uses a RESTful API built with Express.js. All endpoints return JSON. Base URL: `http://localhost:3002/api`

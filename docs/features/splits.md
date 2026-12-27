@@ -2,8 +2,8 @@
 title: Feature - Splits & Owes
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -45,7 +45,7 @@ related_code:
 # Feature: Splits & Owes
 
 > [!tip] Shared expenses and repayments
-> [Open the journey](../flow-visualizer.html#split-shared-expense). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 ## Overview
 

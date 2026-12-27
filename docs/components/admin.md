@@ -2,8 +2,8 @@
 title: Admin Pages
 type: component
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags: [component, admin, observability, dashboard, provider-health, endpoint-liveness, phase-f]
 description: System observability dashboard components (Phase F) - AdminOverviewPage, ProviderHealthPage, EndpointLivenessPage
 aliases: [admin pages, observability dashboards, system admin UI]
@@ -16,6 +16,12 @@ related_code:
 ---
 
 # Admin Pages
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > Three system observability dashboard pages gated behind the Admin Mode toggle in Settings (ADR-034). All pages consume typed API methods from `apiClient.admin.*` with error handling and loading states.

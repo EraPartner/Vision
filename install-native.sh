@@ -17,6 +17,9 @@ set -euo pipefail
 #
 # Options:
 #   --debug    build the Debug configuration.
+#   --package <dir>
+#              do not install: write the app as Vision-Native-<version>-arm64.dmg and .zip into
+#              <dir>. The release workflow uses it with the standard variant.
 #   --copy-real-data
 #              standard variant only: after installing, copy Vision's database and attachments
 #              into Vision Native (`vision-native-data copy-real --execute`). Vision is only
@@ -24,20 +27,34 @@ set -euo pipefail
 
 CONFIGURATION=Release
 COPY_REAL_DATA=0
-for arg in "$@"; do
-  case "$arg" in
+PACKAGE_DIR=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --debug) CONFIGURATION=Debug ;;
     --copy-real-data) COPY_REAL_DATA=1 ;;
+    --package)
+      PACKAGE_DIR="${2:-}"
+      if [ -z "$PACKAGE_DIR" ]; then
+        echo "ERROR: --package needs a directory."
+        exit 1
+      fi
+      shift
+      ;;
     *)
-      echo "ERROR: unknown option $arg (use --debug or --copy-real-data)."
+      echo "ERROR: unknown option $1 (use --debug, --package <dir> or --copy-real-data)."
       exit 1
       ;;
   esac
+  shift
 done
+if [ -n "$PACKAGE_DIR" ] && [ "$COPY_REAL_DATA" = "1" ]; then
+  echo "ERROR: --package does not install the app, so it cannot copy data into it."
+  exit 1
+fi
 
 REPO_PATH="$(cd "$(dirname "$0")" && pwd)"
 NATIVE_PATH="$REPO_PATH/apps/native"
-APPLE_AI_SOURCE="$REPO_PATH/packaging/electron/apple-ai/main.swift"
+APPLE_AI_SOURCE="$NATIVE_PATH/AppleAI/main.swift"
 VARIANT="${VISION_NATIVE_VARIANT:-demo}"
 case "$VARIANT" in
   demo) APP_NAME="Vision Native Demo" ;;
@@ -48,6 +65,12 @@ case "$VARIANT" in
     ;;
 esac
 APP_DEST="/Applications/$APP_NAME.app"
+# The one place the version is set; the app's Info.plist gets it from the same setting.
+APP_VERSION="$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)" *$/\1/p' "$NATIVE_PATH/project.yml")"
+if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "ERROR: project.yml must set MARKETING_VERSION to MAJOR.MINOR.PATCH once (got: $APP_VERSION)."
+  exit 1
+fi
 DERIVED_DATA="$NATIVE_PATH/build"
 PAYLOAD_DIR="$NATIVE_PATH/build/payload"
 LOCAL_XCCONFIG="$NATIVE_PATH/Config/Local.xcconfig"
@@ -87,7 +110,7 @@ done
 # Models helper, and manifest.json (version 1: each file's path, size and SHA-256), which
 # RuntimePayload.swift verifies at launch. Built in a temporary directory, then swapped in.
 prepare_runtime_payload() {
-  local staging manifest relative file bytes sha256 separator app_version
+  local staging manifest relative file bytes sha256 separator
   staging="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-runtime.XXXXXX")"
   manifest="$staging.manifest"
   # shellcheck disable=SC2064 # expand now: the trap must remove this run's directory
@@ -103,14 +126,8 @@ prepare_runtime_payload() {
   /usr/bin/codesign --force --sign - "$staging/vision-apple-ai"
   /usr/bin/codesign --verify --strict "$staging/vision-apple-ai"
 
-  app_version="$(/usr/bin/plutil -extract version raw "$REPO_PATH/package.json")"
-  if ! [[ "$app_version" =~ ^[0-9A-Za-z.+-]+$ ]]; then
-    echo "ERROR: unexpected version in package.json: $app_version"
-    return 1
-  fi
-
   {
-    printf '{\n  "version": 1,\n  "appVersion": "%s",\n' "$app_version"
+    printf '{\n  "version": 1,\n  "appVersion": "%s",\n' "$APP_VERSION"
     printf '  "platform": "darwin",\n  "architecture": "arm64",\n  "entries": ['
     separator=""
     # Byte order (LC_ALL=C) keeps the manifest identical across machines.
@@ -234,6 +251,23 @@ if [ "$STAGE_PAYLOAD" = "1" ]; then
     echo "ERROR: the built app's signature does not verify after staging the payload."
     exit 1
   fi
+fi
+
+if [ -n "$PACKAGE_DIR" ]; then
+  # Not named *-arm64-mac.zip: the Electron app's updater installs a file with that name over
+  # Vision.app, and this archive holds another app (ADR-287).
+  mkdir -p "$PACKAGE_DIR"
+  PACKAGE_NAME="${APP_NAME// /-}-$APP_VERSION-arm64"
+  echo "==> Packaging $PACKAGE_NAME into $PACKAGE_DIR..."
+  ditto -c -k --keepParent "$APP_SRC" "$PACKAGE_DIR/$PACKAGE_NAME.zip"
+  DMG_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-dmg.XXXXXX")"
+  trap 'rm -rf "$DMG_ROOT"' EXIT
+  ditto "$APP_SRC" "$DMG_ROOT/$APP_NAME.app"
+  ln -s /Applications "$DMG_ROOT/Applications"
+  hdiutil create -quiet -ov -volname "$APP_NAME" -srcfolder "$DMG_ROOT" -format UDZO \
+    "$PACKAGE_DIR/$PACKAGE_NAME.dmg"
+  hdiutil verify -quiet "$PACKAGE_DIR/$PACKAGE_NAME.dmg"
+  exit 0
 fi
 
 # install_app_bundle quits a running copy, removes only "$APP_DEST" and copies

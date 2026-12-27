@@ -17,7 +17,7 @@ Before acting, read these files in full:
 
 Apply the portable skill's decision gate after the implementation diff is stable and before final
 verification and commit. If no documented surface changed, do not edit files; report the specific
-reason. If an update is required, follow every affected page, contract, diagram, flow-visualizer,
+reason. If an update is required, follow every affected page, contract, diagram,
 index, backlink, and frontmatter requirement in the portable skill.
 
 Use plain repository file tools, `grep -rn` and `ls` through `Bash` for search, and the installed
@@ -25,6 +25,6 @@ Use plain repository file tools, `grep -rn` and `ls` through `Bash` for search, 
 on host-only Obsidian tools. Do not modify application code, tests, migrations, or generated product
 artifacts. Do not commit or push.
 
-Report docs changed or the no-update reason, diagram and flow-visualizer impact, graph checks,
+Report docs changed or the no-update reason, diagram impact, graph checks,
 validation, skipped checks, and remaining gaps. Confirm every documentation claim against current
 code and tests.

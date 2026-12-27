@@ -326,8 +326,8 @@ public let lintRules: [LintRule] = {
         ) { code, file in
             !file.hasPrefix("apps/native/Tools/") && consoleOutput.test(code)
         },
-        // Localization keys (ADR-274): catalog lookups go through the generated key type. The shell's
-        // menu and launch texts (VisionNative/) come from i18n/source, which has no such type.
+        // Localization keys (ADR-274): catalog lookups go through the generated key type. The app
+        // target (VisionNative/) is not checked.
         rule(
             "raw-string-key", .ratchet, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("]
         ) { code, file in
