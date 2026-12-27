@@ -75,7 +75,8 @@ import Testing
         let literal = #""(?:[^"\\\n]|\\[^(\n]|"# + interpolation + #")*""#
         let calls =
             #"(?:(?:\.(?:validation|notFound|conflict|unavailable|shown)|\b(?:issues|messages|errors)\.append"#
-            + #"|\bAnalysisFormulaError|\bAnalysisInterchangeError|\bBackupFailure)\(\s*(?:\.\w+,\s*)?|\bValidationIssue\((?:[^"]|"\w*")*?message:\s*)"#
+            + #"|\bAnalysisFormulaError|\bAnalysisInterchangeError|\bBackupFailure)\(\s*(?:\.\w+,\s*)?|\bNativeRuntimeError\(\s*"\w+",\s*"#
+            + #"|\bValidationIssue\((?:[^"]|"\w*")*?message:\s*)"#
         let written = try Regex(
             calls + "(" + literal + #"(?:\s*\+\s*"# + literal + ")*)", as: (Substring, Substring).self)
         let joint = try Regex(#""\s*\+\s*""#)
@@ -85,8 +86,9 @@ import Testing
             let files = FileManager.default.enumerator(
                 at: Self.package.appending(path: directory), includingPropertiesForKeys: nil)
             while let file = files?.nextObject() as? URL {
-                // The model reads what an AI tool answers, not the user.
-                guard file.pathExtension == "swift", !file.lastPathComponent.hasPrefix("AiTools") else { continue }
+                // The model reads what an AI tool answers, and a developer what the Demo seed gets wrong.
+                let name = file.lastPathComponent
+                guard file.pathExtension == "swift", !name.hasPrefix("AiTools"), !name.contains("Demo") else { continue }
                 for match in try String(contentsOf: file, encoding: .utf8).matches(of: written) {
                     let message = match.output.1.replacing(joint, with: "").dropFirst().dropLast()
                         .replacing(value, with: "x1").replacing(#"\""#, with: "\"").replacing(#"\\"#, with: #"\"#)
