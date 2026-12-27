@@ -51,7 +51,7 @@ public protocol NativeSettingsService: Sendable {
 /// Reads and saves settings: a save replaces only the value the first read of its key showed, and
 /// the saves of one key run one after another. A failed save changed nothing (its transaction was
 /// rolled back), so the next one of that key goes ahead.
-public actor NativeSettingsPersistence {
+public actor NativeSettingsPersistence: Sendable {
     private let service: any NativeSettingsService
     private var baselines: [String: TaxValue] = [:]
     private var allRead = false

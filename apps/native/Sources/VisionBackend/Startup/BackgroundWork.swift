@@ -5,7 +5,7 @@ import VisionNativeCore
 /// jobs, the analysis monitors, and the AI investigations that were running when the app last
 /// quit. It belongs to one database file: a restore puts another file behind the connection, and
 /// everything here starts over on it, as it did when a restore restarted the Bun process.
-public actor BackgroundWork {
+public actor BackgroundWork: Sendable {
     /// `startAnalysisMonitorScheduler`'s 60-second interval.
     static let monitorInterval: Duration = .seconds(60)
 

@@ -126,6 +126,7 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
                 "/bin/sh", ["-c", "sleep \(Int(bound) * 2)"],
                 options: RunOptions(environment: childEnvironment, timeout: bound * 2))
         }
+        // lint:allow test-sleep the child starts before the cancel; a cancel that comes first gives the same answer
         try await Task.sleep(nanoseconds: 300_000_000)
         let started = Date()
         task.cancel()

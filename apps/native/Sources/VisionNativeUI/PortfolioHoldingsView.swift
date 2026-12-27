@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// The five asset pages share actions but retain table, property and deposit layouts.
-public struct PortfolioHoldingsView: View {
+public struct PortfolioHoldingsView: View, Sendable {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
@@ -31,7 +31,7 @@ public struct PortfolioHoldingsView: View {
         case .metals: VisionSymbol.goldBar
         case .realEstate: "building.2"
         case .savings, .bond: "banknote"
-        default: "chart.line.uptrend.xyaxis"
+        case .stock, .etf, .unknown: "chart.line.uptrend.xyaxis"
         }
     }
     /// `byAssetClass([...classes])`: grouped in the screen's class order (savings before bonds).
@@ -78,7 +78,7 @@ public struct PortfolioHoldingsView: View {
                 } else if let error = model.error ?? (missingRentRate ? strings.t(.realestateMissingRentRate) : nil) {
                     Text(strings.t(prefix + ".pageErrorTitle")).font(.title2)
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if holdings.isEmpty {
                     AdminCard {
@@ -338,7 +338,7 @@ public struct PortfolioHoldingsView: View {
                     strings: strings, savesWidthsAs: "holdings"
                 ) {
                     Text(strings.t(.tableNoFilterResults))
-                }.rowDoubleClicked { holding in Task { await model.openDetail(id: holding.id) } }
+                }.rowDoubleClicked { holding in EventTask.start { await model.openDetail(id: holding.id) } }
                 .rowContextMenu { holding in actions(holding) }
                 .selectableRows(value: rawValue)
                 .revealsRows(reveal)
@@ -380,7 +380,7 @@ public struct PortfolioHoldingsView: View {
                             // `font-mono` at the cell's body size, the name under it `type-footnote`.
                             .font(.system(size: 14, design: .monospaced))
                         }
-                        Button(holding.name) { Task { await model.openDetail(id: holding.id) } }.buttonStyle(.plain)
+                        Button(holding.name) { EventTask.start { await model.openDetail(id: holding.id) } }.buttonStyle(.plain)
                             .font(holding.symbol == nil ? .visionBody.weight(.semibold) : .visionFootnote)
                             .foregroundStyle(holding.symbol == nil ? theme.foreground : theme.secondaryLabel)
                         if holding.oversold {

@@ -207,13 +207,13 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
             for (key, field) in object.entries {
                 switch field {
                 case .null: continue
-                default:
+                case .bool, .number, .string, .array, .object:
                     if field == WireValue.string("") { continue }
                     compacted[key] = compactForPrompt(field)
                 }
             }
             return .object(compacted)
-        default:
+        case .null, .bool, .string:
             return value
         }
     }

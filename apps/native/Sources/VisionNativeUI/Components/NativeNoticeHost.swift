@@ -43,7 +43,7 @@ struct NativeNoticeHost: View {
                         }
                     }
                     if let key = entry.actionTitleKey {
-                        Button(strings.t(key.rawValue)) { Task { await center.performAction(entry.id) } }
+                        Button(strings.t(key.rawValue)) { EventTask.start { await center.performAction(entry.id) } }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     }
                     // Sonner's close button.
@@ -112,8 +112,8 @@ struct NativeNoticeHost: View {
 
     private func displayVariables(_ notice: ScreenNotice) -> [String: String] {
         var variables = notice.variables
-        if notice.key == "addPortTxn.toast.recorded", let type = variables["type"] {
-            variables["type"] = strings.t("portfolio.txnType.\(type)")
+        if notice.key == NativeTextKey.addPortTxnToastRecorded.rawValue, let type = variables["type"] {
+            variables["type"] = strings.t(.portfolioTxnType, of: type)
         }
         return variables
     }

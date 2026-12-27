@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct PortfolioImportView: View {
+public struct PortfolioImportView: View, Sendable {
     let screens: PortfolioImportScreens
     let shell: NativeShellModel
     @State private var historyOpen = false

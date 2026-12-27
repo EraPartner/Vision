@@ -102,7 +102,7 @@ struct ImportExportCard: View {
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button(strings.t(model.showsFilters ? "importPage.hideFilters" : "importPage.showFilters")) {
-                            Task { await model.toggleFilters() }
+                            EventTask.start { await model.toggleFilters() }
                         }
                         .buttonStyle(.visionOutline)
                         .controlSize(.small)
@@ -121,7 +121,7 @@ struct ImportExportCard: View {
                 HStack(spacing: 8) {
                     ForEach(ExportFormat.allCases) { format in
                         Button {
-                            Task { await model.export(format) }
+                            EventTask.start { await model.export(format) }
                         } label: {
                             Group {
                                 if model.exportingFormat == format {
@@ -378,7 +378,7 @@ extension SimpleCSVImportCard {
 
     fileprivate var importButton: some View {
         Button {
-            Task { await model.startImport() }
+            EventTask.start { await model.startImport() }
         } label: {
             if model.isImporting {
                 HStack(spacing: 6) {

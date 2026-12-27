@@ -19,7 +19,7 @@ final class LockedValue<Value: Sendable>: Sendable {
 
 /// Carries a non-Sendable Foundation object across a concurrency boundary. Every use
 /// is confined to one callback at a time.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
+// lint:allow unchecked-sendable confined to one callback at a time
 final class UncheckedBox<Value>: @unchecked Sendable {
     let value: Value
 
@@ -60,13 +60,16 @@ private final class ExitWaiter: Sendable {
 
 /// Collects one pipe's output through `readabilityHandler`, so waiting for EOF can be
 /// bounded: a grandchild that inherited the pipe may keep it open after the child exits.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
+// lint:allow unchecked-sendable the state is in a Mutex; the file handle may be used from any thread
 private final class PipeCollector: @unchecked Sendable {
-    private let lock = NSLock()
+    private struct State {
+        var data = Data()
+        var finished = false
+        var continuation: CheckedContinuation<Void, Never>?
+    }
+
     private let handle: FileHandle
-    private var data = Data()
-    private var finished = false
-    private var continuation: CheckedContinuation<Void, Never>?
+    private let state = Mutex(State())
 
     init(_ handle: FileHandle) {
         self.handle = handle
@@ -77,17 +80,17 @@ private final class PipeCollector: @unchecked Sendable {
                 readable.readabilityHandler = nil
                 self.finish()
             } else {
-                self.lock.withLock { if !self.finished { self.data.append(chunk) } }
+                self.state.withLock { if !$0.finished { $0.data.append(chunk) } }
             }
         }
     }
 
     private func finish() {
-        let waiting: CheckedContinuation<Void, Never>? = lock.withLock {
-            guard !finished else { return nil }
-            finished = true
-            let waiting = continuation
-            continuation = nil
+        let waiting: CheckedContinuation<Void, Never>? = state.withLock {
+            guard !$0.finished else { return nil }
+            $0.finished = true
+            let waiting = $0.continuation
+            $0.continuation = nil
             return waiting
         }
         waiting?.resume()
@@ -100,9 +103,9 @@ private final class PipeCollector: @unchecked Sendable {
         let deadline = DispatchWorkItem { [weak self] in self?.finish() }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds, execute: deadline)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let done = lock.withLock { () -> Bool in
-                if finished { return true }
-                self.continuation = continuation
+            let done = state.withLock { state -> Bool in
+                if state.finished { return true }
+                state.continuation = continuation
                 return false
             }
             if done { continuation.resume() }
@@ -110,14 +113,14 @@ private final class PipeCollector: @unchecked Sendable {
         deadline.cancel()
         handle.readabilityHandler = nil
         try? handle.close()
-        return lock.withLock { data }
+        return state.withLock { $0.data }
     }
 }
 
 /// Runs short-lived tools (`initdb`, `psql`, `pg_ctl`, `ps`) with `Foundation.Process`.
 /// A timeout or task cancellation sends `SIGTERM`, then `SIGKILL` after `killGrace`;
 /// output still open after exit is read for at most `drainGrace`.
-public struct FoundationProcessRunner: ProcessRunning {
+public struct FoundationProcessRunner: ProcessRunning, Sendable {
     public static let killGrace: TimeInterval = 2
     public static let drainGrace: TimeInterval = 2
 
@@ -207,7 +210,7 @@ public struct FoundationProcessRunner: ProcessRunning {
 }
 
 /// `kill(2)` based PID checks and signals.
-public struct DarwinProcessControl: ProcessControlling {
+public struct DarwinProcessControl: ProcessControlling, Sendable {
     public init() {}
 
     public func exists(_ pid: Int32) -> Bool {
@@ -222,7 +225,7 @@ public struct DarwinProcessControl: ProcessControlling {
     }
 }
 
-public struct SystemClock: RuntimeClock {
+public struct SystemClock: RuntimeClock, Sendable {
     public init() {}
 
     public func now() -> Date { Date() }
@@ -233,7 +236,7 @@ public struct SystemClock: RuntimeClock {
 }
 
 /// `SecRandomCopyBytes` for secrets and nonces.
-public struct SecureRandomSource: RandomSource {
+public struct SecureRandomSource: RandomSource, Sendable {
     public init() {}
 
     public func hex(byteCount: Int) -> String {
@@ -245,7 +248,7 @@ public struct SecureRandomSource: RandomSource {
 }
 
 /// `FileManager` and POSIX calls on the local disk.
-public struct LocalFileSystem: RuntimeFileSystem {
+public struct LocalFileSystem: RuntimeFileSystem, Sendable {
     public init() {}
 
     private var manager: FileManager { FileManager.default }
@@ -257,7 +260,7 @@ public struct LocalFileSystem: RuntimeFileSystem {
         case .typeRegular?: return FileInfo(kind: .file, size: size)
         case .typeDirectory?: return FileInfo(kind: .directory)
         case .typeSymbolicLink?: return FileInfo(kind: .symlink)
-        default: return FileInfo(kind: .other)
+        default: return FileInfo(kind: .other)  // lint:allow switch-default FileAttributeType is a struct with open values
         }
     }
 

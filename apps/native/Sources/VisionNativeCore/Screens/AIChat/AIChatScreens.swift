@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// Both workflows remain mounted through mode changes; only a real route exit retires page reads.
-@MainActor @Observable public final class AIChatScreens {
+@MainActor @Observable public final class AIChatScreens: Sendable {
     public let chat: AIChatModel
     public let investigation: AIInvestigationModel
     @ObservationIgnored private var isActive = false

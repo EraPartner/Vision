@@ -133,7 +133,7 @@ enum WatchlistArea {
         switch value {
         case .string(let text): return text
         case .array, .object: return value.jsonText
-        default: return value.wireString
+        case .null, .bool, .number: return value.wireString
         }
     }
 

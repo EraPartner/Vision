@@ -12,7 +12,7 @@ extension SQLiteConnection {
             case .text(let text): return text
             case .integer(let number): return String(number)
             case .real(let number): return A.wireText(number)
-            default: return value.description
+            case .null, .blob: return value.description
             }
         }
         // `X LIKE Y [ESCAPE Z]` calls like(Y, X[, Z]). Fixed arities so they replace SQLite's
@@ -146,7 +146,7 @@ extension SQLiteConnection {
             case .integer(let number): return Double(number)
             case .real(let number): return number
             case .text(let text): return Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? .nan
-            default: return .nan
+            case .null, .blob: return .nan
             }
         }
         func finite(_ value: Double) -> SQLValue { value.isFinite ? .real(value) : .null }
@@ -166,7 +166,7 @@ extension SQLiteConnection {
             switch args[0] {
             case .null: return .null
             case .integer(let value): return .integer(value.signum())
-            default:
+            case .real, .text, .blob:
                 let value = number(args[0])
                 if value.isNaN { return .null }
                 return .real(value > 0 ? 1 : (value < 0 ? -1 : value))
@@ -212,7 +212,7 @@ extension SQLiteConnection {
             case .null: return "null"
             case .string(let string): return Self.jsonStringify(string)
             case .number(let value): return String(Int64(value))
-            default: return "null"
+            case .bool, .array, .object: return "null"
             }
         }
         return "[" + rendered.joined(separator: ",") + "]" == text
@@ -249,7 +249,7 @@ extension SQLiteConnection {
             switch value {
             case .text: return 1
             case .blob: return 2
-            default: return 0
+            case .null, .integer, .real: return 0
             }
         }
         let ra = rank(a)
@@ -265,7 +265,7 @@ extension SQLiteConnection {
         case (.real(let x), .real(let y)): return sign(x, y)
         case (.integer(let x), .real(let y)): return compareIntegerReal(x, y)
         case (.real(let x), .integer(let y)): return -compareIntegerReal(y, x)
-        default: return 0
+        case (.null, _), (.integer, _), (.real, _), (.text, _), (.blob, _): return 0
         }
     }
 

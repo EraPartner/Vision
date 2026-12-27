@@ -26,8 +26,7 @@ struct ResearchCompareStatisticsView: View {
                                 if let from = stats?.firstTime, let to = stats?.lastTime {
                                     Text(
                                         shell.strings.t(
-                                            "research.compare.historyRange",
-                                            [
+                                            .researchCompareHistoryRange, [
                                                 "from": ResearchCompareStyle.dateLabel(from, settings: shell.settings),
                                                 "to": ResearchCompareStyle.dateLabel(to, settings: shell.settings),
                                             ])
@@ -132,7 +131,7 @@ struct ResearchCompareFundamentalsView: View {
                                 )
                                 .accessibilityLabel(
                                     shell.strings.t(
-                                        "research.compare.sortBy", ["metric": shell.strings.t(metric.labelKey)])
+                                        .researchCompareSortBy, ["metric": shell.strings.t(metric.labelKey)])
                                 )
                                 .accessibilityAddTraits(model.state.sort == metric.id ? .isSelected : [])
                                 .gridColumnAlignment(.trailing)
@@ -141,7 +140,7 @@ struct ResearchCompareFundamentalsView: View {
                         ForEach(model.sortedFundamentalsSymbols, id: \.self) { symbol in
                             let index = model.state.symbols.firstIndex(of: symbol) ?? 0
                             let snapshot = model.fundamentals[symbol]
-                            let unavailable = snapshot?.meta.source == "unavailable"
+                            let unavailable = snapshot?.meta.isUnavailable == true
                             GridRow {
                                 VStack(alignment: .leading, spacing: 5) {
                                     ResearchCompareSymbolLabel(symbol: symbol, index: index)
@@ -183,30 +182,30 @@ struct ResearchCompareFundamentalsView: View {
     private func grade(_ scorecard: ResearchScorecard) -> some View {
         HStack(spacing: 5) {
             if let score = scorecard.score { Text(VisionFormat.plain(score)).monospacedDigit() }
-            Text(shell.strings.t("research.scorecard.grade." + scorecard.grade))
+            Text(shell.strings.t(.researchScorecardGrade, of: scorecard.grade))
         }.font(.visionCaption).foregroundStyle(gradeTone(scorecard.grade)).padding(.horizontal, 8).padding(.vertical, 5)
             .background(gradeTone(scorecard.grade).opacity(0.1), in: Capsule())
     }
     private func gradeTone(_ grade: String) -> Color {
-        switch grade {
-        case "strong", "healthy": theme.success
-        case "mixed", "weak": theme.warning
-        case "poor": theme.destructive
-        default: theme.secondaryLabel
+        switch ResearchGrade(rawValue: grade) {
+        case .strong, .healthy: theme.success
+        case .mixed, .weak: theme.warning
+        case .poor: theme.destructive
+        case nil: theme.secondaryLabel
         }
     }
     private func tone(_ severity: String?) -> Color {
-        switch severity {
-        case "ok": theme.success
-        case "caution", "warn": theme.warning
-        case "risk": theme.destructive
-        default: theme.foreground
+        switch severity.flatMap(ResearchSeverity.init) {
+        case .ok: theme.success
+        case .caution, .warn: theme.warning
+        case .risk: theme.destructive
+        case nil: theme.foreground
         }
     }
     /// An amount carries its currency code (Astra report 1, finding 58).
     private func display(_ value: Decimal?, metric: ResearchCompareMetric, currency: String?) -> String {
         switch metric.format {
-        case "pct": return ResearchCompareStyle.percent(value, settings: shell.settings)
+        case ResearchCompareMetric.percentFormat: return ResearchCompareStyle.percent(value, settings: shell.settings)
         case ResearchCompareMetric.moneyFormat, ResearchCompareMetric.perShareFormat:
             let text =
                 metric.format == ResearchCompareMetric.moneyFormat
@@ -214,6 +213,7 @@ struct ResearchCompareFundamentalsView: View {
                 : ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
             guard value != nil, let currency else { return text }
             return text + " " + currency
+        // lint:allow switch-default a format is a word of the metric list
         default: return ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
         }
     }

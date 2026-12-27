@@ -5,7 +5,7 @@ public import VisionNativeCore
 
 /// Immutable section blocks for the native paginator; no page loaders, scrolling,
 /// interactive chart bindings, table load-more callbacks, or live model references.
-public struct NativeNetWorthPrintDocument: View {
+public struct NativeNetWorthPrintDocument: View, Sendable {
     private let presentation: NativeNetWorthPrintPresentation
     private let sections: [NativeNetWorthPrintSection]
     public init(presentation: NativeNetWorthPrintPresentation, sections: [NativeNetWorthPrintSection]? = nil) {
@@ -70,7 +70,7 @@ extension NativeNetWorthPrintDocument {
                     spacing: 0)
                 block.identifier = NSUserInterfaceItemIdentifier("networth-history-table")
                 return block
-            default:
+            case .header, .emptyState, .stalePrices, .hero, .chart, .summaryCards, .pricesError:
                 return hostedSection(presentation, section: section, width: width)
             }
         }
@@ -192,7 +192,7 @@ private struct NativeNetWorthPrintTablePartView: View {
                         Text(strings.t(.networthByAccountUnassignedHint)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                     } else if let type = row.type {
-                        Text(strings.t("accounts.type." + type)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(.accountsType, of: type)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005") {
                         Text(
@@ -274,7 +274,7 @@ private struct NativeNetWorthPrintTablePartView: View {
     }
 }
 
-public struct NativeNetWorthPrintSectionView: View {
+public struct NativeNetWorthPrintSectionView: View, Sendable {
     private let presentation: NativeNetWorthPrintPresentation
     private let section: NativeNetWorthPrintSection
     @Environment(\.visionTheme) private var theme
@@ -358,8 +358,7 @@ public struct NativeNetWorthPrintSectionView: View {
                     stamp.isEmpty
                         ? strings.t(.networthInvestmentPricesNotFetched)
                         : strings.t(
-                            "networth.investmentPricesAsOf",
-                            [
+                            .networthInvestmentPricesAsOf, [
                                 "date": VisionFormat.appDateTime(
                                     stamp, format: snapshot.settings.dateFormat,
                                     locale: snapshot.settings.numberFormat.locale)
@@ -425,7 +424,7 @@ public struct NativeNetWorthPrintSectionView: View {
                                 Text(strings.t(.networthByAccountUnassignedHint)).font(.visionCaption).foregroundStyle(
                                     theme.secondaryLabel)
                             } else if let type = row.type {
-                                Text(strings.t("accounts.type." + type)).font(.visionCaption).foregroundStyle(
+                                Text(strings.t(.accountsType, of: type)).font(.visionCaption).foregroundStyle(
                                     theme.secondaryLabel)
                             }
                             if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005")
@@ -604,7 +603,7 @@ public struct NativeNetWorthPrintSectionView: View {
         case .liquid: Color(token: theme.palette.chart2)
         case .investments: Color(token: theme.palette.chart4)
         case .liabilities: theme.loss
-        default: theme.primary
+        case nil, .date?, .netWorth?, .change?: theme.primary
         }
     }
     private func coordinate(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }

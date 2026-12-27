@@ -301,6 +301,7 @@ final class QuoteRefresher: Sendable {
         let epoch = database.epoch
         let snapshots = snapshots
         snapshots.schedule()
+        // lint:allow fire-and-forget-task the write has answered; a restore ends the refresh through the epoch
         Task {
             // The id belongs to today's file: a restore while the provider answers ends the refresh.
             await epoch.pin {

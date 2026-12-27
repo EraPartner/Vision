@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioImportReviewModel {
+public final class PortfolioImportReviewModel: Sendable {
     public private(set) var batchId: PortfolioImportBatchNumericID?
     public private(set) var preview: PortfolioImportPreview?
     public private(set) var investments: [PortfolioInvestment] = []

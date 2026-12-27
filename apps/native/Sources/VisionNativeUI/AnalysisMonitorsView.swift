@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisMonitorsView: View {
+public struct AnalysisMonitorsView: View, Sendable {
     let model: AnalysisMonitorsModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -58,7 +58,7 @@ public struct AnalysisMonitorsView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingRule = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
-                Task { await model.deleteConfirmed() }
+                EventTask.start { await model.deleteConfirmed() }
             }
         }
     }
@@ -100,7 +100,7 @@ struct AnalysisMonitorsRetry: View {
         HStack(alignment: .top) {
             Text(message).font(.visionCallout).foregroundStyle(theme.destructive)
             Spacer(minLength: 8)
-            Button(strings.t(.commonRetry)) { Task { await retry() } }.disabled(loading)
+            Button(strings.t(.commonRetry)) { EventTask.start { await retry() } }.disabled(loading)
         }
     }
 }
@@ -114,7 +114,7 @@ struct AnalysisMonitorsPager: View {
     let change: (Int) async -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Button(strings.t(.monitorsPrevious)) { Task { await change(max(0, offset - pageSize)) } }.disabled(
+            Button(strings.t(.monitorsPrevious)) { EventTask.start { await change(max(0, offset - pageSize)) } }.disabled(
                 offset == 0)
             if showRange {
                 Text(
@@ -127,7 +127,7 @@ struct AnalysisMonitorsPager: View {
                 )
                 .font(.visionCaption).monospacedDigit()
             }
-            Button(strings.t(.monitorsNext)) { Task { await change(offset + pageSize) } }.disabled(
+            Button(strings.t(.monitorsNext)) { EventTask.start { await change(offset + pageSize) } }.disabled(
                 offset + pageSize >= total)
         }.buttonStyle(.visionOutline).controlSize(.small)
     }

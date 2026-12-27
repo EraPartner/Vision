@@ -76,6 +76,13 @@ public struct TaxProfileDraft: Equatable, Sendable {
     public mutating func set(_ path: [String], _ newValue: TaxValue?) {
         Self.write(&value, path: path, newValue: newValue)
     }
+    /// A field the user edits. A change to the home drops the region an older year's mortgage was
+    /// kept for.
+    public mutating func setField(_ path: [String], _ newValue: TaxValue?) {
+        set(path, newValue)
+        // lint:allow string-literal-compare a field of the tax profile
+        if path.first == "home" { set(["home", "mortgageRegion"], nil) }
+    }
     public var partners: [TaxValue] { self.get(["partners"])?.arrayValue ?? [] }
     public func partnerIndex(_ id: TaxPartnerID) -> Int { partners.firstIndex { TaxPartnerID($0["id"]) == id } ?? 0 }
     public func partnerPath(_ id: TaxPartnerID) -> [String] { ["partners", String(partnerIndex(id))] }
@@ -168,6 +175,7 @@ public struct TaxProfileDraft: Equatable, Sendable {
     public mutating func addEvent() {
         var rows = get(["relationship", "events"])?.arrayValue ?? []
         var n = 1
+        // lint:allow string-literal-compare the ids the draft gives its own events
         while rows.contains(where: { $0["id"]?.stringValue == "evt_\(n)" }) { n += 1 }
         let year = get(["taxYear"])?.decimalValue ?? 2026
         rows.append(
@@ -202,8 +210,9 @@ public struct TaxProfileDraft: Equatable, Sendable {
     }
     public mutating func setDependent(_ key: String, count: Int) {
         set(["dependents", key], .number(Decimal(count)))
+        // lint:allow string-literal-compare a field of the tax profile
         let disabledKey = key == "children" ? "childrenDisabled" : "otherPersonsDisabled"
-        if key == "children" || key == "otherPersons" {
+        if key == "children" || key == "otherPersons" {  // lint:allow string-literal-compare a field of the tax profile
             let disabled = get(["dependents", disabledKey])?.decimalValue ?? 0
             set(["dependents", disabledKey], .number(min(disabled, Decimal(count))))
         }
@@ -242,6 +251,7 @@ public struct TaxProfileDraft: Equatable, Sendable {
             let id = TaxPartnerID(partner["id"]) ?? .a
             for category in expenseCategories(id) {
                 let choice = partner["professionalExpenses"]?[category]
+                // lint:allow string-literal-compare the expense method as the tax profile stores it
                 if choice?["method"]?.stringValue == "actual", (choice?["actualAmount"]?.decimalValue ?? 0) <= 0 {
                     return "tax.profile.validation.actualExpensesRequired"
                 }

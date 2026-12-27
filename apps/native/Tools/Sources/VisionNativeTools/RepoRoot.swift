@@ -9,7 +9,7 @@ public struct ToolError: Error, Equatable, Sendable, CustomStringConvertible {
 
 /// The repository root: `--repo <path>`, else the nearest directory at or above the current
 /// one that holds `apps/native/Sources`.
-public enum RepoRoot {
+public enum RepoRoot: Sendable {
     public static func resolve(arguments: [String], currentDirectory: String) throws -> String {
         if let index = arguments.firstIndex(of: "--repo") {
             guard index + 1 < arguments.count else { throw ToolError("--repo needs a path") }

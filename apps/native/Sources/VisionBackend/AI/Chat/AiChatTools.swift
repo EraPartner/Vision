@@ -183,7 +183,7 @@ enum AiChatTools {
             // and end the app (Astra report 10 #5).
             guard number.isFinite, number == number.rounded() else { return nil }
             return Int(exactly: number)
-        default:
+        case nil, .null?, .bool?, .array?, .object?:
             return nil
         }
     }
@@ -261,7 +261,7 @@ enum AiChatTools {
                 throw ToolValidationError(message: "arguments must be a JSON object", field: nil)
             }
             return object
-        default:
+        case .null, .bool, .number, .array:
             throw ToolValidationError(message: "arguments must be an object or JSON string", field: nil)
         }
     }

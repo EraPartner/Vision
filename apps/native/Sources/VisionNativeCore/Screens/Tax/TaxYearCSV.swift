@@ -6,7 +6,7 @@ public struct TaxYearCSVFile: Equatable, Sendable {
 }
 
 /// Serializes server-owned figures. Projection and every tax calculation stay in TypeScript.
-public enum TaxYearCSV {
+public enum TaxYearCSV: Sendable {
     public static func make(
         overview: OpenAPI.BelgianTaxOverview, profile: TaxValue,
         currency: CurrencyCode, generatedAt: String
@@ -37,10 +37,11 @@ public enum TaxYearCSV {
         // A year frozen before its household result was stored has none to read the assessment from.
         let assessed = frozen && householdResultSource != .frozen ? nil : householdResult
         for (label, key) in profileRows {
+            // lint:allow string-literal-compare a field of the tax profile
             if key == "serviceVoucherCount", let spent = coalesce(profile["serviceVoucherSpend"], nil) {
                 // The profile asks for the amount spent; the credit then ignores the older count.
                 lines.append(row([.string(serviceVoucherSpendLabel), spent]))
-            } else if key == "filingStatus" {
+            } else if key == "filingStatus" {  // lint:allow string-literal-compare a field of the tax profile
                 lines.append(row([.string(label), filingStatus(profile, assessed)]))
             } else {
                 lines.append(row([.string(label), coalesce(profile[key], profileDefaults[key])]))
@@ -52,6 +53,7 @@ public enum TaxYearCSV {
             if key == ownContributionsKey, coalesce(calculation[key], nil) == nil { continue }
             // Missing legacy figures are unavailable. Never replace them with current-engine
             // calculations or an invented zero in an as-filed export.
+            // lint:allow string-literal-compare a field of the tax profile
             let value = coalesce(calculation[key], !frozen && key == "pensionReduction" ? .number(0) : nil)
             lines.append(row([.string(label), rounded(value)]))
         }
@@ -105,6 +107,7 @@ public enum TaxYearCSV {
     /// is known, else the profile's own value (empty for a year without one), as the browser does
     /// not decide the assessment (ADR-217; `filingStatus` in exportTaxYearCsv.ts).
     private static func filingStatus(_ profile: TaxValue, _ result: TaxValue?) -> TaxValue {
+        // lint:allow string-literal-compare the assessment mode as the tax result spells it
         if let mode = result?["assessment"]?["mode"]?.stringValue { return .string(mode == "joint" ? "married_joint" : "single") }
         if let status = profile["filingStatus"]?.stringValue { return .string(status) }
         return .string("")
@@ -187,6 +190,7 @@ public enum TaxYearCSV {
             "", row([.string("# Assessment")]), row([.string("Assessment mode"), assessment?["mode"]]),
             row([.string("Legal basis"), assessment?["legalBasis"]]),
         ]
+        // lint:allow string-literal-compare the assessment mode as the tax result spells it
         if assessment?["mode"]?.stringValue == "joint" {
             lines.append(row([.string("Marital quotient applied"), quotient?["applied"]]))
             if quotient?["applied"]?.boolValue == true, let from = quotient?["fromPartnerId"]?.stringValue,
@@ -266,7 +270,7 @@ public enum TaxYearCSV {
         case .bool(let bool):
             text = bool ? "true" : "false"
             isString = false
-        default: return ""
+        case nil, .null?, .array?, .object?: return ""
         }
         let inspected = text.drop { $0 == " " || $0 == "\u{00a0}" }
         let dangerous = inspected.first.map { ["=", "+", "-", "@", "\t", "\r"].contains(String($0)) } ?? false

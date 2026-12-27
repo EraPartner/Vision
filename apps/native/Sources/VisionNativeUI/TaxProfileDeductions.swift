@@ -22,7 +22,7 @@ extension TaxProfileSheet {
             if model.categoriesLoading { ProgressView() }
             if let error = model.categoriesError {
                 Text(verbatim: error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.loadCategories() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadCategories() } }
                     .buttonStyle(.visionOutline)
             }
             if model.categories.isEmpty && !model.categoriesLoading {

@@ -3,7 +3,7 @@ import Observation
 
 /// Local-only investigations (ADR-229): the route is fixed to the configured Ollama endpoint, so there is
 /// no cloud model, disclosure preview, grant or record state.
-@MainActor @Observable public final class AIInvestigationModel {
+@MainActor @Observable public final class AIInvestigationModel: Sendable {
     public var question = ""
     public var depthOverride: AIInvestigationDepth?
     public var researchMode: AIResearchMode = .localOnly
@@ -293,7 +293,7 @@ import Observation
             while !Task.isCancelled {
                 do { try await Task.sleep(for: pollDelay) } catch { return }
                 guard active, visit == scope, jobRevision == revision, self.job?.id == id else { return }
-                Task { [weak self] in await self?.pollJob(visit: scope, revision: revision, id: id) }
+                EventTask.start { [weak self] in await self?.pollJob(visit: scope, revision: revision, id: id) }
             }
         }
     }

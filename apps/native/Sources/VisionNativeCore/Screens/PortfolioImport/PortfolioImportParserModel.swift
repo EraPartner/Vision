@@ -2,8 +2,10 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioImportParserModel {
-    public private(set) var source = "auto"
+public final class PortfolioImportParserModel: Sendable {
+    /// The source that is found from the file.
+    private static let automatic = "auto"
+    public private(set) var source = automatic
     public private(set) var file: PortfolioImportFile?
     public var config = PortfolioImportConfig() {
         didSet {
@@ -98,7 +100,7 @@ public final class PortfolioImportParserModel {
         detectionFailed = false
         accountChosenManually = false
         suppressProbe = true
-        if source == "auto" { config = PortfolioImportConfig() }
+        if source == Self.automatic { config = PortfolioImportConfig() }
         suppressProbe = false
         await refreshProbe(applyDetection: true)
     }
@@ -131,7 +133,7 @@ public final class PortfolioImportParserModel {
         config.accountId = id
     }
     private func applyDetectedAccount() {
-        guard source == "auto", !accountChosenManually, let detected else { return }
+        guard source == Self.automatic, !accountChosenManually, let detected else { return }
         config.accountId = detected.resolveAccount(accounts)
     }
     private func queueProbe() {
@@ -160,7 +162,7 @@ public final class PortfolioImportParserModel {
             let value = try await service.importProbe(file: file, config: submitted)
             guard current == revision, self.file?.id == file.id, !Task.isCancelled else { return }
             probe = value
-            if source == "auto" && applyDetection {
+            if source == Self.automatic && applyDetection {
                 detected = value.detected
                 detectionFailed =
                     value.detectionError != nil
@@ -179,7 +181,7 @@ public final class PortfolioImportParserModel {
         } catch {
             guard current == revision, !Task.isCancelled else { return }
             probe = nil
-            detectionFailed = source == "auto"
+            detectionFailed = source == Self.automatic
             self.error = error.localizedDescription
         }
     }
@@ -297,7 +299,7 @@ public final class PortfolioImportParserModel {
     }
     public func invalidateReadSources() {
         loadRevision = UUID()
-        Task { [weak self] in await self?.load() }
+        EventTask.start { [weak self] in await self?.load() }
     }
     private static func result<T: Sendable>(_ operation: () async throws -> T) async -> Result<T, any Error> {
         do { return .success(try await operation()) } catch { return .failure(error) }

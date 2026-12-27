@@ -59,7 +59,7 @@ struct AnalysisResultCharts: View {
             VisionSegmentedControl(
                 selection: Binding(get: { kind }, set: { spec["kind"] = .string($0.rawValue) }),
                 values: AnalysisChartKind.allCases,
-                title: { strings.t("analysis.ext.chart.\($0.rawValue)") }, label: strings.t(.analysisExtChartType))
+                title: { strings.t(.analysisExtChart, of: $0.rawValue) }, label: strings.t(.analysisExtChartType))
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(.analysisExtChartX)).font(.visionCallout.weight(.medium))
                 VisionSelect(
@@ -88,7 +88,7 @@ struct AnalysisResultCharts: View {
             } else {
                 Text(
                     strings.t(
-                        "analysis.ext.chart.coverage", ["rows": String(points.count), "missing": String(omitted)])
+                        .analysisExtChartCoverage, ["rows": String(points.count), "missing": String(omitted)])
                 )
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 canvas
@@ -270,7 +270,7 @@ struct AnalysisResultCharts: View {
         }.frame(height: 330)
             .chartImageActions(title: kindTitle)
     }
-    private var kindTitle: String { strings.t("analysis.ext.chart.\(kind.rawValue)") }
+    private var kindTitle: String { strings.t(.analysisExtChart, of: kind.rawValue) }
     private func clearSelection() {
         selected = nil
         selectedSeries = nil
@@ -301,14 +301,14 @@ struct AnalysisResultCharts: View {
         let option = strings.t(optionKey)
         let kind =
             kinds.contains(unit.kind)
-            ? strings.t("analysis.ext.chart.unit.\(unit.kind)") : option == optionKey ? unit.kind : option
+            ? strings.t(.analysisExtChartUnit, of: unit.kind) : option == optionKey ? unit.kind : option
         let currency =
             unit.currency ?? unit.currencyColumn.map { AnalysisPresentation.rawText(result.rows.first?[$0]) } ?? ""
         return "\(label(id)) (\([kind, currency].filter { !$0.isEmpty }.joined(separator: " ")))"
     }
     private func formatted(_ value: TaxValue?, id: String) -> String {
         let type = columns.first { $0.id == id }?.type ?? "string"
-        if type == "date", let raw = value?.stringValue {
+        if type == AnalysisValueType.date, let raw = value?.stringValue {
             let parts = raw.split(separator: "-").compactMap { Int($0) }
             if raw.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil, parts.count == 3 {
                 return PlannedDay(year: parts[0], month: parts[1], day: parts[2]).text(

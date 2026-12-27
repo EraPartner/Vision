@@ -106,7 +106,8 @@ final class WindowToolbarController: NSObject, NSToolbarDelegate, NSToolbarItemV
             // A group may send its own object along, which does not say which half was pressed.
             case .back: #selector(goBack)
             case .forward: #selector(goForward)
-            default: #selector(pressButton(_:))
+            case .newTransaction, .search, .hideBalances, .importFile, .report, .backUp, .refresh, .print:
+                #selector(pressButton(_:))
             }
         return button
     }

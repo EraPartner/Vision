@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeSettingsAboutModel {
+@MainActor @Observable public final class NativeSettingsAboutModel: Sendable {
     public static let repositoryURL = URL.literal("https://github.com/EraPartner/Vision")
     public static let documentationURL = URL.literal("https://github.com/EraPartner/Vision/tree/main/docs")
     public let appName: String
@@ -33,7 +33,7 @@ import Observation
             try await onRestartOnboarding()
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.
-            Task { [service, reloadDelay] in
+            EventTask.start { [service, reloadDelay] in
                 await DiagnosticLog.shared.attempt("reload the app") {
                     try await Task.sleep(for: reloadDelay)
                     try await service.reloadScreens()

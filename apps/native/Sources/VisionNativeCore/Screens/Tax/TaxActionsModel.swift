@@ -10,7 +10,7 @@ public struct TaxComputeFailure: Equatable, Sendable {
 
 @MainActor
 @Observable
-public final class TaxActionsModel {
+public final class TaxActionsModel: Sendable {
     public private(set) var isSaving = false
     public private(set) var error: String?
     /// Set when `POST /api/belgian-tax/compute` failed for a freeze or filing (#292, #342).

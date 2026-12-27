@@ -36,12 +36,12 @@ extension TaxProfileSheet {
                     optional: true)
                 number("tax.profile.field.mortgageInterestPaid", path: ["home", "mortgageInterestPaid"])
                 number("tax.profile.field.mortgageCapitalRepaid", path: ["home", "mortgageCapitalRepaid"])
-                if draft.get(["region"])?.stringValue == "wallonia" {
+                if draft.get(["region"])?.stringValue == TaxRegion.wallonia.rawValue {
                     number(
                         "tax.profile.field.chequeHabitatFirstYear", path: ["home", "firstQualifyingYear"],
                         integer: true, optional: true, bounds: 1900...2200, optionalBadge: true)
                 }
-                if draft.get(["region"])?.stringValue == "flanders",
+                if draft.get(["region"])?.stringValue == TaxRegion.flanders.rawValue,
                     let year = draft.get(["home", "mortgageStartYear"])?.decimalValue, year < 2020
                 {
                     number(
@@ -90,13 +90,12 @@ extension TaxProfileSheet {
                                 systemName: TaxRegion(rawValue: draft.get(["region"])?.stringValue ?? "") == region
                                     ? "largecircle.fill.circle" : "circle")
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(strings.t("tax.profile.region.\(region.rawValue).label"))
+                                Text(strings.t(.taxProfileRegionLabel, of: region.rawValue))
                                     .font(.visionCallout.weight(.medium))
-                                Text(strings.t("tax.profile.region.\(region.rawValue).desc")).font(.visionFootnote)
+                                Text(strings.t(.taxProfileRegionDesc, of: region.rawValue)).font(.visionFootnote)
                                 Text(
                                     strings.t(
-                                        "tax.profile.region.defaultSurcharge",
-                                        [
+                                        .taxProfileRegionDefaultSurcharge, [
                                             "pct": LocaleNumber.editable(
                                                 TaxProfileDraft.defaultSurcharge(region), format: settings.numberFormat)
                                         ])

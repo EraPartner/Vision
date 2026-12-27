@@ -55,7 +55,7 @@ struct ResearchMarketFundamentalsView: View {
         ]
     }
     var body: some View {
-        if snapshot?.meta.source == "unavailable" || snapshot?.data == nil {
+        if snapshot?.meta.isUnavailable == true || snapshot?.data == nil {
             ResearchUnavailableView(provider: snapshot?.meta.provider, shell: shell)
         } else if snapshot?.data?.fundamentals == .null {
             Text(strings.t(.researchFundamentalsNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
@@ -75,7 +75,7 @@ struct ResearchMarketFundamentalsView: View {
                     let metrics = group.metrics.filter { data.fundamentals[$0.key]?.decimalValue != nil }
                     if !metrics.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(strings.t("research.fundamentals." + group.key)).font(.headline)
+                            Text(strings.t(.researchFundamentals, of: group.key)).font(.headline)
                                 .accessibilityAddTraits(.isHeader)
                             VStack(spacing: 0) {
                                 ForEach(Array(metrics.enumerated()), id: \.element.key) { index, metric in
@@ -108,12 +108,16 @@ struct ResearchMarketFundamentalsView: View {
             Text(strings.t(.researchFundamentalsNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
         }
     }
+    private enum MetricFormat: String {
+        case percent = "pct"
+        case price, compact
+    }
     private func format(_ value: Decimal, as format: String, currency: String) -> String {
-        switch format {
-        case "pct": VisionFormat.percent(value * 100, digits: 2, locale: shell.settings.numberFormat.locale)
-        case "price": ResearchMarketDisplay.money(value, currency: currency, shell: shell, digits: 2)
-        case "compact": ResearchMarketDisplay.compact(value, shell: shell)
-        default: ResearchMarketDisplay.number(value, shell: shell)
+        switch MetricFormat(rawValue: format) {
+        case .percent: VisionFormat.percent(value * 100, digits: 2, locale: shell.settings.numberFormat.locale)
+        case .price: ResearchMarketDisplay.money(value, currency: currency, shell: shell, digits: 2)
+        case .compact: ResearchMarketDisplay.compact(value, shell: shell)
+        case nil: ResearchMarketDisplay.number(value, shell: shell)
         }
     }
 }
@@ -139,11 +143,11 @@ struct ResearchMarketScorecardView: View {
                         .font(Self.footnote).foregroundStyle(theme.secondaryLabel)
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
-                        ForEach(["risk", "warn", "caution"], id: \.self) { severity in
-                            if let count = scorecard.counts[severity], count > 0 {
+                        ForEach([ResearchSeverity.risk, .warn, .caution], id: \.self) { severity in
+                            if let count = scorecard.counts[severity.rawValue], count > 0 {
                                 VisionBadge(
-                                    text: String(count) + " " + strings.t("research.scorecard.severity." + severity),
-                                    tone: severity == "risk" ? .destructive : .warning, small: true)
+                                    text: String(count) + " " + strings.t(.researchScorecardSeverity, of: severity.rawValue),
+                                    tone: severity == .risk ? .destructive : .warning, small: true)
                             }
                         }
                     }
@@ -167,16 +171,16 @@ struct ResearchMarketScorecardView: View {
     private static var callout: Font { VisionFonts.font(DesignTokens.Typography.callout, relativeTo: .callout) }
     /// `ScorecardGradeBadge`: the score, then the grade.
     private var gradeText: String {
-        let grade = strings.t("research.scorecard.grade." + scorecard.grade)
+        let grade = strings.t(.researchScorecardGrade, of: scorecard.grade)
         guard let score = scorecard.score else { return grade }
         return ResearchMarketDisplay.number(score, shell: shell, digits: 0) + " " + grade
     }
     private var gradeTone: BadgeTone {
-        switch scorecard.grade {
-        case "strong", "healthy": return .success
-        case "mixed", "weak": return .warning
-        case "poor": return .destructive
-        default: return .muted
+        switch ResearchGrade(rawValue: scorecard.grade) {
+        case .strong, .healthy: return .success
+        case .mixed, .weak: return .warning
+        case .poor: return .destructive
+        case nil: return .muted
         }
     }
     /// A concern's `ListRow`: the severity glyph, the metric over its reason, and the value over
@@ -187,9 +191,9 @@ struct ResearchMarketScorecardView: View {
             Image(systemName: Self.icon(flag.severity))
                 .font(.system(size: 15)).foregroundStyle(tone(flag.severity))
                 .frame(width: 28, height: 28)
-                .accessibilityLabel(strings.t("research.scorecard.severity." + flag.severity))
+                .accessibilityLabel(strings.t(.researchScorecardSeverity, of: flag.severity))
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings.t("research.metric." + flag.metric)).lineLimit(1).foregroundStyle(theme.foreground)
+                Text(strings.t(.researchMetric, of: flag.metric)).lineLimit(1).foregroundStyle(theme.foreground)
                 Text(strings.t(key) == key ? flag.reason : strings.t(key)).font(Self.footnote).lineLimit(1)
                     .foregroundStyle(theme.secondaryLabel)
             }
@@ -206,20 +210,25 @@ struct ResearchMarketScorecardView: View {
     }
     /// lucide `CheckCircle2`, `TriangleAlert`, `AlertTriangle` and `ShieldAlert`.
     private static func icon(_ severity: String) -> String {
-        switch severity {
-        case "ok": return "checkmark.circle"
-        case "risk": return "exclamationmark.shield"
-        default: return "exclamationmark.triangle"
+        switch ResearchSeverity(rawValue: severity) {
+        case .ok: return "checkmark.circle"
+        case .risk: return "exclamationmark.shield"
+        case .caution, .warn, nil: return "exclamationmark.triangle"
         }
     }
     private func tone(_ severity: String) -> Color {
-        severity == "risk" ? theme.destructive : severity == "ok" ? theme.success : theme.warning
+        switch ResearchSeverity(rawValue: severity) {
+        case .ok: theme.success
+        case .risk: theme.destructive
+        case .caution, .warn, nil: theme.warning
+        }
     }
     private func flagValue(_ flag: ResearchScorecardFlag) -> String {
         if flag.benchmark.contains("%") {
             return VisionFormat.percent(
                 flag.value * 100, digits: shell.settings.showDecimalPlaces, locale: shell.settings.numberFormat.locale)
         }
+        // lint:allow string-literal-compare a metric of the scorecard, as the answer names it
         if flag.metric == "freeCashFlow", let currency {
             return ResearchMarketDisplay.money(flag.value, currency: currency, shell: shell)
         }
@@ -246,7 +255,7 @@ struct ResearchMarketAnalystView: View {
     private var strings: any Localizing { shell.strings }
     private let ratings = ["strongBuy", "buy", "hold", "sell", "strongSell"]
     var body: some View {
-        if model.analyst?.meta.source == "unavailable" {
+        if model.analyst?.meta.isUnavailable == true {
             ResearchUnavailableView(provider: model.analyst?.meta.provider, shell: shell)
         } else if let data = model.analyst?.data, model.analystPresentation != nil || hasTargetsOrActions(data) {
             VStack(alignment: .leading, spacing: 16) {
@@ -316,7 +325,7 @@ struct ResearchMarketAnalystView: View {
     private func ratingBars(_ presentation: TaxValue, data: ResearchAnalystData) -> some View {
         ForEach(Array(ratings.enumerated()), id: \.element) { index, rating in
             HStack {
-                Text(strings.t("market." + rating)).frame(width: 110, alignment: .leading)
+                Text(strings.t(.market, of: rating)).frame(width: 110, alignment: .leading)
                 GeometryReader { geometry in
                     RoundedRectangle(cornerRadius: 3).fill(theme.foreground.opacity(0.04))
                     RoundedRectangle(cornerRadius: 3).fill(ratingTone(index)).frame(
@@ -335,7 +344,7 @@ struct ResearchMarketAnalystView: View {
     @ViewBuilder private func target(_ key: String, _ value: Decimal?) -> some View {
         if let value {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t("research.analyst." + key)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchAnalyst, of: key)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 Text(
                     model.quote.map { ResearchMarketDisplay.money(value, currency: $0.currency, shell: shell) }
                         ?? ResearchMarketDisplay.number(value, shell: shell, digits: 3)
@@ -343,8 +352,14 @@ struct ResearchMarketAnalystView: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+    /// The tones `ResearchPresentation` gives a verdict beside a warning.
+    private enum VerdictTone: String { case success, destructive }
     private func verdictTone(_ tone: String?) -> Color {
-        tone == "success" ? theme.success : tone == "destructive" ? theme.destructive : theme.warning
+        switch tone.flatMap(VerdictTone.init) {
+        case .success: theme.success
+        case .destructive: theme.destructive
+        case nil: theme.warning
+        }
     }
     private func ratingTone(_ index: Int) -> Color {
         index < 2
@@ -367,7 +382,7 @@ struct ResearchMarketNewsView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        if snapshot?.meta.source == "unavailable" {
+        if snapshot?.meta.isUnavailable == true {
             ResearchUnavailableView(provider: snapshot?.meta.provider, shell: shell)
         } else if let data = snapshot?.data, !data.articles.isEmpty {
             VStack(alignment: .leading, spacing: 14) {

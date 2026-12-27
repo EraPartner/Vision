@@ -64,7 +64,7 @@ public struct AnalysisAttachment: Codable, Equatable, Sendable, Identifiable {
                 row.values.allSatisfy({ cell in
                     switch cell {
                     case .null, .string, .number, .bool: true
-                    default: false
+                    case .array, .object: false
                     }
                 })
             else { throw Self.invalid() }

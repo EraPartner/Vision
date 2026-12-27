@@ -63,7 +63,7 @@ public struct PortfolioBrokerSubtotal: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class PortfolioModel {
+public final class PortfolioModel: Sendable {
     public private(set) var summary: PortfolioSummaryData? {
         didSet { rebuildActive() }
     }
@@ -187,7 +187,7 @@ public final class PortfolioModel {
         self.now = now
         widgets = PortfolioWidgetsModel(service: service)
         widgets.didSave = { [weak self] in
-            Task { [weak self] in
+            EventTask.start { [weak self] in
                 guard let self else { return }
                 async let quotes: Void = refreshQuotes()
                 async let news: Void = loadNews()

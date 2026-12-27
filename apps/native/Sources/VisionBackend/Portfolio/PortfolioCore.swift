@@ -440,7 +440,8 @@ enum PortfolioCore {
                     totalCost = reducedPlus
                     totalCostConv = reducedConv
                 }
-            default:
+            case .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .merger, .spinoff, .assetTransfer,
+                .assetAdjustment, .other:
                 break
             }
         }
@@ -578,7 +579,8 @@ enum PortfolioCore {
                 }
                 lots = applied.lots
                 head = 0
-            default:
+            case .sell, .fee, .tax, .dividend, .interest, .rentIncome, .appreciation, .assetTransfer,
+                .assetAdjustment, .other:
                 break
             }
         }
@@ -612,7 +614,7 @@ enum PortfolioCore {
         switch CostMethod(rawValue: method ?? "") {
         case .fifo: return try calculateCostBasisFIFO(txns, opts: opts)
         case .lifo: return try calculateCostBasisLIFO(txns, opts: opts)
-        default: return try calculateCostBasis(txns, opts: opts)
+        case nil, .weightedAvg?: return try calculateCostBasis(txns, opts: opts)
         }
     }
 
@@ -994,7 +996,8 @@ enum PortfolioCore {
             case .returnOfCapital:
                 totalReturnOfCapital = totalReturnOfCapital.plus(amount)
                 totalReturnOfCapitalC = totalReturnOfCapitalC.plus(rawAmount.times(fx))
-            default:
+            case .split, .merger, .spinoff, .transferIn, .transferOut, .assetFee, .unitReversal, .assetTransfer,
+                .assetAdjustment, .other:
                 break
             }
         }

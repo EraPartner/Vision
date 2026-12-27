@@ -23,7 +23,7 @@ struct ResearchDossierEditorView: View {
                     }
                     if let detail = model.detail, model.selectedId != nil {
                         Text(
-                            strings.t("dossiers.workspace." + detail.workspace.rawValue) + " · "
+                            strings.t(.dossiersWorkspace, of: detail.workspace.rawValue) + " · "
                                 + strings.t(.dossiersVersion, ["version": String(detail.version)])
                         )
                         .foregroundStyle(theme.secondaryLabel)
@@ -33,7 +33,7 @@ struct ResearchDossierEditorView: View {
                 if model.selectedId != nil {
                     Menu {
                         Button(strings.t(.dossiersExportOne), systemImage: "arrow.down.doc") {
-                            Task { await model.exportOne() }
+                            EventTask.start { await model.exportOne() }
                         }
                         Divider()
                         Button(strings.t(.dossiersDelete), systemImage: "trash", role: .destructive) {
@@ -45,7 +45,7 @@ struct ResearchDossierEditorView: View {
                     .menuStyle(.button).buttonStyle(.vision(.outline, size: .icon)).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel(strings.t(.dossiersEditorMenu))
                 }
-                Button(strings.t(.dossiersSave), systemImage: "square.and.arrow.down") { Task { await model.save() } }
+                Button(strings.t(.dossiersSave), systemImage: "square.and.arrow.down") { EventTask.start { await model.save() } }
                     .buttonStyle(.visionPrimary).disabled(model.busy)
             }
             VisionResponsiveColumns(weights: [3, 2], spacing: 16, loneChildSpans: false) {
@@ -58,7 +58,7 @@ struct ResearchDossierEditorView: View {
                     VisionSelect(
                         selection: choice(\.workspace, fallback: .research),
                         options: ResearchDossierContent.workspaces.map {
-                            VisionSelectOption(value: $0, title: strings.t("dossiers.workspace." + $0.rawValue))
+                            VisionSelectOption(value: $0, title: strings.t(.dossiersWorkspace, of: $0.rawValue))
                         }, accessibilityLabel: strings.t(.dossiersFieldWorkspace), expands: true)
                 }
             }

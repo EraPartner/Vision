@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Server-staged rows stay immutable: this review maps complete instrument groups.
-public struct PortfolioImportReviewView: View {
+public struct PortfolioImportReviewView: View, Sendable {
     let model: PortfolioImportReviewModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -35,7 +35,7 @@ public struct PortfolioImportReviewView: View {
                         Text(strings.t(.importPageFailed)).font(.headline)
                         Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
                         Button(strings.t(.commonRetry)) {
-                            Task {
+                            EventTask.start {
                                 if let id = model.batchId {
                                     await model.load(batchId: id, force: true)
                                 } else {
@@ -77,12 +77,14 @@ public struct PortfolioImportReviewView: View {
     }
     private var routing: String {
         if routingUnavailable { return strings.t(.portfolioImportReviewRoutingUnavailable) }
-        let one = model.tradeCount == 1 ? "One" : ""
+        let isOne = model.tradeCount == 1
         if let broker = model.routingAccountName {
             return strings.t(
-                "portfolioImport.review.routingBroker\(one)", ["count": String(model.tradeCount), "broker": broker])
+                isOne ? .portfolioImportReviewRoutingBrokerOne : .portfolioImportReviewRoutingBroker, ["count": String(model.tradeCount), "broker": broker])
         }
-        return strings.t("portfolioImport.review.routingUnassigned\(one)", ["count": String(model.tradeCount)])
+        return strings.t(
+            isOne ? .portfolioImportReviewRoutingUnassignedOne : .portfolioImportReviewRoutingUnassigned,
+            ["count": String(model.tradeCount)])
     }
     private var repairOptions: [VisionSelectOption<AccountID?>] {
         [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]
@@ -105,7 +107,7 @@ public struct PortfolioImportReviewView: View {
                 Spacer()
                 Button(strings.t(.commonCancel)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }.buttonStyle(.visionOutline)
                 Button {
-                    Task {
+                    EventTask.start {
                         if await model.commit() {
                             shell.replace(with: .portfolio(period: .all, fxNeutral: false))
                         }
@@ -170,7 +172,7 @@ private struct PortfolioImportPreviewGroupView: View {
                                     ForEach(holdings) { investment in
                                         Button {
                                             choosing = false
-                                            Task { await model.override(group: group, investmentId: investment.id) }
+                                            EventTask.start { await model.override(group: group, investmentId: investment.id) }
                                         } label: {
                                             HStack {
                                                 Text(
@@ -189,7 +191,7 @@ private struct PortfolioImportPreviewGroupView: View {
                     }
                     if unresolved {
                         Button(strings.t(.portfolioImportReviewCreateNew), systemImage: "plus.circle") {
-                            Task { await model.createNew(group: group) }
+                            EventTask.start { await model.createNew(group: group) }
                         }.buttonStyle(.visionOutline)
                     }
                     if model.busyGroup == group.id { ProgressView().controlSize(.small) }
@@ -208,6 +210,7 @@ private struct PortfolioImportPreviewGroupView: View {
                             Text(verbatim: "\(BalancePrivacy.amount(amount)) \(row.currency ?? "")")
                                 .foregroundStyle(theme.secondaryLabel)
                         }
+                        // lint:allow string-literal-compare the staged row's status, as the import writes it
                         if row.status == "error", let error = row.errorMessage {
                             Text(verbatim: error).foregroundStyle(theme.destructive)
                         }

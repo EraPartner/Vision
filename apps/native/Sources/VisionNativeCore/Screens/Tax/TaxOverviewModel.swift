@@ -4,7 +4,7 @@ import Observation
 /// Year selection and request state. Every displayed tax figure comes from the backend.
 @MainActor
 @Observable
-public final class TaxOverviewModel {
+public final class TaxOverviewModel: Sendable {
     public private(set) var overview: OpenAPI.BelgianTaxOverview?
     public private(set) var error: String?
     public private(set) var isFetching = false

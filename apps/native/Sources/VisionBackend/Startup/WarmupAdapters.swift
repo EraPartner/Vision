@@ -12,7 +12,7 @@ import VisionNativeCore
 /// deliberately keeps none of (`Areas/ExchangeRates.swift`'s port note).
 ///
 /// `BackgroundWork` starts the warmup, once per database file.
-public enum WarmupAdapters {
+public enum WarmupAdapters: Sendable {
     /// `Date.now()`, as the Bun entry points read it.
     static let systemNow: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }
 
@@ -86,6 +86,7 @@ public enum WarmupAdapters {
             },
             timeout: { name, ms, run in
                 _ = name
+                // lint:allow fire-and-forget-task one launch job for the life of the process
                 _ = Task {
                     try? await Task.sleep(nanoseconds: UInt64(ms * 1_000_000))
                     guard !Task.isCancelled else { return }
@@ -136,7 +137,7 @@ public enum WarmupAdapters {
     /// `isInternetReachable`: the synthetic-smoke switch, the policy's offline mode, then
     /// the routable-interface probe.
     public static func internetReachable(database: BackendDatabase) async -> Bool {
-        if ProcessInfo.processInfo.environment["VISION_SYNTHETIC_SMOKE_OFFLINE"] == "1" {  // lint:allow string-literal-compare the synthetic-smoke switch the TypeScript compares literally
+        if ProcessInfo.processInfo.environment["VISION_SYNTHETIC_SMOKE_OFFLINE"] == "1" {
             return false
         }
         if await NetworkPolicy.stored(in: database).offlineMode { return false }
@@ -203,6 +204,7 @@ public enum WarmupAdapters {
         guard !deferredKinesis.isEmpty else { return }
         let database = database
         let service = service
+        // lint:allow fire-and-forget-task the slow provider must not hold the other prices
         _ = Task {
             do {
                 let now = try await database.run { $0.currentInstant() }

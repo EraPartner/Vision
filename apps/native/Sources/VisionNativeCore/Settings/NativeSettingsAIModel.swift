@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeSettingsAIModel {
+@MainActor @Observable public final class NativeSettingsAIModel: Sendable {
     public private(set) var ollamaStatus: AIChatOllamaStatus?
     public private(set) var ollamaModels: [AIChatOllamaModel]?
     public private(set) var providerStatuses: NativeSettingsAIProviderStatuses?
@@ -88,7 +88,9 @@ import Observation
         ollamaStatus?.ok == true && !isLoadingModels && ollamaModels?.isEmpty == false
     }
     public var selectedLocalModel: String { rawApp?["aiDefaultModel"]?.stringValue ?? ollamaStatus?.defaultModel ?? "" }
-    public var selectedAnswerDepth: String { rawApp?["aiAnswerDepth"]?.stringValue ?? "product-default" }
+    /// The answer depth picker's value for no choice of the user.
+    public static let defaultAnswerDepth = "product-default"
+    public var selectedAnswerDepth: String { rawApp?["aiAnswerDepth"]?.stringValue ?? Self.defaultAnswerDepth }
     public func configure(appRaw: TaxValue?) {
         rawApp = appRaw
         if !active { benchmarkDraft = appRaw?["analysisBenchmark"]?.stringValue ?? "" }
@@ -325,7 +327,7 @@ import Observation
         switch lane {
         case .status: if let receipt = sharedStatusReceipt { didReceiveStatus?(receipt) }
         case .models: if let receipt = sharedModelsReceipt { didReceiveModels?(receipt) }
-        default: break
+        case .providers: break
         }
     }
 }

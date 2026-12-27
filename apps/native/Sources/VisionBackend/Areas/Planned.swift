@@ -1573,7 +1573,7 @@ enum PlannedArea {
                 return .text(
                     try ExactDecimal.parse(SQLArguments.wireText(number))
                         .coerced(precision: precision, scale: scale).description)
-            default:
+            case .null, .bool, .array, .object:
                 return try SQLArguments.loose(value)
             }
         }

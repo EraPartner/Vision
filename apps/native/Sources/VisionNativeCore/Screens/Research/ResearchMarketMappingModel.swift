@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// Confirmation state is bound to a single instrument. Closing keeps the same-context draft.
-@MainActor @Observable public final class ResearchMarketMappingModel {
+@MainActor @Observable public final class ResearchMarketMappingModel: Sendable {
     public var isPresented = false
     public private(set) var instrumentKey = ""
     public private(set) var displayName = ""

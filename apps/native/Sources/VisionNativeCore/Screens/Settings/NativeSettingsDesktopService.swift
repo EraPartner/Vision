@@ -18,7 +18,7 @@ public import Foundation
     func readBackupReminder() async throws -> Bool
     func writeBackupReminder(dismissed: Bool) async throws
 }
-@MainActor public struct NativeSettingsDesktopCallbacks: NativeSettingsDesktopService {
+@MainActor public struct NativeSettingsDesktopCallbacks: NativeSettingsDesktopService, Sendable {
     public let isAvailable: Bool
     private let readSettings: () async throws -> BackupSettingsValue
     private let writeSettings: (BackupSettingsValue) async throws -> Void
@@ -81,20 +81,20 @@ public import Foundation
     public func writeBackupReminder(dismissed: Bool) async throws { try await writeReminder(dismissed) }
 }
 
-public enum NativeSettingsBackupNotice {
+public enum NativeSettingsBackupNotice: Sendable {
     public static func lifetime(_ notice: ScreenNotice) -> TimeInterval {
-        switch notice.key {
-        case "settings.backup.passphrase.reminderTitle": return 10
-        case "settings.restore.schemaMismatch": return 12
-        default: return 4
+        switch NativeTextKey(rawValue: notice.key) {
+        case .settingsBackupPassphraseReminderTitle: return 10
+        case .settingsRestoreSchemaMismatch: return 12
+        default: return 4  // lint:allow switch-default the texts of the app
         }
     }
     public static func duration(_ notice: ScreenNotice) -> Duration { .seconds(lifetime(notice)) }
     public static func detail(_ notice: ScreenNotice, strings: any Localizing) -> String? {
-        switch notice.key {
-        case "settings.backup.success": return strings.t(.settingsBackupSuccessDesc, notice.variables)
-        case "settings.backup.passphrase.reminderTitle": return strings.t(.settingsBackupPassphraseReminderDesc)
-        default: return notice.detail
+        switch NativeTextKey(rawValue: notice.key) {
+        case .settingsBackupSuccess: return strings.t(.settingsBackupSuccessDesc, notice.variables)
+        case .settingsBackupPassphraseReminderTitle: return strings.t(.settingsBackupPassphraseReminderDesc)
+        default: return notice.detail  // lint:allow switch-default the texts of the app
         }
     }
 }

@@ -395,7 +395,7 @@ struct TaxPITBreakdownView: View {
                     ForEach(rows, id: \.0) { key, amount, tone in
                         VStack(alignment: .leading, spacing: 2) {
                             TaxMoneyRow(
-                                title: strings.t("tax.pit.row." + key, ["year": String(overview.year)]),
+                                title: strings.t(.taxPitRow, of: key, ["year": String(overview.year)]),
                                 amount: amount, shell: shell, signed: tone == .reduction,
                                 strong: tone == .grand || tone == .total,
                                 tone: tone == .reduction ? theme.gain : tone == .tax ? theme.loss : nil)
@@ -425,13 +425,14 @@ struct TaxCurrentInputsView: View {
         TaxCard(title: strings.t(.taxProfileCurrentInputs), description: strings.t(.taxProfileCurrentInputsDesc))
         {
             LabeledContent(strings.t(.taxProfileFieldEmploymentType)) {
-                VisionBadge(text: strings.t("tax.profile.employment." + inputs.employmentType + ".label"))
+                VisionBadge(text: strings.t(.taxProfileEmploymentLabel, of: inputs.employmentType))
             }
             TaxMoneyRow(
                 title: strings.t(.taxProfileFieldGrossAnnualIncome), amount: inputs.grossAnnualIncome, shell: shell)
             TaxMoneyRow(
                 title: strings.t(.taxProfileFieldOtherTaxableIncome), amount: inputs.otherTaxableIncome,
                 shell: shell)
+            // lint:allow string-literal-compare the expense method as the tax profile stores it
             if inputs.professionalExpenseMethod == "lump_sum" {
                 LabeledContent(
                     strings.t(.taxProfileFieldProfessionalExpenses),
@@ -532,6 +533,7 @@ struct TaxHouseholdBreakdownView: View {
                                     GridRow {
                                         Text(
                                             strings.t(
+                                                // lint:allow string-literal-compare a row of the household result
                                                 row.key == "taxableIncome"
                                                     ? "tax.pit.row.taxableIncome"
                                                     : "tax.householdBreakdown.row." + row.key))
@@ -565,7 +567,7 @@ struct TaxHouseholdBreakdownView: View {
                         }
                         LabeledContent(
                             strings.t(.taxHouseholdBreakdownAssessment),
-                            value: strings.t("tax.household.assessment.mode." + overview.result.assessment.mode.rawValue))
+                            value: strings.t(.taxHouseholdAssessmentMode, of: overview.result.assessment.mode.rawValue))
                         if overview.result.assessment.mode == .joint {
                             LabeledContent(strings.t(.taxHouseholdBreakdownQuotient), value: quotientDescription)
                             if overview.result.quotient.applied {
@@ -575,7 +577,7 @@ struct TaxHouseholdBreakdownView: View {
                             }
                         }
                         VisionBadge(text: overview.result.assessment.legalBasis, tone: .outline)
-                        Text(strings.t("tax.household.assessment.reason." + overview.result.assessment.reason.rawValue)).font(
+                        Text(strings.t(.taxHouseholdAssessmentReason, of: overview.result.assessment.reason.rawValue)).font(
                             .visionCaption
                         ).foregroundStyle(theme.secondaryLabel)
                     }.padding(.top, 12)
@@ -591,8 +593,7 @@ struct TaxHouseholdBreakdownView: View {
             return strings.t(.taxHouseholdBreakdownQuotientNotApplied)
         }
         return strings.t(
-            "tax.householdBreakdown.quotient.transfer",
-            [
+            .taxHouseholdBreakdownQuotientTransfer, [
                 "amount": MoneyText.text(
                     q.transfer, currency: TaxScreens.currency, settings: shell.settings, signed: false),
                 "from": TaxYearPresentation.partner(from.rawValue, overview: overview, strings: strings),
@@ -619,7 +620,7 @@ extension TaxPITBreakdownView {
         let printedRows: [[NativeTaxPrintCell]] = rows.map { key, amount, tone in
             let strong = tone == .grand || tone == .total
             let label = NativeTaxPrintCell(
-                text: strings.t("tax.pit.row." + key, ["year": String(overview.year)]), detail: bracketRange(key),
+                text: strings.t(.taxPitRow, of: key, ["year": String(overview.year)]), detail: bracketRange(key),
                 strong: strong)
             let value =
                 amount.map {
@@ -651,6 +652,7 @@ extension TaxHouseholdBreakdownView {
         columns.append(.init(text: strings.t(.taxHouseholdBreakdownColumnHousehold)))
         var printedRows: [[NativeTaxPrintCell]] = data.householdBreakdownRows.map { row in
             let title = strings.t(
+                // lint:allow string-literal-compare a row of the household result
                 row.key == "taxableIncome" ? "tax.pit.row.taxableIncome" : "tax.householdBreakdown.row." + row.key)
             var cells = [NativeTaxPrintCell(text: title)]
             cells += partners.map { printAmount(row.partnerAmounts[$0.partnerId.rawValue], tone: row.tone) }
@@ -709,7 +711,7 @@ private struct TaxHouseholdPrintFooter: View {
             }
             LabeledContent(
                 strings.t(.taxHouseholdBreakdownAssessment),
-                value: strings.t("tax.household.assessment.mode." + overview.result.assessment.mode.rawValue))
+                value: strings.t(.taxHouseholdAssessmentMode, of: overview.result.assessment.mode.rawValue))
             if overview.result.assessment.mode == .joint {
                 LabeledContent(strings.t(.taxHouseholdBreakdownQuotient), value: quotientDescription)
                 if overview.result.quotient.applied {
@@ -720,7 +722,7 @@ private struct TaxHouseholdPrintFooter: View {
             }
             Text(overview.result.assessment.legalBasis).font(.visionCaption)
                 .padding(6).overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
-            Text(strings.t("tax.household.assessment.reason." + overview.result.assessment.reason.rawValue))
+            Text(strings.t(.taxHouseholdAssessmentReason, of: overview.result.assessment.reason.rawValue))
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }.padding(NativeTaxPrintTable.inset).frame(maxWidth: .infinity, alignment: .leading)
     }

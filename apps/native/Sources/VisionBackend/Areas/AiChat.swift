@@ -135,7 +135,7 @@ enum AiChatArea {
             } else {
                 message = text
             }
-        default:
+        case .bool?, .int?, .double?, .array?, .object?:
             issues.append("\"message\" is required")
         }
 
@@ -282,7 +282,7 @@ enum AiChatArea {
             return (nil, message)
         case .string(let text):
             return TextWhitespace.trim(text).isEmpty ? (nil, message) : (text, nil)
-        default:
+        case .bool?, .int?, .double?, .array?, .object?:
             return (nil, message)
         }
     }
@@ -305,7 +305,7 @@ enum AiChatArea {
                 } else {
                     title = text
                 }
-            default:
+            case .null, .bool, .int, .double, .array, .object:
                 issues.append("\"title\" must be a string up to \(maxTitleLength) chars")
             }
         }

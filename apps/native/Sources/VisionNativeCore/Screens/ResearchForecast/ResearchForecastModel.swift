@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ResearchForecastModel {
+@MainActor @Observable public final class ResearchForecastModel: Sendable {
     public var horizonMonths = 60 { didSet { inputsChanged() } }
     public var contributionText = "" { didSet { inputsChanged() } }
     public var targetText = "" { didSet { inputsChanged() } }

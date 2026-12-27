@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchWatchlistView: View {
+public struct ResearchWatchlistView: View, Sendable {
     let model: ResearchWatchlistModel
     let shell: NativeShellModel
     @Environment(\.scenePhase) private var scenePhase
@@ -31,7 +31,7 @@ public struct ResearchWatchlistView: View {
                         HStack {
                             Text(strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.destructive)
                             Spacer()
-                            Button(strings.t(.commonRetry)) { Task { await model.load(force: true) } }
+                            Button(strings.t(.commonRetry)) { EventTask.start { await model.load(force: true) } }
                                 .buttonStyle(.vision(.outline, size: .sm)).disabled(model.isLoading)
                         }
                     }
@@ -83,7 +83,7 @@ public struct ResearchWatchlistView: View {
         ) { _ in
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingItem = nil }
             VisionDialogAction(strings.t(.watchlistRemoveConfirm), role: .destructive) {
-                Task { await model.deleteConfirmed() }
+                EventTask.start { await model.deleteConfirmed() }
             }
         }
         .overlay(alignment: .bottom) {
@@ -117,8 +117,10 @@ private struct ResearchWatchlistRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VisionSymbol(
-                item.assetClass == "crypto"
-                    ? "hexagon" : item.assetClass == "metals" ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
+                item.assetClass == OpenAPI.AssetClass.crypto.rawValue
+                    ? "hexagon"
+                    : item.assetClass == OpenAPI.AssetClass.metals.rawValue
+                        ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
                 size: 13
             )
             .foregroundStyle(theme.secondaryLabel).frame(width: 24).padding(.top, 4).accessibilityHidden(true)
@@ -137,7 +139,7 @@ private struct ResearchWatchlistRow: View {
             }
             HStack(spacing: 5) {
                 Button {
-                    Task { await model.openChart(id: item.id) }
+                    EventTask.start { await model.openChart(id: item.id) }
                 } label: {
                     Image(systemName: "chart.xyaxis.line")
                 }
@@ -162,7 +164,7 @@ private struct ResearchWatchlistRow: View {
     @ViewBuilder
     private var rowActions: some View {
         Button(strings.t(.watchlistOpenChart), systemImage: "chart.xyaxis.line") {
-            Task { await model.openChart(id: item.id) }
+            EventTask.start { await model.openChart(id: item.id) }
         }
         Button(strings.t(.watchlistOpenLookup), systemImage: "magnifyingglass", action: lookup).disabled(
             item.symbol?.isEmpty ?? true)

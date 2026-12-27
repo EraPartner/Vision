@@ -320,7 +320,7 @@ enum AiResearchIngest {
             leading += 1
         }
         var hashes = 0
-        while index < scalars.count, scalars[index] == "#", hashes < 6 {  // lint:allow string-literal-compare the TS literals, compared as recorded
+        while index < scalars.count, scalars[index] == "#", hashes < 6 {
             index += 1
             hashes += 1
         }
@@ -334,7 +334,7 @@ enum AiResearchIngest {
         // The capture: the shortest cut whose remainder matches `\s*#*$`, found from the end;
         // it holds at least one character.
         var cut = scalars.count
-        while cut > index, scalars[cut - 1] == "#" { cut -= 1 }  // lint:allow string-literal-compare the TS literals, compared as recorded
+        while cut > index, scalars[cut - 1] == "#" { cut -= 1 }
         while cut > index, TextWhitespace.contains(scalars[cut - 1]) { cut -= 1 }
         return String(String.UnicodeScalarView(scalars[index..<max(cut, index + 1)]))
     }

@@ -270,7 +270,7 @@ struct PlannedRecurringPanel: View {
 
     @ViewBuilder private func patternActions(_ pattern: PlannedRecurringPattern) -> some View {
                     Button {
-                        Task { await model.track(pattern, strings: strings) }
+                        EventTask.start { await model.track(pattern, strings: strings) }
                     } label: {
                         Label(strings.t(.recurringTrack), systemImage: "plus")
                     }

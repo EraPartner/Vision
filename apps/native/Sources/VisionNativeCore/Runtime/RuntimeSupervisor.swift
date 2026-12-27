@@ -87,7 +87,7 @@ enum SupervisorQuit: Equatable, Sendable {
 /// Any step can end in `failed(reason)`; the backend it started is then stopped, and
 /// `launch()` may be called again (Retry). A quit during a
 /// launch does not wait for it: the launch is cancelled and stops at its next phase.
-public actor RuntimeSupervisor: BackupSettingsStore {
+public actor RuntimeSupervisor: BackupSettingsStore, Sendable {
     private let configuration: SupervisorConfiguration
     private let dependencies: RuntimeDependencies
     private let instanceLock: any InstanceLocking

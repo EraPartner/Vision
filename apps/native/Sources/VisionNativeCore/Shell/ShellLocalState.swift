@@ -6,7 +6,7 @@ public import Foundation
 ///
 /// A restore or a reload pauses it: accepted writes finish, new ones wait. They go ahead when the
 /// same screens resume, and fail when new screens take over.
-@MainActor public final class ShellLocalState {
+@MainActor public final class ShellLocalState: Sendable {
     private enum Phase {
         /// The storage is not open yet.
         case waiting
@@ -111,7 +111,7 @@ public import Foundation
                 }
             }
         } onCancel: {
-            Task { @MainActor in self.heldWrites.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
+            EventTask.start { self.heldWrites.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
         }
     }
 

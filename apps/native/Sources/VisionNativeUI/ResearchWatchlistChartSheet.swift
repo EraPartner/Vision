@@ -40,9 +40,9 @@ struct ResearchWatchlistChartSheet: View {
                     }
                     VisionSegmentedControl(
                         selection: Binding(
-                            get: { model.range }, set: { range in Task { await model.selectRange(range) } }),
+                            get: { model.range }, set: { range in EventTask.start { await model.selectRange(range) } }),
                         values: ResearchWatchlistRange.allCases,
-                        title: { strings.t("research.range." + $0.rawValue) }
+                        title: { strings.t(.researchRange, of: $0.rawValue) }
                     ).accessibilityLabel(strings.t(.researchBuilderRange))
                     if model.isChartLoading {
                         ProgressView().frame(maxWidth: .infinity).frame(height: 320)
@@ -145,7 +145,7 @@ struct ResearchWatchlistChartSheet: View {
         strings.t(.commonEdit) + ": " + strings.t(.watchlistChartTargetPrice) + ", " + item.name + " ("
             + (item.symbol ?? "") + ")"
     }
-    private func save() { Task { await model.saveTarget(numberFormat: shell.settings.numberFormat) } }
+    private func save() { EventTask.start { await model.saveTarget(numberFormat: shell.settings.numberFormat) } }
 }
 
 private struct ResearchWatchlistPriceChart: View {
@@ -352,8 +352,7 @@ private struct ResearchWatchlistPriceChart: View {
                     .annotation(position: .top, alignment: .trailing) {
                         Text(
                             shell.strings.t(
-                                "watchlistChart.targetLabel",
-                                [
+                                .watchlistChartTargetLabel, [
                                     "currency": item.currency.rawValue,
                                     "price": ResearchWatchlistUI.money(
                                         item.targetPrice, currency: item.currency, shell: shell),

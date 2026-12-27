@@ -21,7 +21,7 @@ import Synchronization
 /// `RepositoryChecks` adds the checks that are not about one line: the language safety settings are
 /// still on, and no two ADRs share a number. It also fails when two .swift files in one Sources or Tests target share a basename, which
 /// Xcode rejects with an error the CI build log does not show next to the module errors.
-public enum NativeLint {
+public enum NativeLint: Sendable {
     /// Every tree of Swift sources. A rule's scope picks the files it applies to.
     static let scannedDirectories = [
         "apps/native/Sources", "apps/native/VisionNative", "apps/native/Tests", "apps/native/Tools/Sources",
@@ -100,7 +100,13 @@ public enum NativeLint {
         for (index, comment) in lexed.comments.enumerated() {
             if let rule = allowedRule(comment) { unusedAllows[index] = rule }
         }
-        var rawLines: [Substring]?
+        var rawLines: [ArraySlice<UInt8>]?
+        func rawLine(_ index: Int) -> ArraySlice<UInt8>? {
+            let lines = rawLines ?? source.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            rawLines = lines
+            return index < lines.count ? lines[index] : nil
+        }
+        var requiredDefaults: Set<Int>?
         var hits: [Hit] = []
         for (index, line) in lexed.code.enumerated() where !isBlank(line) {
             var code: String?
@@ -108,14 +114,19 @@ public enum NativeLint {
                 let text = code ?? String(decoding: line, as: UTF8.self)
                 code = text
                 guard rule.matches(text, file) else { continue }
+                if rule.id == switchDefaultRule {
+                    let required = requiredDefaults ?? SwitchDefaults.required(in: lexed.code)
+                    requiredDefaults = required
+                    if required.contains(index) { continue }
+                }
+                if rule.id == stringCompareRule, let raw = rawLine(index), !WordLiterals.compared(in: line, raw: raw) {
+                    continue
+                }
                 if let allowance = allowance(lexed, index, rule.id) {
                     unusedAllows[allowance] = nil
                     continue
                 }
-                if rawLines == nil {
-                    rawLines = String(decoding: source, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
-                }
-                let raw = rawLines.flatMap { index < $0.count ? String($0[index]) : nil } ?? ""
+                let raw = rawLine(index).map { String(decoding: $0, as: UTF8.self) } ?? ""
                 hits.append(Hit(
                     rule: rule.id, file: file, line: index + 1,
                     text: raw.trimmingCharacters(in: .whitespacesAndNewlines)))
@@ -233,12 +244,12 @@ public enum NativeLint {
         a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending
     }
 
-    public static func formatBaseline(_ counts: Counts) -> String {
+    public static func formatBaseline(_ counts: Counts, rules: [LintRule] = lintRules) -> String {
         var lines = [
             "# Ratchet baseline for vision-native-lint (apps/native/Tools): rule<TAB>file<TAB>count.",
             "# Counts may only go down. Lower them with: swift run --package-path apps/native/Tools vision-native-lint --update-baseline",
         ]
-        for rule in lintRules where rule.kind == .ratchet {
+        for rule in rules where rule.kind == .ratchet {
             let files = (counts[rule.id] ?? [:]).sorted { localeOrder($0.key, $1.key) }
             for (file, n) in files where n > 0 { lines.append("\(rule.id)\t\(file)\t\(n)") }
         }
@@ -246,15 +257,15 @@ public enum NativeLint {
     }
 
     /// Human readable failures: strict hits, and ratchet rules whose total rose.
-    public static func evaluate(_ hits: [Hit], baseline: Counts) -> [String] {
+    public static func evaluate(_ hits: [Hit], baseline: Counts, rules: [LintRule] = lintRules) -> [String] {
         var failures: [String] = []
-        let kinds = Dictionary(uniqueKeysWithValues: lintRules.map { ($0.id, $0.kind) })
+        let kinds = Dictionary(uniqueKeysWithValues: rules.map { ($0.id, $0.kind) })
         for hit in hits where kinds[hit.rule] == .strict {
             failures.append(
                 "\(hit.file):\(hit.line): [\(hit.rule)] \(hit.text)\n    fix it or add \"// lint:allow \(hit.rule) <reason>\"")
         }
         let current = countHits(hits)
-        for rule in lintRules where rule.kind == .ratchet {
+        for rule in rules where rule.kind == .ratchet {
             let now = ruleTotal(current, rule.id)
             let was = ruleTotal(baseline, rule.id)
             if now <= was { continue }
@@ -340,7 +351,7 @@ public enum NativeLint {
 
     /// Lints the repository at `repo`. `--update-baseline` lowers the baseline first;
     /// `--init-baseline` writes the current counts as the baseline (for a deliberate re-scope).
-    public static func run(repo: String, arguments: [String]) throws -> Report {
+    public static func run(repo: String, arguments: [String], rules: [LintRule] = lintRules) throws -> Report {
         let files = scannedDirectories.flatMap { swiftFiles(below: path(repo, $0)) }
         var scans = try scanFiles(
             files, relativeTo: repo, sql: SQLDecimalRule(migrations: path(repo, "db/migrations")))
@@ -349,22 +360,22 @@ public enum NativeLint {
         let baselinePath = path(repo, baselineFile)
         let current = countHits(hits)
         if arguments.contains("--init-baseline") {
-            try writeFile(baselinePath, formatBaseline(current))
+            try writeFile(baselinePath, formatBaseline(current, rules: rules))
         }
         guard let data = FileManager.default.contents(atPath: baselinePath) else {
             throw ToolError("cannot read \(baselinePath)")
         }
         var baseline = try parseBaseline(String(decoding: data, as: UTF8.self))
         if arguments.contains("--update-baseline") {
-            let text = formatBaseline(lowerBaseline(baseline, current: current))
+            let text = formatBaseline(lowerBaseline(baseline, current: current), rules: rules)
             try writeFile(baselinePath, text)
             baseline = try parseBaseline(text)
         }
         let failures =
             duplicateBasenames(roots: targetRoots.map { path(repo, $0) }, relativeTo: repo)
-            + evaluate(hits, baseline: baseline)
+            + evaluate(hits, baseline: baseline, rules: rules)
             + RepositoryChecks.failures(repo: repo)
-        let summary = lintRules.filter { $0.kind == .ratchet }.map {
+        let summary = rules.filter { $0.kind == .ratchet }.map {
             "\($0.id): \(ruleTotal(current, $0.id)) (baseline \(ruleTotal(baseline, $0.id)))"
         }
         return Report(failures: failures, hits: hits, summary: summary)

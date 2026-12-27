@@ -11,7 +11,7 @@ import VisionNativeCore
 /// TypeScript side; the recorded scenarios of `parity/plans/inflation-rates.jsonl` pin each
 /// layer. The warn throttle (`logStatbelFallbackWarning`) only shapes log output, so it
 /// stays on Bun's side of the port.
-public enum BelgianInflationService {
+public enum BelgianInflationService: Sendable {
     /// `STATBEL_REQUEST_TIMEOUT_MS`, as `AbortSignal.timeout`'s seconds.
     static let requestTimeout: TimeInterval = 10
 

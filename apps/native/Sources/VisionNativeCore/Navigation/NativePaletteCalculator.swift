@@ -5,7 +5,7 @@ public import Foundation
 /// currency conversion. The arithmetic accepts exactly what the source's guarded
 /// `new Function("return (…)")` evaluation accepts for the characters its pattern admits,
 /// including JavaScript's `**`, comma operator and block comments.
-public enum NativePaletteCalculator {
+public enum NativePaletteCalculator: Sendable {
     public struct FXQuery: Equatable, Sendable {
         public let amount: Double
         public let from: CurrencyCode
@@ -265,7 +265,7 @@ public enum NativePaletteCalculator {
                 guard let inner = parseComma(), current == .close else { return nil }
                 position += 1
                 value = inner
-            default:
+            case nil, .plus?, .minus?, .star?, .slash?, .power?, .comma?, .close?:
                 return nil
             }
             // `2(3)` or `(2)(3)`: a call on a number throws.
@@ -284,7 +284,7 @@ public enum NativePaletteCalculator {
 
 /// The palette's rate reads: `fetchQuery` on the shared exchange-rate key with a 10-minute
 /// stale time, the last answer kept after a failed refetch, overlapping reads joined.
-public actor NativePaletteRates {
+public actor NativePaletteRates: Sendable {
     private let load: @Sendable () async throws -> OpenAPI.ExchangeRates
     private let now: @Sendable () -> Date
     private var cached: (value: OpenAPI.ExchangeRates, at: Date)?

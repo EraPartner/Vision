@@ -38,7 +38,7 @@ struct ResearchChartBuilderSearchView: View {
                     if count == 0 && !model.isTickerSearching && !model.isMacroSearching {
                         Text(
                             strings.t(
-                                model.searchError != nil || model.searchMeta?.source == "unavailable"
+                                model.searchError != nil || model.searchMeta?.isUnavailable == true
                                     ? "research.searchFailed" : "research.noResults")
                         ).font(.visionCallout).foregroundStyle(theme.secondaryLabel).padding(12)
                     }

@@ -529,7 +529,7 @@ enum AdminDatabaseArea {
                 throw invalidInput(kind, value)
             }
             n = parsed
-        default:
+        case .null, .bool, .array, .object:
             throw invalidInput(kind, value)
         }
         let bounds: (Int64, Int64) =
@@ -562,7 +562,7 @@ enum AdminDatabaseArea {
             if trueWords.contains(word) { return .number(1) }
             if falseWords.contains(word) { return .number(0) }
             throw invalidInput(.boolean, value)
-        default:
+        case .null, .array, .object:
             throw invalidInput(.boolean, value)
         }
     }
@@ -619,7 +619,7 @@ enum AdminDatabaseArea {
                     throw invalidInput(kind, value)
                 }
                 n = NumberText.fromString(text)
-            default:
+            case .null, .bool, .array, .object:
                 throw invalidInput(kind, value)
             }
             guard n.isFinite else { throw invalidInput(kind, value) }
@@ -654,7 +654,7 @@ enum AdminDatabaseArea {
             return "vision_ts(\(placeholder))"
         case .date:
             return "ts_date(\(placeholder))"
-        default:
+        case nil, .integer?, .bigint?, .real?, .text?, .boolean?, .json?, .array?, .uuid?, .other?:
             return placeholder
         }
     }
@@ -695,7 +695,7 @@ extension AdminDatabaseArea {
         switch value {
         case .string(let text): return text
         case .array, .object: return value.jsonText
-        default: return value.wireString
+        case .null, .bool, .number: return value.wireString
         }
     }
 
@@ -1084,7 +1084,7 @@ extension AdminDatabaseArea {
             return .string(String(try row.int64(column)))
         case .date:
             return .string(try row.text(column))
-        default:
+        case .integer, .real, .decimal, .text, .uuid, .other:
             switch value {
             case .integer(let number): return .int(Int(number))
             case .real(let number): return .double(number)
@@ -1305,7 +1305,7 @@ extension AdminDatabaseArea {
         switch value {
         case .string(let text)?: return text
         case .number(let number)?: return SQLArguments.wireText(number)
-        default: return value?.jsonText ?? "undefined"
+        case nil, .null?, .bool?, .array?, .object?: return value?.jsonText ?? "undefined"
         }
     }
 
@@ -1765,7 +1765,7 @@ enum AdminVacuumBody {
                 issues.append("table: Too small: expected array to have >=1 items")
             }
             throw BackendHTTPError.validation(issues.joined(separator: "; "))
-        default:
+        case .bool, .number, .object:
             throw BackendHTTPError.validation(
                 "table: Invalid input: expected string, received \(table.validationTypeName)")
         }
@@ -1806,7 +1806,7 @@ enum AdminMutateBody {
         ValidationCheck(when: nil) { value in
             switch value {
             case nil, .string?, .number?: return []
-            default:
+            case .null?, .bool?, .array?, .object?:
                 return [
                     ValidationIssue(
                         message: "Invalid input: expected string, received "

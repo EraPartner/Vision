@@ -24,7 +24,7 @@ public enum BankImportDetection: Equatable, Sendable {
 
 /// `bankImportDetection.ts`: the signatures the backend adapters' `detect` share, read from
 /// the decoded head of a file, and the saved-parser column check.
-public enum BankImportDetector {
+public enum BankImportDetector: Sendable {
     /// `BANK_DETECTION_PEEK_BYTES`: covers every signature.
     public static let peekBytes = 65_536
     private static let belfiusMinimumFields = 12

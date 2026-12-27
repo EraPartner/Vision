@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// The parts a block is drawn with, each of which stays on one page.
-struct NativeReportBlockLayout {
+struct NativeReportBlockLayout: Sendable {
     let writer: NativeReportWriter
     let measuring: any NativeReportTextMeasuring
 

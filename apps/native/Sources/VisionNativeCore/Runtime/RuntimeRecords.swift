@@ -2,7 +2,7 @@ public import Foundation
 
 /// `runtime-state.json`, the runtime marker (`readState`, `writeState` and
 /// `assertNativeActive` in `packaging/electron/runtime/native.ts`).
-public enum RuntimeMarker {
+public enum RuntimeMarker: Sendable {
     /// `{ version: 1, runtimeId, ...current, ...set, updatedAt }`, minus `remove`
     /// (the keys the Electron runtime sets to `undefined`).
     public static func merged(
@@ -32,7 +32,7 @@ public enum RuntimeMarker {
 }
 
 /// `backend.pid.json`.
-public enum PIDRecord {
+public enum PIDRecord: Sendable {
     /// `probeableProcessId`: an integer above 1, never a group or `init`.
     public static func probeablePID(_ value: JSONValue?) -> Int32? {
         guard let pid = value?.intValue, pid > 1, pid <= Int(Int32.max) else { return nil }
@@ -65,7 +65,7 @@ public enum PIDRecord {
 }
 
 /// Why the backend stopped during start-up.
-public enum BackendStartupFailure {
+public enum BackendStartupFailure: Sendable {
     /// The backend could not copy the database before migrating it (ADR-242/263); the
     /// shell wraps the message in `app.preMigrationBackupFailed`.
     public static let preMigrationBackupFailedCode = "PRE_MIGRATION_BACKUP_FAILED"

@@ -72,7 +72,7 @@ public struct PortfolioTaxAdjustmentDraft: Equatable, Sendable, Identifiable {
                     options: .regularExpression) != nil
             else { return nil }
             return Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX"))
-        default: return nil
+        case nil, .null?, .array?, .object?: return nil
         }
     }
     /// A taxes or fees entry that does not read as a number in the chosen format: saving it

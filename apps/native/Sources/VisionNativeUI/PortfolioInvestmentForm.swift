@@ -65,8 +65,7 @@ struct PortfolioInvestmentForm: View {
                 : (typeSelection
                     ? strings.t(.addInvChooseType)
                     : strings.t(
-                        "addInv.assetTitle",
-                        ["assetClass": strings.t("portfolio.assetClass." + (draft?.assetClass?.rawValue ?? ""))])),
+                        .addInvAssetTitle, ["assetClass": strings.t(.portfolioAssetClass, of: draft?.assetClass?.rawValue ?? "")])),
             description: typeSelection ? strings.t(.addInvChooseTypeDesc) : nil,
             closeLabel: strings.t(.commonClose), onClose: { model.dismissEditor() }
         )
@@ -82,8 +81,8 @@ struct PortfolioInvestmentForm: View {
             ) {
                 ForEach(draft?.allowedAssetClasses ?? [], id: \.self) { value in
                     PortfolioAssetTypeTile(
-                        title: strings.t("portfolio.assetClass." + value.rawValue),
-                        detail: strings.t("addInv.desc." + value.rawValue),
+                        title: strings.t(.portfolioAssetClass, of: value.rawValue),
+                        detail: strings.t(.addInvDesc, of: value.rawValue),
                         symbol: value == .etf ? "chart.bar" : PortfolioOverviewAsset.symbol(value)
                     ) {
                         model.investmentDraft?.selectAssetClass(value)
@@ -174,8 +173,7 @@ struct PortfolioInvestmentForm: View {
     @ViewBuilder private var initialPurchase: some View {
         Toggle(
             strings.t(
-                "addInv.initial.label",
-                [
+                .addInvInitialLabel, [
                     "txType": strings.t(
                         realEstate
                             ? "addInv.initial.purchase"
@@ -187,8 +185,7 @@ struct PortfolioInvestmentForm: View {
         ).toggleStyle(.visionSwitch)
         Text(
             strings.t(
-                "addInv.initial.desc",
-                [
+                .addInvInitialDesc, [
                     "txWord": strings.t(
                         realEstate
                             ? "addInv.initial.purchaseWord"
@@ -303,7 +300,7 @@ struct PortfolioInvestmentForm: View {
     private func fieldLabel(_ key: String) -> some View {
         Text(strings.t(key)).font(.subheadline.weight(.medium)).foregroundStyle(theme.foreground)
     }
-    private func save() { Task { await model.saveEditor(strings: strings) } }
+    private func save() { EventTask.start { await model.saveEditor(strings: strings) } }
 }
 
 

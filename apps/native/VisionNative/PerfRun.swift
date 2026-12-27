@@ -22,7 +22,7 @@ final class PerfRun {
         defaults.removeObject(forKey: PerfRunSettings.directoryKey)
         let run = PerfRun(shell: shell, settings: settings)
         active = run
-        Task { await run.run() }
+        EventTask.start { await run.run() }
     }
 
     private struct Failure: Error {

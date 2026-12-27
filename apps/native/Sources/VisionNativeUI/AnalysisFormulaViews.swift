@@ -13,7 +13,6 @@ struct AnalysisFormulaEditorView: View {
         "IF", "COALESCE", "ABS", "ROUND", "YEAR", "MONTH", "DATEADD", "DATEDIFF", "SUM", "AVERAGE", "MIN", "MAX",
         "COUNT", "COUNTIF", "SUMIF", "MEDIAN", "STDEV", "VARIANCE", "NPV", "PV", "FV", "PMT",
     ]
-    private func t(_ key: String) -> String { shell.strings.t("analysis.ext.workbench." + key) }
     private func text(_ index: Int, _ key: String) -> Binding<String> {
         Binding(
             get: {
@@ -37,7 +36,7 @@ struct AnalysisFormulaEditorView: View {
                     } label: {
                         HStack {
                             Text(formulaLabel(index)).frame(maxWidth: .infinity, alignment: .leading)
-                            Text(t("option." + (model.draft.formulas[index]["scope"]?.stringValue ?? "row"))).font(
+                            Text(shell.strings.t(.analysisExtWorkbenchOption, of: model.draft.formulas[index]["scope"]?.stringValue ?? "row")).font(
                                 .visionCaption)
                         }
                     }
@@ -50,7 +49,7 @@ struct AnalysisFormulaEditorView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .strokeBorder(theme.border.opacity(0.6)))
             }
-            Button(t("addFormula")) {
+            Button(shell.strings.t(.analysisExtWorkbenchAddFormula)) {
                 let index = model.draft.formulas.count
                 model.draft.addFormula()
                 active = index
@@ -63,20 +62,20 @@ struct AnalysisFormulaEditorView: View {
             if model.previewBusy {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(t("previewLoading"))
+                    Text(shell.strings.t(.analysisExtWorkbenchPreviewLoading))
                 }
             }
             if let error = model.previewError {
                 HStack(alignment: .top) {
-                    Text(t("previewFailed") + ": " + error).foregroundStyle(theme.destructive).textSelection(.enabled)
+                    Text(shell.strings.t(.analysisExtWorkbenchPreviewFailed) + ": " + error).foregroundStyle(theme.destructive).textSelection(.enabled)
                     Spacer()
-                    Button(t("retryPreview")) { model.retryPreview() }
+                    Button(shell.strings.t(.analysisExtWorkbenchRetryPreview)) { model.retryPreview() }
                         .buttonStyle(.visionOutline).controlSize(.small)
                 }
             }
             if let preview = model.preview { AnalysisWorkbenchReportView(output: preview, model: model, shell: shell) }
             if !model.draft.formulas.isEmpty {
-                Button(t("applyFormulas")) { Task { await model.run(apply: true) } }
+                Button(shell.strings.t(.analysisExtWorkbenchApplyFormulas)) { EventTask.start { await model.run(apply: true) } }
                     .buttonStyle(.visionPrimary).disabled(!model.canApplyFormulas)
             }
         }
@@ -85,7 +84,7 @@ struct AnalysisFormulaEditorView: View {
         let item = model.draft.formulas[index]
         let label = item["label"]?.stringValue ?? ""
         let id = item["id"]?.stringValue ?? ""
-        return !label.isEmpty ? label : !id.isEmpty ? id : t("formula")
+        return !label.isEmpty ? label : !id.isEmpty ? id : shell.strings.t(.analysisExtWorkbenchFormula)
     }
     @ViewBuilder private func editor(_ index: Int) -> some View {
         AnalysisWorkbenchTextField(key: "label", value: text(index, "label"), shell: shell)
@@ -93,10 +92,10 @@ struct AnalysisFormulaEditorView: View {
             key: "scope", value: text(index, "scope"), choices: ["row", "summary"], shell: shell, clearable: false,
             segmented: true)
         VStack(alignment: .leading, spacing: 4) {
-            Text(t("expression")).font(.visionCallout)
-            TextField(t("expression"), text: text(index, "expression")).textFieldStyle(.vision)
+            Text(shell.strings.t(.analysisExtWorkbenchExpression)).font(.visionCallout)
+            TextField(shell.strings.t(.analysisExtWorkbenchExpression), text: text(index, "expression")).textFieldStyle(.vision)
                 .font(.visionBody.monospaced()).focused($focusedExpression, equals: index)
-            Menu(t("insertField")) {
+            Menu(shell.strings.t(.analysisExtWorkbenchInsertField)) {
                 ForEach(model.columns, id: \.id) { column in
                     Button("row." + column.id) { insert("row." + column.id, separated: true) }
                 }
@@ -111,31 +110,32 @@ struct AnalysisFormulaEditorView: View {
             }
         }
         let scope = model.draft.formulas[index]["scope"]?.stringValue ?? "row"
-        Text(t("scopeHelp." + scope)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+        Text(shell.strings.t(.analysisExtWorkbenchScopeHelp, of: scope)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
         if text(index, "expression").wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            // lint:allow string-literal-compare a formula's scope as the draft document spells it
             scope == "row", let field = model.starterField
         {
-            Button(t("startWithField") + " · " + model.fieldLabel(field.id, strings: shell.strings)) {
+            Button(shell.strings.t(.analysisExtWorkbenchStartWithField) + " · " + model.fieldLabel(field.id, strings: shell.strings)) {
                 text(index, "expression").wrappedValue = "row." + field.id
                 focusedExpression = index
             }.buttonStyle(.visionOutline).controlSize(.small)
         }
-        DisclosureGroup(t("technicalDetails")) {
+        DisclosureGroup(shell.strings.t(.analysisExtWorkbenchTechnicalDetails)) {
             AnalysisWorkbenchTextField(key: "id", value: text(index, "id"), shell: shell).padding(.top, 8)
         }
-        Button(t("remove"), role: .destructive) { model.draft.formulas.remove(at: index) }
+        Button(shell.strings.t(.analysisExtWorkbenchRemove), role: .destructive) { model.draft.formulas.remove(at: index) }
             .buttonStyle(.visionOutline).controlSize(.small)
     }
     private var fieldInsertion: some View {
-        DisclosureGroup(t("insertField")) {
+        DisclosureGroup(shell.strings.t(.analysisExtWorkbenchInsertField)) {
             VStack(alignment: .leading, spacing: 8) {
-                TextField(t("searchFields"), text: $fieldSearch).textFieldStyle(.vision)
+                TextField(shell.strings.t(.analysisExtWorkbenchSearchFields), text: $fieldSearch).textFieldStyle(.vision)
                 let query = fieldSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let matching = model.columns.filter {
                     (model.fieldLabel($0.id, strings: shell.strings) + " " + $0.id).lowercased().contains(query)
                 }
                 if matching.isEmpty {
-                    Text(t(model.columns.isEmpty ? "fieldsNeedResult" : "noMatchingFields")).foregroundStyle(
+                    Text(shell.strings.t(model.columns.isEmpty ? .analysisExtWorkbenchFieldsNeedResult : .analysisExtWorkbenchNoMatchingFields)).foregroundStyle(
                         theme.secondaryLabel)
                 }
                 ScrollView {
@@ -159,7 +159,7 @@ struct AnalysisFormulaEditorView: View {
         }
     }
     private var functionInsertion: some View {
-        DisclosureGroup(t("functionsHelp")) {
+        DisclosureGroup(shell.strings.t(.analysisExtWorkbenchFunctionsHelp)) {
             VStack(alignment: .leading, spacing: 8) {
                 AnalysisWorkbenchPicker(
                     key: "function",
@@ -170,14 +170,15 @@ struct AnalysisFormulaEditorView: View {
                             selectedFunction = function
                             insert(function + "(")
                         }), choices: Self.functions, shell: shell, labels: { $0 })
-                Text(t("help")).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                Text(shell.strings.t(.analysisExtWorkbenchHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if !selectedFunction.isEmpty {
                     Text(
                         selectedFunction + ": "
-                            + t(
+                            + shell.strings.t(
                                 ["MEDIAN", "STDEV", "VARIANCE"].contains(selectedFunction)
-                                    ? "statisticsHelp"
-                                    : ["NPV", "PV", "FV", "PMT"].contains(selectedFunction) ? "financialHelp" : "help")
+                                    ? .analysisExtWorkbenchStatisticsHelp
+                                    : ["NPV", "PV", "FV", "PMT"].contains(selectedFunction)
+                                        ? .analysisExtWorkbenchFinancialHelp : .analysisExtWorkbenchHelp)
                     )
                     .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }

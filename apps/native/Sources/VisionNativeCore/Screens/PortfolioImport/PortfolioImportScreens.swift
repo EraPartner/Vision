@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioImportScreens {
+public final class PortfolioImportScreens: Sendable {
     public let advanced: PortfolioImportParserModel
     public let session: PortfolioImportSessionModel
     public var staging: PortfolioImportSessionModel { session }

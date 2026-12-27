@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeCommandPaletteModel {
+@MainActor @Observable public final class NativeCommandPaletteModel: Sendable {
     public private(set) var isOpen = false
     public var query = "" { didSet { if query != oldValue { schedule() } } }
     public private(set) var recipients: [OpenAPI.Recipient] = []

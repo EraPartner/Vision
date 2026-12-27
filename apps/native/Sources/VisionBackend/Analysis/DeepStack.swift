@@ -14,6 +14,7 @@ enum DeepStack {
 
     static func run<Value: Sendable>(megabytes: Int = 16, _ body: @escaping @Sendable () throws -> Value) throws -> Value {
         let outcome = Outcome<Value>()
+        // lint:allow raw-lock the caller sleeps until the thread ends, which a Mutex cannot do
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
             let result = Result { try body() }

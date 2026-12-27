@@ -366,6 +366,7 @@ enum SettingSchemas {
             if let partner, !known.contains(partner) {
                 issues.append(ValidationIssue(path: path, message: "unknown partner"))
             }
+            // lint:allow string-literal-compare the event kind as the settings document stores it
             if event["kind"]?.stringValue == "death", !event.has("partnerId") {
                 issues.append(ValidationIssue(path: path, message: "a death event names the deceased partner"))
             }

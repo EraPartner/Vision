@@ -2521,13 +2521,14 @@ and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); 
 share a basename.
 
 The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
-and checks that no target lost its safety settings (ADR-290). `apps/native/AGENTS.md` lists the rules.
+and checks that no target lost its safety settings (ADR-290). No rule has counted exceptions: each one has
+its reason beside it (ADR-303). `apps/native/AGENTS.md` lists the rules.
 A discarded error (`_ = try?`, a bare `try?`, `catch {}`) and a database read behind `try?` are refused: optional work runs in
 `DiagnosticLog.shared.attempt(_:_:)`, which writes the failure to `main.log`. When SQLite ends a whole
 transaction by itself, `BackendSession` refuses every later statement of that transaction's body.
 
 The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
-`swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the
+`swift run --package-path apps/native/Tools vision-native-lint` locally; the
 pre-commit hook runs it too. The old `Native (macOS)` job,
 the Electron-reader `native-interop` job and the audit fixtures were retired with the first port
 (ADR-214); `NativeInteropExportTests` still writes plain and v2-encrypted bundles when
@@ -3452,7 +3453,7 @@ builds without a payload. `--copy-real-data` (standard variant) runs `vision-nat
 The Swift developer tools are a separate SwiftPM package so app builds do not compile them:
 
 ```bash
-swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]
+swift run --package-path apps/native/Tools vision-native-lint
 swift run --package-path apps/native/Tools vision-native-data <copy-real|demo-sync|compare|demo-reset> [--execute]
 swift test --package-path apps/native/Tools
 ```

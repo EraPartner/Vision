@@ -217,7 +217,7 @@ final class LedgerFollowUps: Sendable {
     /// at once instead of at the next start (A02-1).
     func completeRates() {
         guard let rates else { return }
-        _ = Task<Void, Never> {
+        _ = Task<Void, Never> {  // lint:allow fire-and-forget-task the import has answered; the rates come after it
             // The amounts of the imported rows are on the screen already, without these rates.
             await DataChanges.$behindTheScreen.withValue(true) {
                 let feeds = FxHistoricalCache()

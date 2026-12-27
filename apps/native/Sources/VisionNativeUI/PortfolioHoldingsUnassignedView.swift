@@ -32,17 +32,17 @@ struct PortfolioHoldingsUnassignedView: View {
                         }
                     } else if loadFailed {
                         Text(strings.t(.portfolioUnassignedLotsLoadFailed)).foregroundStyle(theme.warning)
-                        Button(strings.t(.commonRetry)) { Task { await load() } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await load() } }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     } else if history == nil {
-                        Button(strings.t(.portfolioAssignLotsReviewTitle)) { Task { await load() } }
+                        Button(strings.t(.portfolioAssignLotsReviewTitle)) { EventTask.start { await load() } }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     } else if !ids.isEmpty {
                         callout
                         if let error = editing.error { Text(error).foregroundStyle(theme.destructive) }
                         if let error = editing.brokersError ?? editing.brokerHistoryError {
                             Text(error).foregroundStyle(theme.warning)
-                            Button(strings.t(.commonRetry)) { Task { await editing.loadOptions() } }
+                            Button(strings.t(.commonRetry)) { EventTask.start { await editing.loadOptions() } }
                                 .buttonStyle(.visionOutline).controlSize(.small)
                         }
                     }
@@ -56,7 +56,7 @@ struct PortfolioHoldingsUnassignedView: View {
                                 editing.brokersError == nil, !editing.brokerHistoryLoading,
                                 editing.brokerHistoryError == nil
                             else { return }
-                            Task {
+                            EventTask.start {
                                 if await editing.assignUnassignedLots(
                                     investmentId: holding.id, completeHistory: history, historyComplete: true,
                                     brokerId: broker)

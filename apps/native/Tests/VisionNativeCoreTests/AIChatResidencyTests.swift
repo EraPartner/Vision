@@ -21,6 +21,7 @@ struct AIChatResidencyTests {
         residency.isForeground = false
         await gate.tick()
         await gate.waitUntilSleeping(1)
+        // lint:allow test-sleep a check that nothing warms in the background
         try? await Task.sleep(for: .milliseconds(30))
         #expect(await service.warms == ["m"])
         residency.isForeground = true
@@ -34,6 +35,7 @@ struct AIChatResidencyTests {
         residency.update(model: "m", ollamaOK: true)
         await gate.waitUntilSleeping(1)
         residency.stop()
+        // lint:allow test-sleep a check that nothing is released
         try? await Task.sleep(for: .milliseconds(30))
         #expect(await service.releases.isEmpty && residency.target == nil)
 
@@ -45,6 +47,7 @@ struct AIChatResidencyTests {
         await eventually { await service.releases == ["m"] }
         // The cancelled loop does not warm again.
         await gate.tick()
+        // lint:allow test-sleep a check that nothing warms again
         try? await Task.sleep(for: .milliseconds(30))
         #expect(await service.warms == ["m"])
     }
@@ -79,6 +82,7 @@ struct AIChatResidencyTests {
         residency.update(model: nil, ollamaOK: true)
         residency.update(model: "m", ollamaOK: false)
         #expect(residency.target == nil)
+        // lint:allow test-sleep a check that nothing is asked, warmed or released
         try? await Task.sleep(for: .milliseconds(30))
         #expect(await gate.requested.isEmpty)
         #expect(await service.warms.isEmpty)
@@ -159,12 +163,8 @@ struct AIChatResidencyTests {
         return (service, gate, AIChatResidency(service: service, sleep: { try await gate.sleep($0) }))
     }
 
-    private func eventually(_ condition: @escaping () async -> Bool) async {
-        for _ in 0..<400 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("condition not reached")
+    private func eventually(_ condition: () async -> Bool) async {
+        #expect(await becomesTrue(condition))
     }
 }
 
@@ -197,10 +197,7 @@ private actor SleepGate {
         waiters.removeFirst().continuation.resume()
     }
     func waitUntilSleeping(_ count: Int) async {
-        for _ in 0..<400 {
-            if waiters.count >= count { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        _ = await becomesTrue { waiters.count >= count }
     }
 }
 

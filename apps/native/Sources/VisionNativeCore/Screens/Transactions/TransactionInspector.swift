@@ -29,7 +29,7 @@ public enum TransactionDetailField: String, CaseIterable, Sendable {
 /// row.
 @MainActor
 @Observable
-public final class TransactionInspectorModel: Identifiable {
+public final class TransactionInspectorModel: Identifiable, Sendable {
     public let id: TransactionID
     public private(set) var editingField: TransactionDetailField?
     /// Escape can arrive through the still-focused table row while a rule is being edited.
@@ -43,7 +43,6 @@ public final class TransactionInspectorModel: Identifiable {
     public func submitRule(_ write: @escaping @MainActor (CategoryID?) async -> Void) {
         guard ruleWrite == nil, rulePayee != nil else { return }
         ruleFailed = false
-        // lint:allow fire-and-forget-task a submitted write must finish; `ruleWrite` holds it
         ruleWrite = Task { [ruleCategory] in
             defer { ruleWrite = nil }
             await write(ruleCategory)
@@ -243,7 +242,7 @@ public final class TransactionInspectorModel: Identifiable {
 /// panel. Delete asks first.
 @MainActor
 @Observable
-public final class TransactionAttachmentsModel {
+public final class TransactionAttachmentsModel: Sendable {
     public let transactionId: TransactionID
     /// `nil` until the first answer.
     public private(set) var items: [OpenAPI.Attachment]?

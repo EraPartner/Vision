@@ -119,7 +119,7 @@ enum URLSafety {
         var scalars = Array(rawURL.unicodeScalars)
         while let first = scalars.first, first.value <= 0x20 { scalars.removeFirst() }
         while let last = scalars.last, last.value <= 0x20 { scalars.removeLast() }
-        scalars.removeAll { $0 == "\t" || $0 == "\n" || $0 == "\r" }  // lint:allow string-literal-compare the WHATWG URL parser's tab and newline set
+        scalars.removeAll { $0 == "\t" || $0 == "\n" || $0 == "\r" }
         var text = ""
         text.unicodeScalars.append(contentsOf: scalars)
         return text
@@ -142,7 +142,7 @@ enum URLSafety {
 
         // `URL.hostname` keeps IPv6 brackets only in `host` (percent-encoded form); the literal
         // is the host without them.
-        let literal = (host.first == "[") && (host.last == "]")  // lint:allow string-literal-compare the brackets an IPv6 literal carries
+        let literal = (host.first == "[") && (host.last == "]")
             ? String(host.dropFirst().dropLast()) : host
         if ipKind(literal) != 0 {
             if isBlockedAddress(literal) {

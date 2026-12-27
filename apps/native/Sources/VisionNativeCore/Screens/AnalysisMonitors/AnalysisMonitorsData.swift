@@ -176,7 +176,7 @@ public struct AnalysisMonitorDossier: Codable, Equatable, Sendable, Identifiable
     }
 }
 
-public enum AnalysisMonitorPresentation {
+public enum AnalysisMonitorPresentation: Sendable {
     /// A watched value; any of them can be an amount, so "Hide balances" masks it.
     public static func value(_ text: String?) -> String { text.map { BalancePrivacy.amount($0) } ?? "—" }
     public static let reasonCodes: Set<String> = [
@@ -189,7 +189,7 @@ public enum AnalysisMonitorPresentation {
         "monitor-check-failed",
     ]
     public static func reason(_ code: String?, fallback: String, strings: any Localizing) -> String {
-        code.flatMap { reasonCodes.contains($0) ? strings.t("monitors.reason.\($0)") : nil } ?? fallback
+        code.flatMap { reasonCodes.contains($0) ? strings.t(.monitorsReason, of: $0) : nil } ?? fallback
     }
     public static func dateTime(_ raw: String?) -> String {
         guard let raw, let date = VisionFormat.parseTimestamp(raw) else { return "—" }

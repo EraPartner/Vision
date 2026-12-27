@@ -29,7 +29,7 @@ struct AIChatConversationRail: View {
                 Text(strings.t(.aiChatConversations)).font(.headline).foregroundStyle(theme.secondaryLabel)
                 Spacer()
                 Button {
-                    Task {
+                    EventTask.start {
                         if await model.create() != nil { didSelect?() }
                     }
                 } label: {
@@ -54,7 +54,7 @@ struct AIChatConversationRail: View {
                     ForEach(model.conversations) { conversation in
                         HStack(spacing: 6) {
                             Button {
-                                Task { await model.select(id: conversation.id) }
+                                EventTask.start { await model.select(id: conversation.id) }
                                 didSelect?()
                             } label: {
                                 let active = model.selectedID == conversation.id
@@ -90,7 +90,7 @@ struct AIChatConversationRail: View {
                     }
                     if model.hasMore {
                         Button(strings.t(model.isLoadingMore ? "aiChat.loading" : "aiChat.loadMore")) {
-                            Task { await model.loadMore() }
+                            EventTask.start { await model.loadMore() }
                         }
                         .buttonStyle(.vision(.ghost, size: .sm)).disabled(model.isLoadingMore).frame(maxWidth: .infinity)
                         .padding(10)
@@ -114,7 +114,7 @@ struct AIChatConversationRail: View {
                 VisionDialogAction(strings.t(.aiChatDelete), role: .destructive) {
                     guard let target = deleteTarget else { return }
                     deleteTarget = nil
-                    Task { _ = await model.delete(id: target.id) }
+                    EventTask.start { _ = await model.delete(id: target.id) }
                 }
             }
     }
@@ -158,6 +158,6 @@ private struct AIChatRenameSheet: View {
     private func save() {
         let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !model.isRenaming else { return }
-        Task { if await model.rename(id: conversation.id, title: value) { dismiss() } }
+        EventTask.start { if await model.rename(id: conversation.id, title: value) { dismiss() } }
     }
 }

@@ -32,7 +32,7 @@ public enum RuntimeVerificationMode: String, Sendable, Equatable {
 /// migration runner, the database-file operations and the analysis sandbox run in the app
 /// process, and the app draws its own screens. It has no database server and no Chrome
 /// Headless Shell.
-public enum RuntimePayload {
+public enum RuntimePayload: Sendable {
     /// Development override: an absolute path to a prepared `native-runtime` directory.
     /// Honoured in Debug builds only.
     public static let environmentKey = "VISION_NATIVE_RUNTIME_DIR"
@@ -164,7 +164,7 @@ public enum RuntimePayload {
                     try visit(absolute, relative)
                 case .file?:
                     if relative != "manifest.json" { files.insert(relative) }
-                default:
+                case nil, .symlink?, .other?:
                     throw corrupt("Native runtime payload contains an unsupported entry: \(relative)")
                 }
             }
@@ -237,7 +237,7 @@ public enum RuntimePayload {
         switch marker["appVersion"] {
         case .null?: return appVersion == nil
         case .string(let recorded)?: return appVersion == recorded
-        default: return false
+        case nil, .bool?, .int?, .double?, .array?, .object?: return false
         }
     }
 

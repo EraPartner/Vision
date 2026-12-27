@@ -82,7 +82,7 @@ public struct NativeReportPreferences: Equatable, Sendable {
     }
 }
 
-public enum NativeReportForm {
+public enum NativeReportForm: Sendable {
     public static let currencies: [CurrencyCode] = [
         "EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN", "CZK",
     ].compactMap { CurrencyCode(rawValue: $0) }

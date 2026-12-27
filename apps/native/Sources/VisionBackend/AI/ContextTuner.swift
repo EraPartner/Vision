@@ -182,7 +182,7 @@ struct ContextTuner: Sendable {
             return numbers.max()
         case .number(let number):
             return number.isFinite && number > 0 ? number : nil
-        default:
+        case nil, .null?, .bool?, .string?, .object?:
             return nil
         }
     }

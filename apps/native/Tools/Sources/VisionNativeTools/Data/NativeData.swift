@@ -19,7 +19,7 @@ public import Foundation
 ///
 /// Runs on the Mac that has the apps installed. VISION_DATA_HOME overrides the home directory
 /// (tests).
-public enum NativeData {
+public enum NativeData: Sendable {
     public struct AppData: Equatable, Sendable {
         /// The app's name in /Applications and its Application Support folder.
         public let name: String
@@ -178,6 +178,7 @@ public enum NativeData {
         let to = try SQLiteFile(destination, mode: .create)
         try from.backup(into: to)
         let mode = try to.scalar("PRAGMA journal_mode = DELETE")
+        // lint:allow string-literal-compare SQLite's own word
         guard mode == "delete" else { throw ToolError("could not leave WAL mode (\(mode ?? "unknown"))") }
     }
 

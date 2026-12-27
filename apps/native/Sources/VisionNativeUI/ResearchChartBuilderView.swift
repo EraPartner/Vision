@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchChartBuilderView: View {
+public struct ResearchChartBuilderView: View, Sendable {
     @Bindable var model: ResearchChartBuilderModel
     let shell: NativeShellModel
     @State private var showsOptions = false
@@ -70,10 +70,10 @@ public struct ResearchChartBuilderView: View {
         ) {
             Menu {
                 Button(strings.t(.researchBuilderNewChart)) { model.requestNew() }
-                Button(strings.t(.researchBuilderCopyLink)) { Task { await model.copyShareLink() } }
+                Button(strings.t(.researchBuilderCopyLink)) { EventTask.start { await model.copyShareLink() } }
                 Divider()
                 Button(strings.t(.researchBuilderDeleteSavedLayout), role: .destructive) {
-                    Task { await model.deleteLayout() }
+                    EventTask.start { await model.deleteLayout() }
                 }.disabled(model.activeLayout == nil)
             } label: {
                 Image(systemName: "ellipsis")
@@ -97,7 +97,7 @@ public struct ResearchChartBuilderView: View {
                     model.storageStatus == .failed ? theme.destructive : theme.secondaryLabel)
             }.disabled(!controlsEnabled)
             if !model.isStorageLoaded && model.storageStatus == .failed {
-                Button(strings.t(.commonRetry)) { Task { await model.retryStorageLoad() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.retryStorageLoad() } }
                     .buttonStyle(.visionOutline)
             }
             DisclosureGroup(isExpanded: $showsOptions) {
@@ -158,13 +158,13 @@ public struct ResearchChartBuilderView: View {
                         model.state = candidate
                     }),
                 values: ResearchRangeOption.research.map(\.range),
-                title: { strings.t("research.range." + $0) }, size: .sm, compact: true
+                title: { strings.t(.researchRange, of: $0) }, size: .sm, compact: true
             ).fixedSize().accessibilityLabel(strings.t(.researchBuilderRange))
         }
     }
     private var presets: some View {
         ForEach(ResearchChartBuilderPreset.allCases, id: \.self) { name in
-            Button(strings.t("research.builder.preset." + name.rawValue)) { model.preset(name) }
+            Button(strings.t(.researchBuilderPreset, of: name.rawValue)) { model.preset(name) }
                 .buttonStyle(.vision(.outline, size: .sm))
                 .disabled(!model.canApply(name))
         }
@@ -173,7 +173,7 @@ public struct ResearchChartBuilderView: View {
         switch model.storageStatus {
         case .saved: "research.builder.savedLocally"
         case .failed: "research.builder.storageFailed"
-        default: "research.builder.savingLocally"
+        case .loading, .saving: "research.builder.savingLocally"
         }
     }
     private var oscillator: some View {

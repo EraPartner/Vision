@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class ShellUpcomingPaymentsModel {
+@MainActor @Observable public final class ShellUpcomingPaymentsModel: Sendable {
     public private(set) var upcoming: [OpenAPI.PlannedTransaction]?
     public private(set) var dismissalKeys: [String] = []
     public private(set) var isStorageLoaded = false

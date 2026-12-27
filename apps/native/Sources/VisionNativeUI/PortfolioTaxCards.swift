@@ -190,7 +190,7 @@ struct PortfolioTaxProfileInputsView: View {
         TaxCard(title: strings.t(.taxProfileCurrentInputs), description: strings.t(.taxPortfolioProfileInputsDesc))
         {
             LabeledContent(strings.t(.taxProfileFieldEmploymentType)) {
-                VisionBadge(text: strings.t("tax.profile.employment." + inputs.employmentType + ".label"))
+                VisionBadge(text: strings.t(.taxProfileEmploymentLabel, of: inputs.employmentType))
             }
             TaxMoneyRow(
                 title: strings.t(.taxProfileFieldGrossAnnualIncome), amount: inputs.grossAnnualIncome, shell: shell)
@@ -230,7 +230,7 @@ struct PortfolioTaxInvestmentBreakdownView: View {
                             if let symbol = investment.symbol {
                                 Text(symbol).font(.visionCaption.monospaced()).foregroundStyle(theme.secondaryLabel)
                             }
-                            VisionBadge(text: strings.t("portfolio.assetClass." + investment.assetClass.rawValue))
+                            VisionBadge(text: strings.t(.portfolioAssetClass, of: investment.assetClass.rawValue))
                         }
                         Text(
                             strings.t(.taxTaxes) + ": " + money(investment.recordedTaxes) + " + "

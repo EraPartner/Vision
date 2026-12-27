@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Renders validated backend evidence; financial decisions and amounts remain server-owned.
-public struct PortfolioImportReconciliationView: View {
+public struct PortfolioImportReconciliationView: View, Sendable {
     let model: PortfolioImportSessionModel
     let shell: NativeShellModel
     @State private var evidenceExpanded = false
@@ -50,7 +50,7 @@ public struct PortfolioImportReconciliationView: View {
             ) {
                 ForEach(Self.actions.filter { (plan.summary[$0] ?? 0) > 0 }, id: \.self) { action in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(strings.t("portfolioImport.session.actions.\(action)")).font(.visionCaption).foregroundStyle(
+                        Text(strings.t(.portfolioImportSessionActions, of: action)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                         Text(verbatim: String(plan.summary[action] ?? 0)).font(.title3).monospacedDigit()
                     }
@@ -77,7 +77,7 @@ public struct PortfolioImportReconciliationView: View {
                 }.padding(.top, 12)
             }
             Text(strings.t(.portfolioImportSessionAtomic)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
-            Button(strings.t(.portfolioImportSessionCommit)) { Task { await model.commit() } }
+            Button(strings.t(.portfolioImportSessionCommit)) { EventTask.start { await model.commit() } }
                 .buttonStyle(.visionPrimary).disabled(!model.canCommit || model.operation != .idle)
         }.padding(16).background(
             theme.foreground.opacity(0.03), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
@@ -106,12 +106,12 @@ public struct PortfolioImportReconciliationView: View {
         _ key: String, _ batchId: PortfolioImportBatchNumericID, _ rowId: PortfolioImportRowID,
         _ choice: PortfolioImportRowChoice.Choice
     ) -> some View {
-        Button(strings.t(key)) { Task { await model.choose(batchId: batchId, rowId: rowId, choice: choice) } }
+        Button(strings.t(key)) { EventTask.start { await model.choose(batchId: batchId, rowId: rowId, choice: choice) } }
             .buttonStyle(.visionOutline).controlSize(.small).disabled(model.operation != .idle)
     }
     private func blockerText(_ blocker: PortfolioImportReconciliationBlocker) -> String {
         let row = blocker.rowOrdinal.map { " · " + strings.t(.portfolioImportSessionRow, ["n": String($0)]) } ?? ""
-        let reason = strings.t("portfolioImport.session.blockers.\(Self.blockerKeys[blocker.reason] ?? "other")")
+        let reason = strings.t(.portfolioImportSessionBlockers, of: Self.blockerKeys[blocker.reason] ?? "other")
         return "\(statementName(blocker.batchId))\(row): \(reason)"
     }
     private func statementName(_ id: PortfolioImportBatchNumericID) -> String {
@@ -119,8 +119,7 @@ public struct PortfolioImportReconciliationView: View {
     }
     private func outcome(_ result: PortfolioImportReconciliationResult) -> String {
         strings.t(
-            "portfolioImport.session.success",
-            [
+            .portfolioImportSessionSuccess, [
                 "imported": String(result.imported), "adopted": String(result.adopted),
                 "duplicates": String(result.duplicates),
             ])
@@ -158,13 +157,14 @@ private struct PortfolioImportEvidenceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(
-                "\(model.statements.first { $0.batchId == action.batchId }?.name ?? String(action.batchId.rawValue)) · \(strings.t(.portfolioImportSessionRow, ["n": String(action.rowOrdinal)])) · \(strings.t("portfolioImport.session.actions.\(PortfolioImportReconciliationView.actions.contains(action.action) ? action.action : "other")"))"
+                "\(model.statements.first { $0.batchId == action.batchId }?.name ?? String(action.batchId.rawValue)) · \(strings.t(.portfolioImportSessionRow, ["n": String(action.rowOrdinal)])) · \(strings.t(.portfolioImportSessionActions, of: PortfolioImportReconciliationView.actions.contains(action.action) ? action.action : "other"))"
             )
             .font(.visionCallout.weight(.medium))
             if let id = action.existingTransactionId { note("existingId", ["id": String(id.rawValue)]) }
             if let policy = action.policy {
-                note("appliedPolicy", ["policy": strings.t("portfolioImport.session.policyName.\(policy)")])
+                note("appliedPolicy", ["policy": strings.t(.portfolioImportSessionPolicyName, of: policy)])
             }
+            // lint:allow string-literal-compare an action of the reconciliation proof
             if action.action == "internal_annotation" { note("annotationHint") }
             if let transfer = action.transfer { transferValues(transfer) }
             if let adjustment = action.adjustment { adjustmentValues(adjustment) }
@@ -175,7 +175,7 @@ private struct PortfolioImportEvidenceView: View {
             .textSelection(.enabled)
     }
     private func note(_ key: String, _ variables: [String: String] = [:]) -> some View {
-        Text(strings.t("portfolioImport.session.\(key)", variables)).font(.visionCaption).foregroundStyle(
+        Text(strings.t(.portfolioImportSession, of: key, variables)).font(.visionCaption).foregroundStyle(
             theme.secondaryLabel)
     }
     private func account(_ value: TaxValue?) -> String {
@@ -185,7 +185,7 @@ private struct PortfolioImportEvidenceView: View {
     }
     private func detail(_ key: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(strings.t("portfolioImport.session.\(key)")).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.portfolioImportSession, of: key)).foregroundStyle(theme.secondaryLabel)
             Spacer()
             Text(verbatim: value).monospacedDigit()
         }.font(.visionCaption)
@@ -223,7 +223,7 @@ private struct PortfolioImportEvidenceView: View {
                 }.fontWeight(.medium)
                 ForEach(fields, id: \.self) { field in
                     GridRow {
-                        Text(strings.t("portfolioImport.session.fields.\(field)"))
+                        Text(strings.t(.portfolioImportSessionFields, of: field))
                         Text(verbatim: display(action.source?[field], field: field))
                         if action.existing != nil { Text(verbatim: display(action.existing?[field], field: field)) }
                     }.padding(.vertical, 3).background(
@@ -242,17 +242,19 @@ private struct PortfolioImportEvidenceView: View {
     }
     private func display(_ value: TaxValue?, field: String = "") -> String {
         guard let value, value != .null else { return "—" }
+        // lint:allow string-literal-compare a field of the proof
         if field == "dividend_amount_convention", let raw = value.stringValue {
-            return strings.t("portfolioImport.session.convention.\(raw)")
+            return strings.t(.portfolioImportSessionConvention, of: raw)
         }
+        // lint:allow string-literal-compare a field of the proof
         if field == "income_recognition_role", let raw = value.stringValue {
-            return strings.t("portfolio.incomeRole.\(raw)")
+            return strings.t(.portfolioIncomeRole, of: raw)
         }
         switch value {
         case .string(let raw): return raw
         case .number(let raw): return NSDecimalNumber(decimal: raw).stringValue
         case .bool(let raw): return String(raw)
-        default: return "—"
+        case .null, .array, .object: return "—"
         }
     }
 }

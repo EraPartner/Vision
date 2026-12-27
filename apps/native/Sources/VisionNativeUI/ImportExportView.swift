@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// alerts; the screen's unsaved-work guard covers a chosen file and an unsaved parser edit.
 /// The sidebar holds the export card and Setup and reference; below the wide breakpoint
 /// (the web's `xl`) it moves under the main column.
-public struct ImportExportView: View {
+public struct ImportExportView: View, Sendable {
     /// The width from which the sidebar sits beside the main column.
     nonisolated static let sidebarBreakpoint: CGFloat = 960
     nonisolated static let sidebarWidth: CGFloat = 360
@@ -77,7 +77,7 @@ public struct ImportExportView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelParserDelete() }
             VisionDialogAction(strings.t(.importPageCustomParserDelete), role: .destructive) {
-                Task { await model.confirmParserDelete() }
+                EventTask.start { await model.confirmParserDelete() }
             }
         }
         .visionAlert(
@@ -91,7 +91,7 @@ public struct ImportExportView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelRollback() }
             VisionDialogAction(strings.t(.importHistoryRollbackConfirm), role: .destructive) {
-                Task { await model.confirmRollback(strings: strings) }
+                EventTask.start { await model.confirmRollback(strings: strings) }
             }
         }
     }
@@ -380,7 +380,7 @@ struct ImportBankCard: View {
                         .disabled(model.isCancelling)
                 }
                 Button {
-                    Task { await model.startImport() }
+                    EventTask.start { await model.startImport() }
                 } label: {
                     if model.isImporting {
                         HStack(spacing: 6) {

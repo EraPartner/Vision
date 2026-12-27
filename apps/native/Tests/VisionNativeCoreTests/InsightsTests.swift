@@ -970,14 +970,14 @@ struct StatisticsModelTests {
         model.releaseDelay = .seconds(60)
         model.didLeavePage()
         await model.appear(settings: .defaults, link: "/statistics")
+        // lint:allow test-sleep a check that the return keeps the snapshot
         try await Task.sleep(for: .milliseconds(30))
         #expect(model.filtered != nil)
         model.releaseDelay = .milliseconds(10)
         model.didLeavePage()
         let groups = model.pivotGroups
         #expect(!groups.isEmpty)
-        for _ in 0..<200 where model.filtered != nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(model.filtered == nil)
+        #expect(await becomesTrue { model.filtered == nil })
         #expect(model.isLoading)
         #expect(model.pivotGroups.isEmpty)
         await model.appear(settings: .defaults, link: "/statistics")

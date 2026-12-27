@@ -141,14 +141,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard shell.confirmQuitWithUnsavedChanges() else { return .terminateCancel }
         quit.begin()
-        Task {
+        EventTask.start {
             // The frame save writes settings.json through the supervisor and the quit-time
             // backup needs the running services, so both finish before the shutdown.
-            await shell.prepareForQuit()
+            await self.shell.prepareForQuit()
             await AppRuntime.supervisor.shutdown()
             self.finishShutdown(sender)
         }
-        Task {
+        EventTask.start {
             try? await Task.sleep(for: AppRuntime.shutdownTimeout)
             AppRuntime.logger.warning("Shutdown hard timeout reached; quitting without waiting for services.")
             self.finishShutdown(sender)

@@ -87,7 +87,7 @@ public struct SQLRow: Sendable, Equatable {
         switch value {
         case .real(let number): return number
         case .integer(let number): return Double(number)
-        default: throw mismatch(column, "REAL", value)
+        case .null, .text, .blob: throw mismatch(column, "REAL", value)
         }
     }
 

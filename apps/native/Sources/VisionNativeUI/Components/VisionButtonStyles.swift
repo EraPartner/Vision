@@ -68,7 +68,8 @@ nonisolated struct VisionControlMetrics: Equatable, Sendable {
         case .mini: return .xs
         case .small: return .sm
         case .large, .extraLarge: return .lg
-        default: return .default
+        case .regular: return .default
+        @unknown default: return .default
         }
     }
 

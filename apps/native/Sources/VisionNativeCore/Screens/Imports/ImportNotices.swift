@@ -6,7 +6,7 @@ import Observation
 /// `/import` after the navigation. Up to three show at once, newest last.
 @MainActor
 @Observable
-public final class ImportNoticeCenter {
+public final class ImportNoticeCenter: Sendable {
     /// The default notice duration.
     public nonisolated static let defaultDuration: Duration = .seconds(4)
     /// How many notices stack at once (Sonner's `visibleNotices`).

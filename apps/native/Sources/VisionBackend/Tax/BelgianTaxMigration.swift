@@ -46,16 +46,22 @@ enum HouseholdMigration {
     private static let actualMethod = WireValue.string(ExpenseMethod.actual.rawValue)
     private static let zero = WireValue.number(0)
 
+    private enum Employment: String {
+        case employee, director, retired
+        case civilServant = "civil_servant"
+        case selfEmployed = "self_employed"
+    }
+
     private static func activityKind(employment: WireValue?, selfEmployedKind: WireValue?) -> HouseholdActivityKind {
-        switch employment?.stringValue {
-        case "employee": return .employee
-        case "civil_servant": return .civilServant
-        case "director": return .director
-        case "self_employed":
+        switch employment?.stringValue.flatMap(Employment.init(rawValue:)) {
+        case .employee: return .employee
+        case .civilServant: return .civilServant
+        case .director: return .director
+        case .selfEmployed:
             let profits = selfEmployedKind == nil || selfEmployedKind == .null || selfEmployedKind == .string("profits")
             return profits ? .selfEmployedProfits : .selfEmployedFees
-        case "retired": return .pension
-        default: return .otherProfessional
+        case .retired: return .pension
+        case nil: return .otherProfessional
         }
     }
 
@@ -67,7 +73,7 @@ enum HouseholdMigration {
         case .selfEmployedProfits: return ("self_employed", "profits")
         case .selfEmployedFees: return ("self_employed", "fees")
         case .pension: return ("retired", nil)
-        default: return ("other", nil)
+        default: return ("other", nil)  // lint:allow switch-default the value is open: a stored one the app does not know is kept
         }
     }
 
@@ -131,7 +137,7 @@ enum HouseholdMigration {
         switch value {
         case .array: return value
         case .string(let text): return .array(text.map { .string(String($0)) })
-        default: throw BelgianTaxError.malformed("taxIncomeCategoryIds")
+        case .null, .bool, .number, .object: throw BelgianTaxError.malformed("taxIncomeCategoryIds")
         }
     }
 
@@ -336,7 +342,7 @@ enum HouseholdMigration {
         var dependents = try member(next, "dependents")
         let keys = patch.keys
         for (key, value) in patch.entries {
-            if key == "mortgageRegion" { continue }
+            if key == "mortgageRegion" { continue }  // lint:allow string-literal-compare a key of the older tax profile
             if householdKeys.contains(key) {
                 next[key] = value
             } else if partnerAKeys.contains(key) {

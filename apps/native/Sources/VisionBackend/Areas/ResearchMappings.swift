@@ -76,7 +76,7 @@ enum ResearchMappingsArea {
         case .string(let text): return text
         case .array(let items): return items.map { looseText($0) }.joined(separator: ",")
         case .object: return value.jsonText
-        default: return value.wireString
+        case .bool, .number: return value.wireString
         }
     }
 
@@ -149,7 +149,7 @@ enum ResearchMappingsArea {
                 throw BackendHTTPError.validation("investment_id must be a positive integer")
             }
             return Int(value)
-        default:
+        case .bool?, .array?, .object?:
             throw BackendHTTPError.validation("investment_id must be a positive integer")
         }
     }

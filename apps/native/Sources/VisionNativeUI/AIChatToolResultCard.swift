@@ -8,11 +8,16 @@ struct AIChatToolResultCard: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var parsed: AIChatToolPresentation? { presentation.flatMap(AIChatToolPresentation.init) }
+    private enum ErrorCode: String {
+        case validationError = "VALIDATION_ERROR"
+        case unknownTool = "UNKNOWN_TOOL"
+    }
+
     private var errorKey: String {
-        switch result["error"]?["code"]?.stringValue {
-        case "VALIDATION_ERROR": return "aiChat.toolError.validation"
-        case "UNKNOWN_TOOL": return "aiChat.toolError.unavailable"
-        default: return "aiChat.toolFailed"
+        switch result["error"]?["code"]?.stringValue.flatMap(ErrorCode.init(rawValue:)) {
+        case .validationError: return "aiChat.toolError.validation"
+        case .unknownTool: return "aiChat.toolError.unavailable"
+        case nil: return "aiChat.toolFailed"
         }
     }
     var body: some View {

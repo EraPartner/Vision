@@ -323,7 +323,7 @@ struct TaxYearComparisonView: View {
         isPercent: Bool = false
     ) -> some View {
         GridRow {
-            Text(shell.strings.t("tax.comparison.row.\(key)"))
+            Text(shell.strings.t(.taxComparisonRow, of: key))
             Text(format(a, percent: isPercent)).fontWeight(.medium).monospacedDigit()
             Text(format(b, percent: isPercent)).foregroundStyle(theme.secondaryLabel).monospacedDigit()
             if let a, let b {
@@ -478,7 +478,7 @@ extension TaxYearComparisonView {
             delta = .init(text: "—", tone: .secondary)
         }
         return [
-            .init(text: shell.strings.t("tax.comparison.row." + key)),
+            .init(text: shell.strings.t(.taxComparisonRow, of: key)),
             .init(text: format(a, percent: isPercent), strong: true),
             .init(text: format(b, percent: isPercent), tone: .secondary), delta,
         ]

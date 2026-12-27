@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// App-lifetime streams and conversation cache; page navigation never cancels a turn.
-@MainActor @Observable public final class AIChatStreamStore {
+@MainActor @Observable public final class AIChatStreamStore: Sendable {
     public private(set) var snapshots: [AiConversationID: AIChatStreamSnapshot] = [:]
     public private(set) var details: [AiConversationID: AIChatConversationDetail] = [:]
     public private(set) var detailDates: [AiConversationID: Date] = [:]
@@ -209,6 +209,7 @@ import Observation
         }
     }
     private static func isAlreadyComplete(_ error: any Error) -> Bool {
+        // lint:allow string-literal-compare the code the turn answers with
         if case .terminal(_, let code) = error as? AIChatStreamError { return code == "TURN_ALREADY_COMPLETE" }
         return false
     }
@@ -248,7 +249,7 @@ import Observation
             touch(id)
             snapshots[id] = nil
             synchronizeActiveIDs()
-            Task { await didInvalidate?(id) }
+            EventTask.start { await self.didInvalidate?(id) }
             didAnswer?(id)
             return
         }

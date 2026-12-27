@@ -419,7 +419,7 @@ extension ImportParsersArea {
             } else {
                 issues.append("config.defaultAssetClass must be a valid asset class")
             }
-        default:
+        case nil, .null?, .bool?, .number?, .array?, .object?:
             issues.append("config.defaultAssetClass must be a valid asset class")
         }
         // The three optional account ids, then the yield literal.
@@ -437,7 +437,7 @@ extension ImportParsersArea {
             break
         case .some(.string("zero")):
             output["yieldBasisPolicy"] = .string("zero")
-        default:
+        case .bool?, .number?, .string?, .array?, .object?:
             issues.append("Invalid input: expected \"zero\"")
         }
         // The loose passthrough: every key the schema does not own, as written.

@@ -27,7 +27,7 @@ extension Decimal {
                 digits += 1
                 decimals = decimals.map { $0 + 1 }
             case UInt8(ascii: ".") where decimals == nil: decimals = 0
-            default: return nil  // lint:allow switch-default any other byte of the text
+            default: return nil
             }
             guard digits <= 18 else { return nil }
         }

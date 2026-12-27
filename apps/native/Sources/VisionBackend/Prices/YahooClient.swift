@@ -230,7 +230,7 @@ struct YahooClient: Sendable {
         case .string:
             // Both accepted shapes and the leftovers reach `new Date(value)` unchanged.
             return value
-        default:
+        case .bool?, .array?:
             return value
         }
     }

@@ -137,7 +137,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 query.filters, search: query.search, includeExcluded: query.includeExcluded)
             let result = try TransactionExportArea.export(
                 session, selection: selection, uncategorised: query.filters.uncategorised, includeBalance: false,
-                format: format.rawValue)
+                format: format)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             return file
         }

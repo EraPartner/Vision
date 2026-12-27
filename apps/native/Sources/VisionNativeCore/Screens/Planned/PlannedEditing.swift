@@ -329,7 +329,7 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
     /// `PATTERN_LABELS`: the six named patterns, else the raw pattern.
     public func patternLabel(_ strings: any Localizing) -> String {
         let named: Set<String> = ["weekly", "biweekly", "monthly", "quarterly", "yearly", "custom"]
-        return named.contains(detectedPattern) ? strings.t("recurring.pattern.\(detectedPattern)") : detectedPattern
+        return named.contains(detectedPattern) ? strings.t(.recurringPattern, of: detectedPattern) : detectedPattern
     }
 
     /// The last amount change, which the alert row shows.
@@ -343,6 +343,7 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
         return PlannedTrackBody(
             plannedDate: predictedNext, accountId: accountId, recipientId: recipientId, memo: memo,
             amount: direction == .income ? magnitude : -magnitude, currency: currency, categoryId: categoryId,
+            // lint:allow string-literal-compare the pattern the detector gives an odd interval
             recurrencePattern: detectedPattern == "custom" ? "every \(intervalDays) days" : detectedPattern)
     }
 }

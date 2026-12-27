@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// (Mark as settled, Delete split), and the Recent transactions table. Confirms are alerts;
 /// Record payment is a dialog. Both present from this view, not from the detail inside the
 /// scrolling page, so they centre over the screen.
-public struct OwesView: View {
+public struct OwesView: View, Sendable {
     private let model: OwesModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -59,7 +59,7 @@ public struct OwesView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelConfirmation() }
             VisionDialogAction(model.confirmationText()?.action ?? "", role: confirmRole) {
-                Task { await model.confirm() }
+                EventTask.start { await model.confirm() }
             }
         }
     }
@@ -143,7 +143,7 @@ public struct OwesView: View {
     /// beside them, then the remaining amount (`w-36`, `type-headline`) and the chevron.
     private func personRow(_ item: OpenAPI.SplitOwed) -> some View {
         Button {
-            Task { await model.open(item) }
+            EventTask.start { await model.open(item) }
         } label: {
             HStack(spacing: 12) {
                 PayeeMonogram(name: item.recipientName)
@@ -234,7 +234,7 @@ struct OwesErrorCard: View {
                     .accessibilityHidden(true)
                 Text(strings.t(.commonLoadFailedRetry))
                 Spacer()
-                Button(strings.t(.commonRetry)) { Task { await retry() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await retry() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
@@ -272,7 +272,7 @@ struct OwesPersonDetail: View {
                 HStack(spacing: 8) {
                     Menu {
                         Button {
-                            Task { await model.exportCsv() }
+                            EventTask.start { await model.exportCsv() }
                         } label: {
                             Label(
                                 strings.t(model.isExporting ? "owesPage.export.loading" : "owesPage.export.button"),
@@ -433,7 +433,7 @@ struct OwesPersonDetail: View {
     @ViewBuilder
     private func splitMenuItems(_ split: OpenAPI.SplitOwedDetail) -> some View {
         Button {
-            Task { await model.settle(split.id) }
+            EventTask.start { await model.settle(split.id) }
         } label: {
             Label(strings.t(.owesPageMarkSettled), systemImage: "checkmark")
         }
@@ -554,7 +554,7 @@ struct OwesRecentTransactions: View {
                         Text(strings.t(.owesPageNoRecentTransactions))
                             .foregroundStyle(theme.secondaryLabel)
                     }
-                    .rowAppeared { id in Task { await model.recentRowAppeared(id) } }
+                    .rowAppeared { id in EventTask.start { await model.recentRowAppeared(id) } }
                     // `RecentRecipientTransactionsTable`: `VirtualDataTable maxHeight={320}`.
                     .bodyMaxHeight(320)
                     .selectableRows { row, key in row.rawValue(key) }
@@ -662,6 +662,6 @@ struct OwesPaymentSheet: View {
     }
 
     private func submit() {
-        Task { await model.submitPayment() }
+        EventTask.start { await model.submitPayment() }
     }
 }

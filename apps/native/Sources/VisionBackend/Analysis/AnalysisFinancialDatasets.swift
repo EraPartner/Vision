@@ -556,7 +556,7 @@ enum AnalysisFinancialDatasets {
             case .string: valueKind = "string"
             case .number: valueKind = "number"
             case .bool: valueKind = "boolean"
-            default: valueKind = nil
+            case nil, .null?, .array?, .object?: valueKind = nil
             }
             if fieldMap[filter.fieldId] == nil
                 || !["eq", "neq", "lt", "lte", "gt", "gte", "contains", "starts-with", "is-null", "is-not-null"]
@@ -1017,7 +1017,7 @@ enum AnalysisFinancialDatasets {
     /// `/^[A-Za-z0-9_-]{8,128}$/`.
     static func matchesRequestId(_ value: String) -> Bool {
         value.count >= 8 && value.count <= 128
-            && value.allSatisfy { ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            && value.allSatisfy { ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-" }
     }
 
     /// `^\d{4}-\d{2}-\d{2}$` plus the real calendar date it must name.

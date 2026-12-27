@@ -1,11 +1,12 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisResultView: View {
+public struct AnalysisResultView: View, Sendable {
     let model: AnalysisWorkspaceModel
     let shell: NativeShellModel
     let focusRequest: Int
-    @State private var tab = "table"
+    private enum Tab: String, CaseIterable { case table, chart, pivot }
+    @State private var tab = Tab.table
     @State private var sqlExpanded = false
     @State private var provenanceExpanded = false
     @FocusState private var headingFocused: Bool
@@ -16,8 +17,12 @@ public struct AnalysisResultView: View {
         self.focusRequest = focusRequest
     }
     private var strings: any Localizing { shell.strings }
-    private static func tabKey(_ tab: String) -> String {
-        ["chart": "analysis.chart", "pivot": "analysis.pivot"][tab] ?? "analysis.tableView"
+    private static func tabKey(_ tab: Tab) -> NativeTextKey {
+        switch tab {
+        case .table: .analysisTableView
+        case .chart: .analysisChart
+        case .pivot: .analysisPivot
+        }
     }
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -47,17 +52,17 @@ public struct AnalysisResultView: View {
                         }.foregroundStyle(theme.warning)
                     }
                     VisionSegmentedControl(
-                        selection: $tab, values: ["table", "chart", "pivot"],
+                        selection: $tab, values: Tab.allCases,
                         title: { strings.t(Self.tabKey($0)) },
                         label: strings.t(.analysisResultViews))
-                    if tab == "table" {
+                    if tab == .table {
                         AnalysisResultTable(
                             result: result, datasets: model.datasets, shell: shell,
-                            onSort: model.mode == .visual ? { id in Task { await model.sort(by: id) } } : nil,
+                            onSort: model.mode == .visual ? { id in EventTask.start { await model.sort(by: id) } } : nil,
                             sortable: model.sortableColumns,
                             sort: model.mode == .visual ? model.plan.orderBy.first : nil,
                             onDrill: model.mode == .visual && !model.queryOutdated
-                                ? { row in Task { await model.drill(row: row) } } : nil)
+                                ? { row in EventTask.start { await model.drill(row: row) } } : nil)
                         HStack {
                             Text(
                                 strings.t(
@@ -68,11 +73,11 @@ public struct AnalysisResultView: View {
                             .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             Button(strings.t(.analysisPrevious)) {
-                                Task { await model.turnPage(forward: false) }
+                                EventTask.start { await model.turnPage(forward: false) }
                             }
                             .disabled(model.offset == 0 || model.activeRequest != nil)
                             Button(strings.t(.analysisNext)) {
-                                Task { await model.turnPage(forward: true) }
+                                EventTask.start { await model.turnPage(forward: true) }
                             }
                             .disabled(
                                 result.window.kind != .page || result.window.hasMore != true
@@ -105,12 +110,12 @@ public struct AnalysisResultView: View {
                             }
                         }
                     }
-                    if tab == "chart" {
+                    if tab == .chart {
                         AnalysisResultCharts(
                             result: result, spec: Binding(get: { model.chartSpec }, set: { model.chartSpec = $0 }),
                             shell: shell, labels: labels(result))
                     }
-                    if tab == "pivot" {
+                    if tab == .pivot {
                         if model.mode == .visual, let dataset = model.dataset {
                             AnalysisResultPivot(model: model, dataset: dataset, shell: shell)
                         } else {

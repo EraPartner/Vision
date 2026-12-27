@@ -29,7 +29,7 @@ public struct ChartKeyLayout: Equatable, Sendable {
 /// Strings a chart derives from a point (an accessibility label, a formatted value) for many
 /// points on every body pass. The memo keeps them while the formatting context (locale,
 /// currency, decimals, language) is unchanged, so a hover re-renders without formatting again.
-public final class ChartLabelMemo {
+public final class ChartLabelMemo {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     /// The most labels kept at once. A chart formats one label per point; a series of years of
     /// daily points would otherwise keep every string of every context it was ever drawn with.
     public static let capacity = 2_048
@@ -61,7 +61,7 @@ public final class ChartLabelMemo {
 /// Thins a long series to what a plot of `maxPoints` columns can show: each bucket keeps its
 /// lowest and highest value (and the first and last point overall), in order, so peaks and
 /// troughs survive. A series that already fits is returned unchanged.
-public enum ChartDecimation {
+public enum ChartDecimation: Sendable {
     /// Series up to this many points are never thinned (about two per pixel of a wide plot).
     public static let threshold = 1_600
 
@@ -189,7 +189,7 @@ public struct ChartSeriesPlot: Sendable {
 /// Remembers the `ChartSeriesPlot` of the last series it saw. Comparing
 /// equal arrays is O(1) while the buffer is the same (a hover re-renders with the same series)
 /// and O(n) otherwise, both far cheaper than sorting every key again.
-public final class ChartSeriesPlotCache {
+public final class ChartSeriesPlotCache {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     private var series: [InsightChartSeries]?
     private var shared = false
     private var plot = ChartSeriesPlot.empty
@@ -210,7 +210,7 @@ public final class ChartSeriesPlotCache {
 
 /// The accessibility label and value of each point of a line, kept while the line and the
 /// formatting context are unchanged so a hover does not format a thousand points again.
-public final class ChartMarkLabelCache {
+public final class ChartMarkLabelCache {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     public struct Mark: Equatable, Sendable {
         public let label: String
         public let value: String
@@ -259,7 +259,7 @@ public final class ChartMarkLabelCache {
 
 /// Remembers a value derived from an equatable input (a chart's series built from a
 /// snapshot list) so a body pass does not rebuild it while the input is unchanged.
-public final class ChartDerivedMemo<Input: Equatable, Output> {
+public final class ChartDerivedMemo<Input: Equatable, Output> {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     private var input: Input?
     /// The output may hold money text, which "Hide balances" changes (ADR-285).
     private var hidden = false

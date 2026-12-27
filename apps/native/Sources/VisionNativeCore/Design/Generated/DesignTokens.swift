@@ -241,7 +241,7 @@ public struct TypeStyle: Equatable, Sendable {
     }
 }
 
-public enum DesignTokens {
+public enum DesignTokens: Sendable {
     public static func palette(_ variant: ThemeVariant, _ appearance: ThemeAppearance) -> ThemePalette {
         switch (variant, appearance) {
         case (.default, .light): return defaultLight
@@ -258,7 +258,7 @@ public enum DesignTokens {
     }
 
     /// Corner radii in points (1rem = 16pt).
-    public enum Radius {
+    public enum Radius: Sendable {
         /// `--radius`
         public static let base: Double = 10
         /// `--radius-chip`
@@ -280,7 +280,7 @@ public enum DesignTokens {
     }
 
     /// Motion durations in seconds.
-    public enum Duration {
+    public enum Duration: Sendable {
         /// `--duration-fast`
         public static let fast: Double = 0.15
         /// `--duration-normal`
@@ -296,7 +296,7 @@ public enum DesignTokens {
     }
 
     /// Easing curves (cubic-bezier control points).
-    public enum Ease {
+    public enum Ease: Sendable {
         /// `--ease-glide`
         public static let glide = BezierCurve(x1: 0.32, y1: 0.72, x2: 0, y2: 1)
         /// `--ease-out-expo`
@@ -306,7 +306,7 @@ public enum DesignTokens {
     }
 
     /// Damped springs, with the CSS samples of tokens.css and the physics of lib/motion.ts.
-    public enum Spring {
+    public enum Spring: Sendable {
         /// `--spring-snappy` sampled at 41 points, settling in `--spring-snappy-duration`; physics from `springs.snappy` (motion.ts springs.snappy).
         public static let snappy = SpringToken(
             mass: 0.7, stiffness: 420, damping: 32,
@@ -320,7 +320,7 @@ public enum DesignTokens {
     }
 
     /// Contact plus ambient shadow per level (inset highlight first); hues come from the glass tokens.
-    public enum Elevation {
+    public enum Elevation: Sendable {
         /// `--elevation-1`
         public static let level1: AppearanceValue<[ShadowLayer]> = AppearanceValue(
             light: [
@@ -372,7 +372,7 @@ public enum DesignTokens {
     }
 
     /// Backdrop blur (points) and saturation per glass material.
-    public enum Glass {
+    public enum Glass: Sendable {
         /// `--glass-thin-blur`
         public static let thinBlur: Double = 12
         /// `--glass-regular-blur`
@@ -392,7 +392,7 @@ public enum DesignTokens {
     }
 
     /// The liquid canvas: aurora blob and grain alphas.
-    public enum Atmosphere {
+    public enum Atmosphere: Sendable {
         /// `--aurora-primary-alpha`
         public static let primaryAlpha: AppearanceValue<Double> = AppearanceValue(light: 0.1, dark: 0.13)
         /// `--aurora-accent-alpha`
@@ -404,7 +404,7 @@ public enum DesignTokens {
     }
 
     /// The keyboard focus ring: a translucent outline in `ring` (alpha `ThemePalette.focusRingAlpha`).
-    public enum FocusRing {
+    public enum FocusRing: Sendable {
         /// Outline width (`outline: 3px solid`, index.css :focus-visible).
         public static let width: Double = 3
         /// `outline-offset` (index.css :focus-visible).
@@ -414,7 +414,7 @@ public enum DesignTokens {
     }
 
     /// Modal overlay (scrim) and dialog geometry; sheets and alert dialogs share the scrim.
-    public enum Overlay {
+    public enum Overlay: Sendable {
         /// Flat scrim: `--background` at this alpha (`.modal-overlay`, index.css .modal-overlay).
         public static let scrim: Double = 0.6
         /// Frosted scrim (Full effects or the enhanced tier): `--background` at this alpha with `blur` behind (`:root.fx-full .modal-overlay`, index.css :root.fx-full .modal-overlay).
@@ -442,7 +442,7 @@ public enum DesignTokens {
     }
 
     /// Hover states.
-    public enum Hover {
+    public enum Hover: Sendable {
         /// `hover:bg-primary/92`: default, destructive and accent buttons (button.tsx variant default hover).
         public static let fillAlpha: Double = 0.92
         /// `hover:bg-foreground/[0.06]`: ghost buttons (button.tsx variant ghost hover).
@@ -460,13 +460,13 @@ public enum DesignTokens {
     }
 
     /// Press feedback; it animates over `Duration.press` with ease-out.
-    public enum Press {
+    public enum Press: Sendable {
         /// `.press-feedback:active` scale (index.css .press-feedback:active).
         public static let scale: Double = 0.97
     }
 
     /// Dark-mode text halos (`text-shadow` in `--background`) that keep text legible over the aurora.
-    public enum Halo {
+    public enum Halo: Sendable {
         /// The single halo of page header titles and subtitles (`.dark .page-header-title`, index.css .dark .page-header-subtitle).
         public static let single = ShadowLayer(color: .background, alpha: 0.55, x: 0, y: 2, blur: 8, spread: 0, inset: false)
         /// The inner layer of the double halo on headings under Full effects (`.dark.fx-full h1`, index.css .dark.fx-full .canvas-text :is(h1, h2, h3)).
@@ -478,7 +478,7 @@ public enum DesignTokens {
     }
 
     /// The type ramp of `@utility type-*`: sizes and line heights in points, tracking in em.
-    public enum Typography {
+    public enum Typography: Sendable {
         /// `type-large-title` (index.css @utility type-large-title).
         public static let largeTitle = TypeStyle(face: .display, size: 32, lineHeight: 38, weight: 600, tracking: -0.025)
         /// `type-title-1` (index.css @utility type-title-1).
@@ -500,7 +500,7 @@ public enum DesignTokens {
     }
 
     /// Control heights in points (Tailwind `h-*` classes; there are no CSS variables for them).
-    public enum Control {
+    public enum Control: Sendable {
         /// Button `size` `default`: `h-9` (button.tsx size default); inputs and selects use the same `h-9` (input.tsx Input classes).
         public static let height: Double = 36
         /// Button `size` `sm`: `h-8` (button.tsx size sm).

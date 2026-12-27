@@ -249,7 +249,7 @@ public struct BulkRequestBody: Encodable, Sendable {
 
 /// `POST /api/transactions/bulk-export` (operationId `bulkExportTransactions`): a file, not
 /// an envelope.
-public struct TransactionBulkExportRequest: APIOperation {
+public struct TransactionBulkExportRequest: APIOperation, Sendable {
     public typealias Response = APIEmpty
     public static let operationId = OpenAPIOperations.BulkExportTransactions.operationId
     public static let method = OpenAPIOperations.BulkExportTransactions.method

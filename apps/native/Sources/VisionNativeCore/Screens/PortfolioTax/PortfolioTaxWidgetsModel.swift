@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class PortfolioTaxWidgetsModel {
+public final class PortfolioTaxWidgetsModel: Sendable {
     nonisolated public static let settingsKey = SettingKey.widgetVisibility
     nonisolated public static let pageKey = "portfolioTax"
     nonisolated public static let definitions: [InsightWidget] = [

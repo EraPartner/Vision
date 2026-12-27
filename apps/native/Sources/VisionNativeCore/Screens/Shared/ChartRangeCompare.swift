@@ -241,7 +241,7 @@ public struct ChartScrubView: Equatable, Sendable {
     public enum Trend: Equatable, Sendable { case gain, loss, neutral }
 }
 
-public enum ChartScrubDelta {
+public enum ChartScrubDelta: Sendable {
     /// `formatScrubDelta`: the absolute change, plus the percent when `formatPercent` is given
     /// and the start is not 0. A sign the value formatter adds itself is replaced by ours.
     public static func text(

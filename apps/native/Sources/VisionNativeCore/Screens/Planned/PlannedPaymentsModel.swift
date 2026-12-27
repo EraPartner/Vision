@@ -137,7 +137,7 @@ public struct PlannedEditorRequest: Equatable, Sendable, Identifiable {
 /// mutation writes the server's row into the current list instead of refetching.
 @MainActor
 @Observable
-public final class PlannedPaymentsModel {
+public final class PlannedPaymentsModel: Sendable {
     /// How long loaded planned payments stay fresh.
     public static let staleAfter: TimeInterval = 30
     /// `DEFAULT_UNDO_TTL_MS`: how long the Undo notice lives.
@@ -639,7 +639,7 @@ public final class PlannedPaymentsModel {
                 }
             }
             if link === dialog { dismissLinkDialog() }
-            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+            suggestionsRefresh = Task { [weak self] in
                 await self?.loadSuggestions(force: true)
             }
         } catch {
@@ -660,7 +660,7 @@ public final class PlannedPaymentsModel {
             let updated = try await editing.unlinkPlannedPayment(id: id, transactionId: transactionId)
             replace(updated, in: key)
             post(.success, "plannedPage.toast.unlinked", ["name": name])
-            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+            suggestionsRefresh = Task { [weak self] in
                 await self?.loadSuggestions(force: true)
             }
         } catch {
@@ -852,7 +852,7 @@ public final class PlannedPaymentsModel {
 /// transaction.
 @MainActor
 @Observable
-public final class PlannedHistoryModel {
+public final class PlannedHistoryModel: Sendable {
     public struct Entry: Equatable, Sendable, Identifiable {
         public let plannedPaymentId: PlannedTransactionID
         public let plannedPaymentName: String

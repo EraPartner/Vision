@@ -16,7 +16,7 @@ public struct HomeCategorySlice: Identifiable, Equatable, Sendable {
 /// hidden categories resolve before filtered totals can appear.
 @MainActor
 @Observable
-public final class HomeModel {
+public final class HomeModel: Sendable {
     public private(set) var monthly: InsightMonthlySummary?
     public private(set) var unfilteredMonthly: InsightMonthlySummary?
     public private(set) var pace: HomeSpendingPace?

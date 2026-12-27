@@ -212,7 +212,7 @@ struct WindowDragArea: NSViewRepresentable {
             guard let window else { return }
             if event.clickCount == 2 {
                 let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
-                if action == "Minimize" {
+                if action == "Minimize" {  // lint:allow string-literal-compare a value of the macOS setting
                     window.performMiniaturize(nil)
                 } else if action != "None" {
                     window.performZoom(nil)

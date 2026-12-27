@@ -16,7 +16,7 @@ public enum NativeShellOverlayKind: String, Identifiable, Sendable {
 
 /// A native screen's unsaved-changes hook (`useUnsavedChanges`): while it reports unsaved
 /// changes, the shell asks before a navigation leaves the current path.
-public struct NativeLeaveGuard {
+public struct NativeLeaveGuard: Sendable {
     /// Identifies the registration (the screen's route), so a screen removes only its own.
     public let id: String
     public let hasUnsavedChanges: @MainActor () -> Bool
@@ -40,7 +40,7 @@ public struct NativeLeaveGuard {
 /// a navigation while a native screen has unsaved changes (the Leave this page? alert).
 @MainActor
 @Observable
-public final class NativeShellModel {
+public final class NativeShellModel: Sendable {
     /// The destination and overlay on screen (ADR-278).
     public private(set) var link: DestinationURL.Link = NativeNavigationHistory.home
     public var destination: Destination { link.destination }
@@ -495,10 +495,8 @@ public final class NativeShellModel {
     }
 
     public func openPortfolioReport() {
-        switch destination {
-        case .portfolio, .portfolioHoldings: presentReportLink()
-        default: return
-        }
+        if case .portfolio = destination { return presentReportLink() }
+        if case .portfolioHoldings = destination { presentReportLink() }
     }
 
     func presentReportLink() {
@@ -760,7 +758,9 @@ public final class NativeShellModel {
                 if let pending = nativeNavigation.pending {
                     nativeIntents.preserveBlockedColdNavigation(pending, newTransaction: true, for: nativeIntentLease)
                 }
-            default: break
+            case .navigate, .openSettings, .closeSettings, .setTheme, .toggleSidebar, .openPalette, .openShortcuts,
+                .traverse:
+                break
             }
         }
         guard readiness.isReady, nativeIntents.isCurrent(nativeIntentLease), let nativeIntentConsumer,
@@ -937,10 +937,9 @@ public final class NativeShellModel {
         planned.invalidate()
         // The menu bar icon, the Dock badge and Home's reminder show this list.
         await shellNotifications?.load()
-        switch detail {
-        case .native(.home), .native(.statistics), .native(.plannedPayments): await readScreenInFront()
-        default: break
-        }
+        guard detail == .native(.home) || detail == .native(.statistics) || detail == .native(.plannedPayments)
+        else { return }
+        await readScreenInFront()
     }
 
     /// Reads the screen in front again. Open editors keep what the user typed, and lists keep their
@@ -973,7 +972,10 @@ public final class NativeShellModel {
         case .researchForecast:
             researchForecast?.configure(settings: currentSettings)
             await researchForecast?.load(force: true)
-        default:
+        case .rebalance, .portfolioImport, .portfolioImportReview, .analysis, .researchHome, .researchMarkets,
+            .researchMarketLookup, .researchWatchlist, .researchCompare, .researchChartBuilder, .researchDossiers,
+            .aiChat, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth, .endpointLiveness,
+            .importExport, .importReview:
             break
         }
     }
@@ -1193,7 +1195,7 @@ public final class NativeShellModel {
         if firstSettingsLoad, outcome == .unchanged { applyRouteChange(history.link) }
         // BelgianTaxProfileProvider wraps the whole web app, so the live tax year advances
         // after startup whichever page opens first.
-        if firstSettingsLoad, let tax { Task { await tax.advanceLiveYearIfNeeded() } }
+        if firstSettingsLoad, let tax { EventTask.start { await tax.advanceLiveYearIfNeeded() } }
     }
 
     /// View › Hide Balances, its toolbar button and its shortcut: the user's own choice, which also
@@ -1244,7 +1246,7 @@ public final class NativeShellModel {
     private func prefetchHome() {
         guard case .home(let forecast) = destination, let home else { return }
         let settings = settings
-        Task { await home.appear(settings: settings, forecast: forecast) }
+        EventTask.start { await home.appear(settings: settings, forecast: forecast) }
     }
 
     /// Server-owned projections read persisted Settings. Retire only their actual
@@ -1262,7 +1264,11 @@ public final class NativeShellModel {
             portfolioImports?.invalidate()
             portfolio?.tax.invalidate()
             settingsRevision &+= 1
-        default: break
+        case .appSettings, .themeSettings, .backupSettings, .servicesSettings, .widgetVisibility, .onboardingComplete,
+            .rebalancePlans, .dismissedRecurringPatterns, .belgianTaxProfile, .belgianTaxProfileSnapshotsV1,
+            .belgianTaxProfileSnapshotMetaV1, .belgianTaxHouseholdV2, .belgianTaxHouseholdSnapshotsV2,
+            .portfolioTaxAdjustmentsV1, .portfolioTaxClassificationsV1, .fxFullHistoryRepairDone:
+            break
         }
     }
 

@@ -4,7 +4,7 @@ public import Foundation
 /// interval whose length is closest to `span / count`, in local time. Swift Charts'
 /// `.automatic(desiredCount:)` picks coarser intervals, which left the market chart with far
 /// fewer date labels than the web `AreaChart`.
-public enum TimeAxisTicks {
+public enum TimeAxisTicks: Sendable {
     private struct Interval {
         let component: Calendar.Component
         let step: Int
@@ -112,7 +112,7 @@ public enum TimeAxisTicks {
             aligned.month = ((parts.month ?? 1) - 1) / interval.step * interval.step + 1
             aligned.day = 1
             return calendar.date(from: aligned)
-        default:
+        default:  // lint:allow switch-default Calendar.Component is Foundation's open enum; the intervals above leave years
             let parts = calendar.dateComponents([.year], from: date)
             let year = (parts.year ?? 1970) / interval.step * interval.step
             return calendar.date(from: DateComponents(year: year, month: 1, day: 1))

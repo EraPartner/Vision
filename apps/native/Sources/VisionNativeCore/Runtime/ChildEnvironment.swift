@@ -4,7 +4,7 @@ public import Foundation
 /// child gets only the allowlisted host variables plus explicit overrides, never the app's
 /// full environment. The backend is no child process since ADR-272: it runs in-process and
 /// reads only the `applicationEnvironmentKeys` the runtime exports (`RuntimeEnvFile`).
-public enum ChildEnvironment {
+public enum ChildEnvironment: Sendable {
     /// `safeChildEnv`: allowlisted inherited keys, then overrides (a `nil` override is
     /// skipped like `undefined`), then the inherited `PATH` followed by the Homebrew and
     /// system directories.

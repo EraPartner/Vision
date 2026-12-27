@@ -8,7 +8,7 @@ import Foundation
 /// The v1 format (AES-256-CBC, static salt) is retired: its magic is recognised only to
 /// refuse it by name (`RETIRED_V1_MESSAGE`). The magic is 10 ASCII bytes (`VISIONBAK1`/
 /// `VISIONBAK2` for bundles, `VISIONENC1`/`VISIONENC2` for legacy SQL dumps).
-public enum EncryptedFile {
+public enum EncryptedFile: Sendable {
     public static let v2SaltBytes = 16
     public static let v2IVBytes = 12
     public static let v2TagBytes = 16

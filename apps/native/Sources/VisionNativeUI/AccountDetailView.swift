@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// All accounts and the Account actions menu, the Balance card with its drift chip and
 /// sparkline, the Holdings card of a portfolio account, the upcoming planned rows, the
 /// running-balance ledger (with the `?since=` banner and Load more) and the Details card.
-public struct AccountDetailView: View {
+public struct AccountDetailView: View, Sendable {
     private let model: AccountsModel
     private let shell: NativeShellModel
     private let accountId: AccountID
@@ -37,7 +37,7 @@ public struct AccountDetailView: View {
                 .accessibilityLabel(strings.t(.commonLoading))
             case .failed(let error):
                 AccountsErrorCard(message: error.localizedDescription, strings: strings) {
-                    Task { await model.retry() }
+                    EventTask.start { await model.retry() }
                 }
             case .notFound:
                 AdminCard {
@@ -154,19 +154,19 @@ struct AccountDetailContent: View {
             }
         case .transferLots:
             Button {
-                Task { await model.openTransfer(account) }
+                EventTask.start { await model.openTransfer(account) }
             } label: {
                 Label(strings.t(.portfolioBrokerTransferAction), systemImage: "arrow.left.arrow.right")
             }
         case .close:
             Button {
-                Task { await model.openClose(account) }
+                EventTask.start { await model.openClose(account) }
             } label: {
                 Label(strings.t(.accountsCloseAction), systemImage: "archivebox")
             }
         case .reopen:
             Button {
-                Task { await model.reopen(account) }
+                EventTask.start { await model.reopen(account) }
             } label: {
                 Label(strings.t(.accountsRestore), systemImage: "arrow.uturn.backward")
             }
@@ -292,7 +292,7 @@ struct AccountDetailContent: View {
                         Text(error.localizedDescription)
                             .foregroundStyle(theme.destructive)
                         Spacer()
-                        Button(strings.t(.commonRetry)) { Task { await model.retryPortfolio() } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await model.retryPortfolio() } }
                             .buttonStyle(.visionOutline)
                             .controlSize(.small)
                     }
@@ -353,7 +353,7 @@ struct AccountDetailContent: View {
                         Text(error.localizedDescription)
                             .foregroundStyle(theme.destructive)
                         Spacer()
-                        Button(strings.t(.commonRetry)) { Task { await model.retryPlanned() } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await model.retryPlanned() } }
                             .buttonStyle(.visionOutline)
                             .controlSize(.small)
                     }
@@ -515,7 +515,7 @@ struct AccountLedgerCard: View {
                 HStack {
                     Spacer()
                     Button(strings.t(.accountsDetailLoadMore)) {
-                        Task { await model.loadMoreLedger() }
+                        EventTask.start { await model.loadMoreLedger() }
                     }
                     .buttonStyle(.visionOutline)
                     .disabled(model.isFetchingMoreLedger)

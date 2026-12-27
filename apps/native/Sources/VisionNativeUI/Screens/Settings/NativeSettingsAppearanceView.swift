@@ -28,10 +28,10 @@ struct NativeSettingsAppearanceView: View {
                     title: strings.t(.settingsAppearanceSidebar),
                     description: strings.t(.settingsAppearanceSidebarHint),
                     value: Binding(
-                        get: { shell.isSidebarVisible ? "labels" : "icons" },
-                        set: { shell.setSidebarVisible($0 == "labels") }),
-                    options: ["labels", "icons"].map {
-                        .init(value: $0, label: strings.t("settings.appearance.sidebar." + $0))
+                        get: { shell.isSidebarVisible ? SidebarStyle.labels.rawValue : SidebarStyle.icons.rawValue },
+                        set: { shell.setSidebarVisible($0 == SidebarStyle.labels.rawValue) }),
+                    options: SidebarStyle.allCases.map {
+                        .init(value: $0.rawValue, label: strings.t(.settingsAppearanceSidebar, of: $0.rawValue))
                     })
             }
             NativeSettingsGroup(title: strings.t(.settingsGroupColorMode)) {
@@ -39,10 +39,10 @@ struct NativeSettingsAppearanceView: View {
                     title: strings.t(.settingsAppearanceMode),
                     description: strings.t(.settingsAppearanceModeHint),
                     value: themeString("mode", fallback: "dark"),
-                    options: ["light", "dark", "system", "schedule"].map {
-                        .init(value: $0, label: strings.t("settings.appearance.modes." + $0))
+                    options: ["light", "dark", "system", NativeSettingsModel.scheduledMode].map {
+                        .init(value: $0, label: strings.t(.settingsAppearanceModes, of: $0))
                     })
-                if mode == "schedule" {
+                if mode == NativeSettingsModel.scheduledMode {
                     Divider()
                     NativeSettingsRow(title: strings.t(.settingsAppearanceModesSchedule), stacked: true) {
                         HStack(spacing: 16) {
@@ -73,7 +73,7 @@ struct NativeSettingsAppearanceView: View {
                         get: { model.effectiveVisualEffects.rawValue },
                         set: { model.selectVisualEffects(VisualEffects(rawValue: $0)) }),
                     options: VisualEffects.allCases.map {
-                        .init(value: $0.rawValue, label: strings.t("settings.appearance.visualEffects." + $0.rawValue))
+                        .init(value: $0.rawValue, label: strings.t(.settingsAppearanceVisualEffects, of: $0.rawValue))
                     })
                 if capped {
                     Text(
@@ -121,8 +121,8 @@ struct NativeSettingsAppearanceView: View {
                 ) {
                     VisionSelect(
                         selection: Binding(
-                            get: { model.appBool("colorblindGainLoss", fallback: false) ? "colorblind" : "classic" },
-                            set: { model.updateApp(["colorblindGainLoss": .bool($0 == "colorblind")]) }),
+                            get: { model.appBool("colorblindGainLoss", fallback: false) ? GainLossColors.colorblind : .classic },
+                            set: { model.updateApp(["colorblindGainLoss": .bool($0 == .colorblind)]) }),
                         options: gainLossOptions, accessibilityLabel: strings.t(.settingsAppearanceGainLossColors),
                         expands: true
                     )
@@ -147,12 +147,14 @@ struct NativeSettingsAppearanceView: View {
             }
         }
     }
-    private var gainLossOptions: [VisionSelectOption<String>] {
-        ["colorblind", "classic"].map { skin in
+    private enum SidebarStyle: String, CaseIterable { case labels, icons }
+    private enum GainLossColors: String, CaseIterable { case colorblind, classic }
+    private var gainLossOptions: [VisionSelectOption<GainLossColors>] {
+        GainLossColors.allCases.map { skin in
             VisionSelectOption(
-                value: skin, title: strings.t("settings.appearance.gainLossColors." + skin),
+                value: skin, title: strings.t(.settingsAppearanceGainLossColors, of: skin.rawValue),
                 swatch: Color(
-                    token: skin == "colorblind" ? theme.palette.colorblindLoss : theme.palette.destructive))
+                    token: skin == .colorblind ? theme.palette.colorblindLoss : theme.palette.destructive))
         }
     }
     private func variantButton(_ item: ThemeVariant) -> some View {
@@ -164,8 +166,8 @@ struct NativeSettingsAppearanceView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("settings.appearance.variants." + key)).font(.visionBody)
-                    Text(strings.t("settings.appearance.variantsDesc." + key)).font(.visionCaption).foregroundStyle(
+                    Text(strings.t(.settingsAppearanceVariants, of: key)).font(.visionBody)
+                    Text(strings.t(.settingsAppearanceVariantsDesc, of: key)).font(.visionCaption).foregroundStyle(
                         theme.secondaryLabel)
                 }
                 Spacer()

@@ -759,14 +759,11 @@ import VisionNativeCore
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/info/exchange-rates"))
         let response = try await transport.send(APIRequest(method: .get, url: url, headers: [:], body: nil))
         #expect(response.status == 200)
-        var stored = 0
-        for _ in 0..<200 {
-            stored = try await database.run { session in
+        let stored = try await polled {
+            try await database.run { session in
                 try session.rows("SELECT currency_code FROM exchange_rates WHERE is_latest = 1").count
             }
-            if stored > 0 { break }
-            try await Task.sleep(nanoseconds: 25_000_000)
-        }
+        } until: { $0 > 0 }
         // The recorded ECB and open.er-api answers hold seven usable quotes besides EUR.
         #expect(stored == 7)
     }

@@ -10,14 +10,18 @@ enum ReportPeriod: Equatable, Sendable {
     /// Any other kind: all time.
     case allTime
 
+    private enum Kind: String {
+        case ytd, rolling, custom, year
+    }
+
     /// The period of a request body.
     init(_ wire: WireValue?) {
-        switch wire["kind"]?.stringValue {
-        case "ytd": self = .yearToDate
-        case "rolling": self = .rolling(months: wire["months"].n)
-        case "custom": self = .custom(from: wire["from"].s, to: wire["to"].s)
-        case "year": self = .year(wire["year"].n)
-        default: self = .allTime
+        switch wire["kind"]?.stringValue.flatMap(Kind.init(rawValue:)) {
+        case .ytd: self = .yearToDate
+        case .rolling: self = .rolling(months: wire["months"].n)
+        case .custom: self = .custom(from: wire["from"].s, to: wire["to"].s)
+        case .year: self = .year(wire["year"].n)
+        case nil: self = .allTime
         }
     }
 }

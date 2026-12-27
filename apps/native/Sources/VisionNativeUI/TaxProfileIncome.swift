@@ -45,7 +45,7 @@ extension TaxProfileSheet {
                         }),
                     options: TaxActivityKind.allCases.map { kind in
                         VisionSelectOption(
-                            value: kind, title: strings.t("tax.household.activity.kind.\(kind.rawValue)"))
+                            value: kind, title: strings.t(.taxHouseholdActivityKind, of: kind.rawValue))
                     },
                     accessibilityLabel: strings.t(.taxHouseholdActivityKindLabel, ["n": String(index + 1)]))
                 if removable {
@@ -58,7 +58,7 @@ extension TaxProfileSheet {
                     .accessibilityLabel(strings.t(.taxHouseholdActivityRemove, ["n": String(index + 1)]))
                 }
             }
-            Text(strings.t("tax.household.activity.kind.\(kind.rawValue).desc")).font(.visionFootnote).foregroundStyle(
+            Text(strings.t(.taxHouseholdActivityKindDesc, of: kind.rawValue)).font(.visionFootnote).foregroundStyle(
                 theme.secondaryLabel)
             if kind == .pension {
                 choice(
@@ -69,7 +69,7 @@ extension TaxProfileSheet {
                 Text(strings.t(.taxHouseholdActivityPensionKindDesc)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
                 if let pensionKind = activity["pensionKind"]?.stringValue {
-                    Text(strings.t("tax.household.activity.pensionKind.\(pensionKind).desc")).font(.visionFootnote)
+                    Text(strings.t(.taxHouseholdActivityPensionKindDesc, of: pensionKind)).font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -88,12 +88,14 @@ extension TaxProfileSheet {
             }
         }.padding(12).background(theme.muted.opacity(0.4), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
     }
+    /// The method with an amount of the user's own; the other is the lump sum.
+    private static let actualExpenses = "actual"
     func expenseChoice(_ category: String) -> some View {
         let path = partnerPath + ["professionalExpenses", category]
         let method = draft.get(path + ["method"])?.stringValue ?? "lump_sum"
         return VStack(alignment: .leading, spacing: 10) {
             if draft.expenseCategories(model.partner).count > 1 {
-                Text(strings.t("tax.household.expenseCategory.\(category)")).font(.visionCallout.weight(.medium))
+                Text(strings.t(.taxHouseholdExpenseCategory, of: category)).font(.visionCallout.weight(.medium))
             }
             VisionSegmentedControl(
                 selection: Binding(
@@ -106,12 +108,12 @@ extension TaxProfileSheet {
                     }),
                 options: [
                     VisionSegmentOption(value: "lump_sum", title: strings.t(.taxProfileProfExpLumpLabel)),
-                    VisionSegmentOption(value: "actual", title: strings.t(.taxProfileProfExpActualLabel)),
+                    VisionSegmentOption(value: Self.actualExpenses, title: strings.t(.taxProfileProfExpActualLabel)),
                 ]
             ).accessibilityLabel(strings.t(.taxProfileSectionProfessionalExpensesTitle))
-            Text(strings.t(method == "actual" ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
+            Text(strings.t(method == Self.actualExpenses ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
-            if method == "actual" {
+            if method == Self.actualExpenses {
                 number("tax.profile.field.actualProfessionalExpenses", path: path + ["actualAmount"])
             }
         }

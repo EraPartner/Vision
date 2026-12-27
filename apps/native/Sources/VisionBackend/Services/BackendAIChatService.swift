@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// The local AI's native service (ADR-275): the chat screen's `AIChatService` and Settings › AI's
 /// `NativeSettingsAIService` over the in-process chat, model and provider-key areas. One instance
 /// serves both, so their status and model reads at the same moment are one request to Ollama.
-public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
+public struct BackendAIChatService: AIChatService, NativeSettingsAIService, Sendable {
     let scope: ServiceScope
     private let stack: AiChatStack
     private let chat: AiChatService
@@ -106,7 +106,7 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
     func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error> {
         let (chat, epoch) = (self.chat, scope.epoch)
         let (stream, continuation) = AsyncThrowingStream<AIChatEvent, any Error>.makeStream()
-        let task = Task {  // lint:allow fire-and-forget-task the stream's onTermination cancels it
+        let task = Task {
             let body: AiChatArea.ChatBody
             do {
                 body = try AiChatArea.parseChatBody(try JSONValue(encoding: request.raw))

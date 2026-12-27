@@ -18,7 +18,7 @@ struct ResearchMarketMappingSheet: View {
                         Text(strings.t(.researchMappingProposals)).font(.headline)
                         Spacer()
                         Button(strings.t(.researchMappingReresolve), systemImage: "arrow.clockwise") {
-                            Task { await model.resolve() }
+                            EventTask.start { await model.resolve() }
                         }.buttonStyle(.vision(.ghost, size: .sm)).disabled(model.isResolving)
                     }
                     if model.isResolving {
@@ -44,7 +44,7 @@ struct ResearchMarketMappingSheet: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
                                         Text(proposal.provider.uppercased()).font(.visionCallout.weight(.medium))
-                                        Text(strings.t("research.mapping.status." + status(proposal.status))).font(
+                                        Text(strings.t(.researchMappingStatus, of: status(proposal.status))).font(
                                             .visionCaption
                                         ).foregroundStyle(statusTone(proposal.status))
                                     }
@@ -73,7 +73,7 @@ struct ResearchMarketMappingSheet: View {
                     HStack {
                         Text(strings.t(.researchMappingExisting)).font(.headline)
                         Spacer()
-                        Button(strings.t(.researchMappingAudit)) { Task { await model.runAudit() } }
+                        Button(strings.t(.researchMappingAudit)) { EventTask.start { await model.runAudit() } }
                             .buttonStyle(.visionOutline).controlSize(.small).disabled(
                                 model.existing.isEmpty || model.isAuditing)
                     }
@@ -94,8 +94,7 @@ struct ResearchMarketMappingSheet: View {
                                     if let date = mapping.verifiedAt {
                                         Text(
                                             strings.t(
-                                                "research.mapping.verified",
-                                                ["date": VisionFormat.appDate(date, format: shell.settings.dateFormat)])
+                                                .researchMappingVerified, ["date": VisionFormat.appDate(date, format: shell.settings.dateFormat)])
                                         ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                 }
@@ -126,6 +125,7 @@ struct ResearchMarketMappingSheet: View {
                                 Text(
                                     (issue["provider"]?.stringValue ?? "") + " · "
                                         + strings.t(
+                                            // lint:allow string-literal-compare the kind of difference, as the check answers it
                                             issue["type"]?.stringValue == "currency_mismatch"
                                                 ? "research.mapping.currencyMismatch" : "research.mapping.priceOutlier")
                                 ).foregroundStyle(theme.warning)
@@ -145,7 +145,7 @@ struct ResearchMarketMappingSheet: View {
             VisionDialogFooter {
                 Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                 Button(strings.t(.researchMappingConfirm, ["n": String(model.selectedCount)])) {
-                    Task { await model.save() }
+                    EventTask.start { await model.save() }
                 }.buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(
                     model.selectedCount == 0 || model.isSaving || model.isResolving)
             }
@@ -157,15 +157,22 @@ struct ResearchMarketMappingSheet: View {
         return strings.t(
             quote["skipped"] == nil ? .researchMappingStatusUnavailable : .researchMappingStatusSkipped)
     }
+    private enum MappingStatus: String {
+        case auto, confirmed, skipped, unavailable, error, failed
+    }
+
     private func status(_ value: String) -> String {
-        switch value {
-        case "auto", "confirmed", "skipped", "unavailable": value
-        case "error", "failed": "error"
-        default: "none"
+        switch MappingStatus(rawValue: value) {
+        case .auto, .confirmed, .skipped, .unavailable: value
+        case .error, .failed: "error"
+        case nil: "none"
         }
     }
     private func statusTone(_ value: String) -> Color {
-        value == "confirmed"
-            ? theme.success : ["error", "failed"].contains(value) ? theme.destructive : theme.secondaryLabel
+        switch MappingStatus(rawValue: value) {
+        case .confirmed: theme.success
+        case .error, .failed: theme.destructive
+        case .auto, .skipped, .unavailable, nil: theme.secondaryLabel
+        }
     }
 }

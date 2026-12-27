@@ -163,6 +163,7 @@ import VisionNativeCore
         let watch = Task {
             await silence.watch(limit: .milliseconds(20)) { end.finish() }
         }
+        // lint:allow test-sleep a check that a silent model that loads is not ended
         try? await Task.sleep(for: .milliseconds(100))
         #expect(!silence.isTooLong)
         silence.lineArrived()

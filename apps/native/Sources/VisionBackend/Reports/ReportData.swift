@@ -39,7 +39,7 @@ enum ReportData {
         case .text(let text): return text
         case .integer(let number): return String(number)
         case .real(let number): return SQLArguments.wireText(number)
-        default: return nil
+        case .blob: return nil
         }
     }
 

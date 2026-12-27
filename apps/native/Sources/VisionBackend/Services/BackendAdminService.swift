@@ -2,7 +2,7 @@ public import VisionNativeCore
 
 /// The admin pages' native service (ADR-275): the database figures, the table editor, the data
 /// sources and the calls of the app's own operations.
-public struct BackendAdminService: AdminService, DatabaseAdminService {
+public struct BackendAdminService: AdminService, DatabaseAdminService, Sendable {
     let scope: ServiceScope
     private let maintenance: AdminDatabaseArea.State
     private let network: ProviderNetwork

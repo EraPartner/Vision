@@ -30,7 +30,7 @@ public struct PortfolioFormIssue: Error, Equatable, Sendable {
         self.key = key
     }
 }
-public enum PortfolioAssetKinds {
+public enum PortfolioAssetKinds: Sendable {
     /// The transaction types that move lots. The server also writes lot types the transaction
     /// type enum does not list (`transfer_in`, `transfer_out`, `asset_fee`, `unit_reversal`); they
     /// are the enum's unrecognized values.
@@ -187,15 +187,20 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
     public var brokerWasChosen = false
     public var isEditing: Bool { investmentId != nil }
     public var isUnitBased: Bool { assetClass.map(PortfolioAssetKinds.unitBased) ?? false }
+    /// The text fields with a longest length.
+    private enum LimitedField: String {
+        case symbol, name, location, municipality, notes
+    }
+
     /// Typed text for the form field `field` as the web inputs accept it
     /// (`InvestmentFormFields` `maxLength` and the upper-cased ticker).
     public static func input(_ value: String, field: String) -> String {
-        switch field {
-        case "symbol": String(value.uppercased().prefix(20))
-        case "name": String(value.prefix(100))
-        case "location", "municipality": String(value.prefix(200))
-        case "notes": String(value.prefix(500))
-        default: value
+        switch LimitedField(rawValue: field) {
+        case .symbol: String(value.uppercased().prefix(20))
+        case .name: String(value.prefix(100))
+        case .location, .municipality: String(value.prefix(200))
+        case .notes: String(value.prefix(500))
+        case nil: value
         }
     }
     public init(
@@ -441,20 +446,21 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         if let amount { fields["amount"] = .number(amount) }
         if sendsUnits, let units = input.units { fields["units"] = .number(units) }
         if sendsUnits, let price = input.price { fields["price_per_unit"] = .number(price) }
+        let rateKey = "fx_rate_to_eur"
         var costs = sendsFeesTaxes ? [("fees", fees), ("taxes", taxes)] : []
         // Left out with a new date, the rate is looked up for that day.
-        if !fxRateToEur.isEmpty || date == openedDate { costs.append(("fx_rate_to_eur", fxRateToEur)) }
+        if !fxRateToEur.isEmpty || date == openedDate { costs.append((rateKey, fxRateToEur)) }
         for (key, raw) in costs {
             if raw.isEmpty {
-                if isEditing { fields[key] = key == "fx_rate_to_eur" ? .null : .number(0) }
+                if isEditing { fields[key] = key == rateKey ? .null : .number(0) }
             } else {
                 guard let amount = LocaleNumber.parse(raw, format: format),
-                    key == "fx_rate_to_eur" ? amount > 0 : amount >= 0
+                    key == rateKey ? amount > 0 : amount >= 0
                 else {
                     throw PortfolioFormIssue(
-                        key == "fx_rate_to_eur" ? "fxRateToEur" : key, "addPortTxn.error.invalidNumber")
+                        key == rateKey ? "fxRateToEur" : key, "addPortTxn.error.invalidNumber")
                 }
-                fields[key] = .number(isGift && key != "fx_rate_to_eur" ? 0 : amount)
+                fields[key] = .number(isGift && key != rateKey ? 0 : amount)
             }
         }
         if isGift {

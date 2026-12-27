@@ -53,7 +53,7 @@ struct AIInvestigationView: View {
             if let error = model.error {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                    Text(error == "aiResearch.failed" ? strings.t(error) : error).textSelection(.enabled)
+                    Text(error == NativeTextKey.aiResearchFailed.rawValue ? strings.t(error) : error).textSelection(.enabled)
                 }.font(.visionCallout).foregroundStyle(theme.destructive)
             }
             if model.job?.state == .waiting { clarification }
@@ -77,8 +77,8 @@ struct AIInvestigationView: View {
     }
     private var starters: some View {
         ForEach(["spending", "portfolio"], id: \.self) { topic in
-            Button(strings.t("aiResearch.starter." + topic + ".label")) {
-                model.question = strings.t("aiResearch.starter." + topic + ".question")
+            Button(strings.t(.aiResearchStarterLabel, of: topic)) {
+                model.question = strings.t(.aiResearchStarterQuestion, of: topic)
                 questionFocused = true
             }.buttonStyle(.visionOutline)
         }
@@ -164,7 +164,7 @@ struct AIInvestigationView: View {
     }
     @ViewBuilder private var lifecycleActions: some View {
         Button {
-            Task { await model.run() }
+            EventTask.start { await model.run() }
         } label: {
             HStack(spacing: 8) {
                 if model.busy || model.isInvestigating { ProgressView().controlSize(.small) }
@@ -173,14 +173,14 @@ struct AIInvestigationView: View {
         }.buttonStyle(.visionPrimary).disabled(model.runDisabled)
         if let job = model.job {
             if ![.completed, .failed, .cancelled, .partial].contains(job.state) {
-                Button(strings.t(.aiResearchCancel)) { Task { await model.cancel() } }
+                Button(strings.t(.aiResearchCancel)) { EventTask.start { await model.cancel() } }
                     .buttonStyle(.visionOutline)
             }
             if [.partial, .failed].contains(job.state) {
-                Button(strings.t(.aiResearchResume)) { Task { await model.resume() } }
+                Button(strings.t(.aiResearchResume)) { EventTask.start { await model.resume() } }
                     .buttonStyle(.visionOutline)
             }
-            Button(strings.t(.aiResearchDeleteInvestigation), role: .destructive) { Task { await model.deleteJob() } }
+            Button(strings.t(.aiResearchDeleteInvestigation), role: .destructive) { EventTask.start { await model.deleteJob() } }
                 .buttonStyle(.visionOutline)
         }
     }
@@ -191,7 +191,7 @@ struct AIInvestigationView: View {
             HStack(spacing: 10) {
                 TextField(strings.t(.aiResearchClarificationPlaceholder), text: field(\.clarification))
                     .textFieldStyle(.vision).accessibilityLabel(strings.t(.aiResearchClarificationNeeded))
-                Button(strings.t(.aiResearchResume)) { Task { await model.resume() } }
+                Button(strings.t(.aiResearchResume)) { EventTask.start { await model.resume() } }
                     .buttonStyle(.visionPrimary).disabled(!model.canClarify)
             }
         }

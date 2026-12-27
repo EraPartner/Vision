@@ -19,16 +19,16 @@ struct ResearchChartBuilderSaveSheet: View {
                 TextField("", text: Binding(get: { model.layoutName }, set: { model.layoutName = Self.limit($0) }))
                     .textFieldStyle(.vision).focused($focused).disabled(model.isStorageAction)
                     .accessibilityLabel(strings.t(.researchBuilderLayoutName))
-                    .onSubmit { Task { await model.saveAs() } }
+                    .onSubmit { EventTask.start { await model.saveAs() } }
             }
             if !model.isStorageLoaded && model.storageStatus == .failed {
-                Button(strings.t(.commonRetry)) { Task { await model.retryStorageLoad() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.retryStorageLoad() } }
                     .buttonStyle(.visionOutline)
             }
             VisionDialogFooter {
                 Button(strings.t(.commonCancel)) { model.isSaveDialogPresented = false }
                     .buttonStyle(.visionOutline)
-                Button(strings.t(.researchBuilderSaveLayout)) { Task { await model.saveAs() } }.buttonStyle(.visionPrimary
+                Button(strings.t(.researchBuilderSaveLayout)) { EventTask.start { await model.saveAs() } }.buttonStyle(.visionPrimary
                 ).disabled(
                     model.layoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isStorageAction
                         || !model.isStorageLoaded)
@@ -56,16 +56,16 @@ struct ResearchChartBuilderNoticeView: View {
     let shell: NativeShellModel
     var body: some View {
         if !model.isSaveDialogPresented
-            && (model.notice?.key != "research.builder.layoutDeleted" || model.canUndoDelete)
+            && (model.notice?.key != NativeTextKey.researchBuilderLayoutDeleted.rawValue || model.canUndoDelete)
         {
             ActionNotice(
                 notice: model.notice, strings: shell.strings,
-                actionTitle: model.notice?.key == "research.builder.layoutDeleted" && model.canUndoDelete
+                actionTitle: model.notice?.key == NativeTextKey.researchBuilderLayoutDeleted.rawValue && model.canUndoDelete
                     ? shell.strings.t(.commonUndo) : nil,
-                duration: model.notice?.key == "research.builder.layoutDeleted" ? .seconds(8) : .seconds(4),
+                duration: model.notice?.key == NativeTextKey.researchBuilderLayoutDeleted.rawValue ? .seconds(8) : .seconds(4),
                 action: {
                     let noticeId = model.notice?.id
-                    Task { if await model.undoDelete(), let noticeId { model.clearNotice(noticeId) } }
+                    EventTask.start { if await model.undoDelete(), let noticeId { model.clearNotice(noticeId) } }
                 }, clear: model.clearNotice)
         }
     }

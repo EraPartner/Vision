@@ -63,7 +63,7 @@ struct HomeForecastDiagnostics: View {
                 } else {
                     Text(model.forecastError ?? strings.t(.cashflowLoadError)).foregroundStyle(
                         theme.secondaryLabel)
-                    Button(strings.t(.commonRetry)) { Task { await model.loadDiagnostics() } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.loadDiagnostics() } }
                         .buttonStyle(.visionOutline)
                 }
             }.padding(24)

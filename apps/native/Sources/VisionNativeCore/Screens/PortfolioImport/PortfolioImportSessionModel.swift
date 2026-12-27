@@ -85,14 +85,14 @@ public struct PortfolioImportStatement: Codable, Equatable, Sendable, Identifiab
     func write(key: String, data: Data?) async
 }
 
-@MainActor public final class PortfolioImportMemorySessionStore: PortfolioImportSessionStore {
+@MainActor public final class PortfolioImportMemorySessionStore: PortfolioImportSessionStore, Sendable {
     public var values: [String: Data] = [:]
     public init() {}
     public func read(key: String) async -> Data? { values[key] }
     public func write(key: String, data: Data?) async { values[key] = data }
 }
 
-@MainActor public final class PortfolioImportClosureSessionStore: PortfolioImportSessionStore {
+@MainActor public final class PortfolioImportClosureSessionStore: PortfolioImportSessionStore, Sendable {
     private let reader: @MainActor (String) async -> Data?
     private let writer: @MainActor (String, Data?) async -> Void
     public init(
@@ -106,7 +106,7 @@ public struct PortfolioImportStatement: Codable, Equatable, Sendable, Identifiab
 }
 
 @MainActor @Observable
-public final class PortfolioImportSessionModel {
+public final class PortfolioImportSessionModel: Sendable {
     /// The outcomes a reviewed session may commit. `blocked`, `policy_required` and any outcome this
     /// build does not know keep the commit disabled, like the web client.
     public static let committableActions: Set<String> = [
@@ -502,7 +502,7 @@ public final class PortfolioImportSessionModel {
         revision = UUID()
         plan = nil
         reviewKey = nil
-        Task { [weak self] in await self?.load() }
+        EventTask.start { [weak self] in await self?.load() }
     }
     /// Plans the staged scope. A plan that does not echo exactly this scope is never shown.
     public func preview() async {

@@ -196,7 +196,7 @@ struct StatisticsRhythmCard: View {
         case .return:
             if !isPrinting { openMonth(months[current ?? months.count - 1]) }
         case .escape: selection = nil
-        default: return .ignored
+        default: return .ignored  // lint:allow switch-default KeyEquivalent is a struct: any key can come
         }
         return .handled
     }

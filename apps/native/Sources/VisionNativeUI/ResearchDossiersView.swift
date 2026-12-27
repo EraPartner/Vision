@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchDossiersView: View {
+public struct ResearchDossiersView: View, Sendable {
     @State private var confirmingCancel = false
     let model: ResearchDossiersModel
     let shell: NativeShellModel
@@ -24,7 +24,7 @@ public struct ResearchDossiersView: View {
                 ) {
                     Menu {
                         Button(strings.t(.dossiersExportAll), systemImage: "arrow.down.doc") {
-                            Task { await model.exportAll() }
+                            EventTask.start { await model.exportAll() }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -89,7 +89,7 @@ public struct ResearchDossiersView: View {
             }
             if let error = model.listError {
                 ResearchDossierMessage(text: strings.t(error), kind: .error) {
-                    Button(strings.t(.commonRetry)) { Task { await model.retryList() } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.retryList() } }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
             }
@@ -105,12 +105,12 @@ public struct ResearchDossiersView: View {
             LazyVStack(spacing: 0) {
                 ForEach(model.items) { item in
                     Button {
-                        Task { await model.select(item.id) }
+                        EventTask.start { await model.select(item.id) }
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.title).font(.visionBody.weight(model.selectedId == item.id ? .medium : .regular))
                             Text(
-                                strings.t("dossiers.workspace." + item.workspace.rawValue) + " · "
+                                strings.t(.dossiersWorkspace, of: item.workspace.rawValue) + " · "
                                     + strings.t(.dossiersVersion, ["version": String(item.version)])
                             )
                             .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
@@ -123,19 +123,18 @@ public struct ResearchDossiersView: View {
                 .visionCardBackground()
             if model.total > 500 {
                 HStack {
-                    Button(strings.t(.dossiersPrevious)) { Task { await model.previousPage() } }
+                    Button(strings.t(.dossiersPrevious)) { EventTask.start { await model.previousPage() } }
                         .buttonStyle(.vision(.outline, size: .sm)).disabled(
                         model.listOffset == 0)
                     Text(
                         strings.t(
-                            "dossiers.pageRange",
-                            [
+                            .dossiersPageRange, [
                                 "first": String(model.listOffset + 1),
                                 "last": String(min(model.listOffset + 500, model.total)), "total": String(model.total),
                             ])
                     )
                     .font(.visionCaption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
-                    Button(strings.t(.dossiersNext)) { Task { await model.nextPage() } }
+                    Button(strings.t(.dossiersNext)) { EventTask.start { await model.nextPage() } }
                         .buttonStyle(.vision(.outline, size: .sm)).disabled(
                         model.listOffset + 500 >= model.total)
                 }
@@ -151,7 +150,7 @@ public struct ResearchDossiersView: View {
             }
             if model.selectedId != nil, let error = model.detailError {
                 ResearchDossierMessage(text: strings.t(error), kind: .error) {
-                    Button(strings.t(.commonRetry)) { Task { await model.retryDetail() } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.retryDetail() } }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
             }
@@ -169,7 +168,7 @@ public struct ResearchDossiersView: View {
                     ) {}
                 }
             }
-        }.onSubmit { Task { await model.save() } }
+        }.onSubmit { EventTask.start { await model.save() } }
     }
 }
 

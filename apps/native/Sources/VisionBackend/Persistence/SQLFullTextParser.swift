@@ -9,7 +9,7 @@ import Foundation
 /// state machine (wparser_def.c, C locale: every non-ASCII character is a letter), the
 /// `simple` configuration, websearch_to_tsquery (tsquery.c), `@@` and ts_rank_cd with
 /// normalization 0 (tsvector_op.c, tsrank.c).
-public enum SQLFullText {
+public enum SQLFullText: Sendable {
     /// Token types (wparser_def.c), numbered as ts_token_type('default').
     public static let tokenTypes = [
         "", "asciiword", "word", "numword", "email", "url", "host", "sfloat", "version", "hword_numpart",
@@ -802,8 +802,10 @@ public enum SQLFullText {
             case .tags:
                 let end = min(tokenStart + top.len, chars.count)
                 let token = String(String.UnicodeScalarView(chars[tokenStart..<end])).lowercased()
+                // lint:allow string-literal-compare HTML tags the text parser skips
                 if token == "</script" || token == "</style" {
                     ignore = false
+                // lint:allow string-literal-compare HTML tags the text parser skips
                 } else if token == "<script" || token == "<style" {
                     ignore = true
                 }

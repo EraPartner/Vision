@@ -6,7 +6,7 @@ public import Foundation
 ///
 /// Only the ticker leaves the Mac, to the same kind of public market-data host the price
 /// providers already query; no amounts, names or account data.
-public enum AssetLogoSource {
+public enum AssetLogoSource: Sendable {
     /// `cryptocurrency-icons` 0.18.1 (CC0, spothq) on jsDelivr's npm mirror: 128 px colour PNGs
     /// named by lower-case ticker. Pinned so a later release cannot change what is shown.
     static let cryptoBase = "https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/128/color/"
@@ -24,7 +24,7 @@ public enum AssetLogoSource {
             guard raw.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") })
             else { return nil }
             return URL(string: companyBase + raw.uppercased() + ".png")
-        default:
+        case .metals, .realEstate, .savings, .bond, .unknown:
             return nil
         }
     }

@@ -25,7 +25,7 @@ public protocol ImportReviewService: Sendable {
 
 /// A staged import row as the preview and the override paths carry it: BIGSERIAL as text
 /// (the generated `ImportRowID` is the numeric shape other payloads use).
-public enum ImportStagingRowIDTag: IdentifierTag {}
+public enum ImportStagingRowIDTag: IdentifierTag, Sendable {}
 public typealias ImportStagingRowID = StringIdentifier<ImportStagingRowIDTag>
 
 /// One staged row of the preview (`ImportStagingRowSchema`): the BIGSERIAL id and the
@@ -354,7 +354,7 @@ public enum ImportReviewNavigation: Equatable, Sendable {
 /// receipt to `/import`.
 @MainActor
 @Observable
-public final class ImportReviewModel {
+public final class ImportReviewModel: Sendable {
     /// The route of the new-accounts notice's action.
     public nonisolated static let accountsRoute = "/accounts"
     /// How long the new-accounts notice stays (10 s).

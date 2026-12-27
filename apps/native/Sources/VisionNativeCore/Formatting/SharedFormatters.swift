@@ -5,7 +5,8 @@ public import Foundation
 /// format on every body pass. Each configuration is built once, keyed by everything that
 /// configures it; callers never mutate a formatter they get back, and formatting with a shared
 /// one is thread-safe, so any actor may read the cache.
-public enum SharedFormatters {
+public enum SharedFormatters: Sendable {
+    // lint:allow raw-lock the callers keep the formatters, which are not Sendable and cannot leave a Mutex
     private static let lock = NSLock()
     // lint:allow nonisolated-unsafe every read and write holds `lock`
     private nonisolated(unsafe) static var formatters: [String: Formatter] = [:]

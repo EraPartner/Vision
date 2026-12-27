@@ -16,7 +16,7 @@ struct AnalysisMonitorsDetailsView: View {
                             theme.secondaryLabel)
                         HStack {
                             Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
-                                Task { await model.check(rule) }
+                                EventTask.start { await model.check(rule) }
                             }.disabled(model.isBusy)
                             Button(strings.t(.monitorsDelete), role: .destructive) { model.deletingRule = rule }
                                 .disabled(model.isBusy)
@@ -42,7 +42,7 @@ struct AnalysisMonitorsDetailsView: View {
                             VisionSegmentedControl(
                                 selection: Binding(
                                     get: { draft.operator }, set: { value in model.updateEdit { $0.operator = value } }),
-                                values: AnalysisMonitorOperator.allCases, title: { strings.t("monitors." + $0.rawValue) },
+                                values: AnalysisMonitorOperator.allCases, title: { strings.t(.monitors, of: $0.rawValue) },
                                 label: strings.t(.monitorsOperator))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(strings.t(.monitorsThreshold)).font(.visionCaption)
@@ -53,9 +53,9 @@ struct AnalysisMonitorsDetailsView: View {
                         AnalysisMonitorsScheduleView(
                             draft: draft, strings: strings, update: model.updateEdit, focus: $focus)
                         Button(strings.t(.monitorsSave), systemImage: "square.and.arrow.down") {
-                            Task { await model.save() }
+                            EventTask.start { await model.save() }
                         }.buttonStyle(.visionPrimary)
-                    }.disabled(model.isBusy).onSubmit { Task { await model.save() } }
+                    }.disabled(model.isBusy).onSubmit { EventTask.start { await model.save() } }
                     Divider()
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {

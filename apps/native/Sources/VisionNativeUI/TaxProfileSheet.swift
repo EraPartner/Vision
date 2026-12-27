@@ -55,8 +55,7 @@ struct TaxProfileSheet: View {
             .padding(.horizontal, 24).padding(.top, 16)
             Text(
                 strings.t(
-                    "tax.profile.stepProgress",
-                    ["current": String(model.step.index + 1), "total": String(TaxProfileStep.allCases.count)]))
+                    .taxProfileStepProgress, ["current": String(model.step.index + 1), "total": String(TaxProfileStep.allCases.count)]))
                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24).padding(.vertical, 8)
             ScrollView {
@@ -65,7 +64,7 @@ struct TaxProfileSheet: View {
                     if let key = model.validationErrorKey { Text(strings.t(key)).foregroundStyle(theme.destructive) }
                     if let error = model.error {
                         Text(verbatim: error).foregroundStyle(theme.destructive)
-                        Button(strings.t(.commonRetry)) { Task { await model.flush() } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await model.flush() } }
                             .buttonStyle(.visionOutline)
                     }
                     if model.canCloseWithoutSaving {
@@ -92,7 +91,7 @@ struct TaxProfileSheet: View {
                 Spacer(minLength: 0)
                 if model.isSaving { ProgressView().controlSize(.small) }
                 Button(strings.t(model.step == .region ? "tax.profile.save" : "common.next")) {
-                    Task { _ = await model.next() }
+                    EventTask.start { _ = await model.next() }
                 }.buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(model.isSaving)
             }.padding(.horizontal, 24).padding(.vertical, 16)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -122,13 +121,13 @@ struct TaxProfileSheet: View {
                 }
                 if let onUnfile {
                     Button(strings.t(.taxHistoricalFiledLockUnfileCta, ["year": String(model.year)])) {
-                        Task { if await model.flush(), await onUnfile() { model.didUnfile() } }
+                        EventTask.start { if await model.flush(), await onUnfile() { model.didUnfile() } }
                     }.buttonStyle(.visionOutline).disabled(model.isSaving)
                 }
             }.controlSize(.small)
         }
     }
-    func close() { Task { _ = await model.close() } }
+    func close() { EventTask.start { _ = await model.close() } }
     func icon(_ step: TaxProfileStep) -> String {
         switch step {
         case .household: "person.2"
@@ -142,7 +141,7 @@ struct TaxProfileSheet: View {
     func label(_ id: TaxPartnerID) -> String {
         draft.partners.first { TaxPartnerID($0["id"]) == id }?["displayName"]?.stringValue
             .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-            ?? strings.t("tax.household.partner.\(id.rawValue)")
+            ?? strings.t(.taxHouseholdPartner, of: id.rawValue)
     }
     @ViewBuilder var partnerPicker: some View {
         if draft.partners.count > 1 {
@@ -167,8 +166,7 @@ struct TaxProfileSheet: View {
                 if let bounds, let numeric = value, !bounds.contains(numeric) { value = nil }
                 if let minimum = clampMinimum, let numeric = value { value = max(minimum, numeric) }
                 model.edit {
-                    $0.set(path, value.map(TaxValue.number))
-                    if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                    $0.setField(path, value.map(TaxValue.number))
                 }
             }
             // The other partner's amount is another field: one with the cursor in it keeps its text.
@@ -182,8 +180,7 @@ struct TaxProfileSheet: View {
                 get: { draft.get(path)?.boolValue ?? fallback },
                 set: { value in
                     model.edit {
-                        $0.set(path, .bool(value))
-                        if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                        $0.setField(path, .bool(value))
                     }
                 })
         ).toggleStyle(.visionSwitch)
@@ -198,8 +195,7 @@ struct TaxProfileSheet: View {
                     get: { draft.get(path)?.stringValue ?? fallback },
                     set: { value in
                         model.edit {
-                            $0.set(path, value.isEmpty ? nil : .string(value))
-                            if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                            $0.setField(path, value.isEmpty ? nil : .string(value))
                         }
                     }),
                 options: choiceOptions(values: values, prefix: prefix, suffix: suffix, fallback: fallback, labels: labels),
@@ -247,8 +243,8 @@ struct TaxProfileSheet: View {
     }
     func intro(_ section: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("tax.profile.section.\(section).title")).font(.headline)
-            Text(strings.t("tax.profile.section.\(section).desc")).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxProfileSectionTitle, of: section)).font(.headline)
+            Text(strings.t(.taxProfileSectionDesc, of: section)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
     func note(_ title: String, _ body: String, year: Int) -> some View {

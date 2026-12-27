@@ -444,7 +444,8 @@ extension PortfolioImportRollbackArea {
         case (.array(let a), .array(let b)):
             guard a.count == b.count else { return false }
             return zip(a, b).allSatisfy { sameRepairImage($0, $1) }
-        default: return left == right
+        case (nil, _), (.null?, _), (.bool?, _), (.number?, _), (.string?, _), (.array?, _), (.object?, _):
+            return left == right
         }
     }
 
@@ -759,7 +760,7 @@ extension PortfolioImportRollbackArea {
         switch value {
         case .number(let number)?: return Int(exactly: number)
         case .string(let text)?: return Int(text)
-        default: return nil
+        case nil, .null?, .bool?, .array?, .object?: return nil
         }
     }
 

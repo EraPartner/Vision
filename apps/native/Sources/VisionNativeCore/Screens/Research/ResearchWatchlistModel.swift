@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class ResearchWatchlistModel {
+public final class ResearchWatchlistModel: Sendable {
     public let add: ResearchWatchlistAddModel
     public private(set) var page: ResearchWatchlistPage?
     public private(set) var isLoading = false

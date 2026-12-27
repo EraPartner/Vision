@@ -271,7 +271,7 @@ struct AIChatToolChart: View {
         case .home: selected = 0
         case .end: selected = count - 1
         case .escape: selected = nil
-        default: return .ignored
+        default: return .ignored  // lint:allow switch-default KeyEquivalent is a struct: any key can come
         }
         return .handled
     }

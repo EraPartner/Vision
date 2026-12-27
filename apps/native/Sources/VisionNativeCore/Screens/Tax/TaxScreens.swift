@@ -4,7 +4,7 @@ import Observation
 /// Coordinates year-scoped reads and structural settings edits. Monetary results remain server-owned.
 @MainActor
 @Observable
-public final class TaxScreens {
+public final class TaxScreens: Sendable {
     public let overview: TaxOverviewModel
     public let dashboard: TaxDashboardModel
     public let profile: TaxProfileModel

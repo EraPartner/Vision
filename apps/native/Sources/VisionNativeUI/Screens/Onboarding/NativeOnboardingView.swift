@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// Native setup keeps the seven source steps, resource receipts and v1 resumable draft.
-public struct NativeOnboardingView: View {
+public struct NativeOnboardingView: View, Sendable {
     @Bindable var model: NativeOnboardingModel
     let shell: NativeShellModel
     @AccessibilityFocusState private var headingFocused: Bool
@@ -18,7 +18,7 @@ public struct NativeOnboardingView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(strings.t("onboarding.\(model.draft.step.rawValue).title"))
+                    Text(strings.t(.onboardingTitle, of: model.draft.step.rawValue))
                         .font(
                             model.draft.step == .welcome
                                 ? Font.visionTitle1 : .visionCardTitle
@@ -26,7 +26,7 @@ public struct NativeOnboardingView: View {
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($headingFocused)
                     if model.draft.step != .importData {
-                        Text(strings.t("onboarding.\(model.draft.step.rawValue).desc"))
+                        Text(strings.t(.onboardingDesc, of: model.draft.step.rawValue))
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     switch model.draft.step {
@@ -53,7 +53,7 @@ public struct NativeOnboardingView: View {
         .onChange(of: shell.settings.language) { _, _ in model.strings = strings }
         .onChange(of: model.draft.step) { _, _ in headingFocused = true }
         .onKeyPress(.escape) {
-            Task { await model.finish() }
+            EventTask.start { await model.finish() }
             return .handled
         }
         .overlay(alignment: .bottom) {
@@ -78,7 +78,7 @@ public struct NativeOnboardingView: View {
                 }
                 Spacer()
                 VisionDialogCloseButton(label: strings.t(.ariaClose)) {
-                    Task { await model.finish() }
+                    EventTask.start { await model.finish() }
                 }
                 .keyboardShortcut(.cancelAction)
             }
@@ -107,10 +107,9 @@ public struct NativeOnboardingView: View {
     }
     private var stepOfText: String {
         strings.t(
-            "onboarding.stepOf",
-            [
+            .onboardingStepOf, [
                 "n": String(model.stepIndex + 1), "total": "7",
-                "label": strings.t("onboarding.step.\(model.draft.step.rawValue).label"),
+                "label": strings.t(.onboardingStepLabel, of: model.draft.step.rawValue),
             ])
     }
     private var stepSymbol: String {
@@ -136,14 +135,14 @@ public struct NativeOnboardingView: View {
                     }
                 }.buttonStyle(NativeSettingsGhostButtonStyle())
             } else {
-                Button(strings.t(.onboardingSkipSetup)) { Task { await model.finish() } }
+                Button(strings.t(.onboardingSkipSetup)) { EventTask.start { await model.finish() } }
                     .buttonStyle(NativeSettingsGhostButtonStyle())
             }
             Spacer()
             if model.isCompleting { ProgressView().controlSize(.small) }
             if model.draft.step == .backup {
                 Button {
-                    Task { await model.finishFinalStep() }
+                    EventTask.start { await model.finishFinalStep() }
                 } label: {
                     HStack(spacing: 6) {
                         Text(
@@ -202,15 +201,16 @@ public struct NativeOnboardingView: View {
     }
     private var overview: some View {
         VStack(spacing: 18) {
-            overviewGroup("budgeting", items: Array(NativeOnboardingFeature.all.prefix(4)))
-            overviewGroup("portfolio", items: Array(NativeOnboardingFeature.all.suffix(2)))
+            overviewGroup(.budgeting, items: Array(NativeOnboardingFeature.all.prefix(4)))
+            overviewGroup(.portfolio, items: Array(NativeOnboardingFeature.all.suffix(2)))
         }
     }
-    private func overviewGroup(_ section: String, items: [NativeOnboardingFeature]) -> some View {
-        let tint = section == "budgeting" ? Color(token: theme.palette.chart3) : theme.primary
+    private enum OverviewSection: String { case budgeting, portfolio }
+    private func overviewGroup(_ section: OverviewSection, items: [NativeOnboardingFeature]) -> some View {
+        let tint = section == .budgeting ? Color(token: theme.palette.chart3) : theme.primary
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("onboarding.overview.\(section).label")).font(.visionFootnote.weight(.medium))
+            Text(strings.t(.onboardingOverviewLabel, of: section.rawValue)).font(.visionFootnote.weight(.medium))
                 .foregroundStyle(tint).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(items) { feature in featureLabel(feature) }
@@ -229,7 +229,7 @@ public struct NativeOnboardingView: View {
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 12) {
             ForEach(NativeOnboardingFeature.all) { feature in
                 Button {
-                    Task { await model.finish(path: feature.path) }
+                    EventTask.start { await model.finish(path: feature.path) }
                 } label: {
                     featureLabel(feature).frame(maxWidth: .infinity, minHeight: 65, alignment: .leading).padding(
                         .vertical, 8)
@@ -248,19 +248,23 @@ public struct NativeOnboardingView: View {
                 )
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings.t("onboarding.feature.\(feature.id).title")).font(.headline)
+                Text(strings.t(.onboardingFeatureTitle, of: feature.id)).font(.headline)
                     .foregroundStyle(theme.foreground)
-                Text(strings.t("onboarding.feature.\(feature.id).desc")).font(.visionFootnote).foregroundStyle(
+                Text(strings.t(.onboardingFeatureDesc, of: feature.id)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel
                 ).lineLimit(2).multilineTextAlignment(.leading)
             }
         }
     }
+    private enum BackupReason: String {
+        case safe, local
+    }
+
     private func backupReasonSymbol(_ reason: String) -> String {
-        switch reason {
-        case "safe": "checkmark.shield"
-        case "local": "internaldrive"
-        default: "folder"
+        switch BackupReason(rawValue: reason) {
+        case .safe: "checkmark.shield"
+        case .local: "internaldrive"
+        case nil: "folder"
         }
     }
     private var backup: some View {
@@ -275,7 +279,7 @@ public struct NativeOnboardingView: View {
                                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
                             )
                             .accessibilityHidden(true)
-                        Text(strings.t("onboarding.backup.reason.\(reason)")).font(.visionBody)
+                        Text(strings.t(.onboardingBackupReason, of: reason)).font(.visionBody)
                             .foregroundStyle(theme.foreground).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     }
@@ -286,7 +290,7 @@ public struct NativeOnboardingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(.onboardingBackupHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 Button {
-                    Task { await model.finish(settingsSection: "backup") }
+                    EventTask.start { await model.finish(settingsSection: "backup") }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "folder").accessibilityHidden(true)

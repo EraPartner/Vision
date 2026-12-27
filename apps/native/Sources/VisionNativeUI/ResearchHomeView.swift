@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchHomeView: View {
+public struct ResearchHomeView: View, Sendable {
     let model: ResearchHomeModel
     let shell: NativeShellModel
     @State private var visible = false
@@ -25,7 +25,7 @@ public struct ResearchHomeView: View {
                         text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                         items: model.search.items, isOpen: model.search.isOpen,
                         isFetching: model.search.isSearching, showsLoading: false,
-                        isUnavailable: model.search.meta?.source == "unavailable",
+                        isUnavailable: model.search.meta?.isUnavailable == true,
                         provider: model.search.meta?.provider,
                         placeholder: shell.strings.t(.researchSearchPlaceholder), autoFocus: true, shell: shell,
                         onSelect: { item in
@@ -136,7 +136,7 @@ public struct ResearchHomeView: View {
                 ProgressView(shell.strings.t(.commonLoading)).controlSize(.small)
             } else if model.errors["watchlist"] != nil && model.watchlist.isEmpty {
                 Text(shell.strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.secondaryLabel)
-                Button(shell.strings.t(.commonRetry)) { Task { await model.load(force: true) } }
+                Button(shell.strings.t(.commonRetry)) { EventTask.start { await model.load(force: true) } }
                     .buttonStyle(.vision(.outline, size: .sm))
             } else if model.watchlist.isEmpty {
                 VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {

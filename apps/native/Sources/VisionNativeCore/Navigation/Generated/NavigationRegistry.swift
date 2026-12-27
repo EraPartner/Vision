@@ -4,7 +4,7 @@
 import Foundation
 
 /// `NAV_SECTIONS`, `ADMIN_SECTION` and `FOOTER_NAV_ITEMS` of apps/frontend/src/lib/navigation.ts.
-public enum NavigationRegistry {
+public enum NavigationRegistry: Sendable {
     /// The always-shown sections, top to bottom. Admin is appended in admin mode.
     public static let sections: [NavSection] = [
         NavSection(

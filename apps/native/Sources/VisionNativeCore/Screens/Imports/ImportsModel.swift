@@ -9,7 +9,7 @@ import Observation
 /// import page's model, whose commit hands its receipt back here.
 @MainActor
 @Observable
-public final class ImportsModel {
+public final class ImportsModel: Sendable {
     /// The default notice duration.
     public nonisolated static let noticeDuration: Duration = .seconds(4)
     /// `PAGE_SIZE` of Import history.
@@ -382,7 +382,7 @@ public final class ImportsModel {
         switch source {
         case .custom: return true
         case .saved: return isEditingSaved
-        default: return false
+        case nil, .auto?, .adapter?: return false
         }
     }
 

@@ -11,7 +11,7 @@ public enum TaxYearAction: Equatable, Sendable {
         switch self {
         case .freeze: return true
         case .file: return overview.calculationSource != .frozen
-        default: return false
+        case .createSnapshot, .unfreeze, .unfile: return false
         }
     }
 }
@@ -44,7 +44,7 @@ public struct TaxSettingsPatch: Encodable, Equatable, Sendable {
     }
 }
 
-public enum TaxYearMutation {
+public enum TaxYearMutation: Sendable {
     /// MarkAsFiledDialog: a configured profile and a year that can be filed (the live year, one
     /// with its own household snapshot, or one with a frozen calculation), not filed yet.
     public static func canFile(_ overview: OpenAPI.BelgianTaxOverview) -> Bool {

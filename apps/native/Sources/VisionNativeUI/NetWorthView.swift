@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NetWorthView: View {
+public struct NetWorthView: View, Sendable {
     let model: NetWorthModel
     let shell: NativeShellModel
     @State private var connectivity = PortfolioConnectivity()
@@ -37,7 +37,7 @@ public struct NetWorthView: View {
                     AdminCard {
                         Text(strings.t(.networthUnableToLoad)).font(.headline)
                         Text(error).foregroundStyle(theme.destructive)
-                        Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                        Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                             .buttonStyle(.visionOutline)
                     }
                 } else if let data = model.data, data.current.currency == currency {
@@ -82,17 +82,17 @@ public struct NetWorthView: View {
         .overlay(alignment: .bottom) { NoticeBanner(notice: refreshNotice, strings: strings, clear: model.clearNotice) }
     }
     private var refreshNotice: ScreenNotice? {
-        guard let notice = model.notice, notice.key == "portfolio.refreshedPrices",
+        guard let notice = model.notice, notice.key == NativeTextKey.portfolioRefreshedPrices.rawValue,
             let result = model.priceRefreshResult, result.staleCount > 0
         else { return model.notice }
         return ScreenNotice(
             id: notice.id, kind: notice.kind, key: notice.key, variables: notice.variables,
             detail: strings.t(
-                "portfolio.refreshedPricesStale", ["n": String(result.staleCount), "total": String(result.total ?? 0)]))
+                .portfolioRefreshedPricesStale, ["n": String(result.staleCount), "total": String(result.total ?? 0)]))
     }
     private var refreshButton: some View {
         Button {
-            Task { await model.refreshPrices() }
+            EventTask.start { await model.refreshPrices() }
         } label: {
             if model.isRefreshingPrices { ProgressView().controlSize(.small) }
             Label(strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise")
@@ -185,8 +185,7 @@ public struct NetWorthView: View {
                     stamp.isEmpty
                         ? strings.t(.networthInvestmentPricesNotFetched)
                         : strings.t(
-                            "networth.investmentPricesAsOf",
-                            [
+                            .networthInvestmentPricesAsOf, [
                                 "date": VisionFormat.appDateTime(
                                     stamp, format: settings.dateFormat, locale: settings.numberFormat.locale)
                             ])
@@ -364,7 +363,7 @@ public struct NetWorthView: View {
                     model.rangeStart = nil
                     shell.replace(with: .netWorth(period: value))
                 }),
-            values: NetWorthPeriod.allCases, title: { strings.t("performance.period." + $0.rawValue) },
+            values: NetWorthPeriod.allCases, title: { strings.t(.performancePeriod, of: $0.rawValue) },
             size: .sm, compact: true
         )
         .fixedSize()
@@ -432,7 +431,7 @@ public struct NetWorthView: View {
                 ) {
                     Text(strings.t(model.tableQuery.isNarrowed ? "table.noFilterResults" : "table.noData"))
                 }.rowAppeared { id in
-                    if model.tableRows.suffix(5).contains(where: { $0.id == id }) { Task { await model.loadMore() } }
+                    if model.tableRows.suffix(5).contains(where: { $0.id == id }) { EventTask.start { await model.loadMore() } }
                 }
                 // `VirtualDataTable maxHeight={520}`: the rows scroll under the fixed header.
                 .bodyMaxHeight(520)
@@ -442,7 +441,7 @@ public struct NetWorthView: View {
             if let error = model.tableError {
                 Text(error).foregroundStyle(theme.destructive)
                 Button(strings.t(.commonRetry)) {
-                    Task {
+                    EventTask.start {
                         if model.tableSnapshots.isEmpty { await reload(force: true) } else { await model.loadMore() }
                     }
                 }

@@ -114,19 +114,26 @@ public enum NativeScreen: Equatable, Hashable, Sendable {
         case .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
             .portfolioImportReview:
             return true
-        default: return false
+        case .home, .statistics, .tax, .analysis, .analysisMonitors, .researchHome, .researchMarkets,
+            .researchMarketLookup, .researchWatchlist, .researchCompare, .researchForecast, .researchChartBuilder,
+            .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth,
+            .endpointLiveness, .exchangeRates, .plannedPayments, .importExport, .importReview, .transactions, .owes,
+            .accounts, .accountDetail, .categories, .recipients:
+            return false
         }
     }
 
     /// Behind `RequireAdmin` in apps/frontend/src/App.tsx.
     public var requiresAdmin: Bool {
-        path == "/admin" || path.hasPrefix("/admin/")
+        path == Self.adminOverview.path || path.hasPrefix(Self.adminOverview.path + "/")
     }
 
     public static func screen(forPath path: String) -> NativeScreen? {
         if let screen = fixedScreens.first(where: { $0.path == path }) { return screen }
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        // lint:allow string-literal-compare the fixed parts of a review link
         if components.count == 5, components[0].isEmpty, components[1] == "portfolio",
+            // lint:allow string-literal-compare the fixed parts of a review link
             components[2] == "import", components[4] == "review", !components[3].isEmpty
         {
             return .portfolioImportReview(batchId: PortfolioImportBatchID(String(components[3])))

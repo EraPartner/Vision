@@ -2,7 +2,7 @@ import Foundation
 
 /// An isolated graph holding captured values. Preparation never invokes a service or rebuilds
 /// a saved-chart dataset; the renderer receives no references to the active page's models.
-@MainActor public final class NativeStatisticsPrintPresentation {
+@MainActor public final class NativeStatisticsPrintPresentation: Sendable {
     public let snapshot: NativeStatisticsPrintSnapshot
     public let shell: NativeShellModel
     public let screens: StatisticsScreens

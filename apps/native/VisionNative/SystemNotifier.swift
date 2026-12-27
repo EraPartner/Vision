@@ -91,7 +91,6 @@ final class SystemNotifier: NSObject {
         let previous = reminderWork
         let show = strings.t(.remindersShow)
         let snooze = strings.t(.remindersSnooze)
-        // lint:allow fire-and-forget-task held, and each run waits for the one before
         reminderWork = Task { [weak self] in
             await previous?.value
             guard let self else { return }

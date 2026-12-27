@@ -84,7 +84,10 @@ extension ApplicationMenu {
         case .open, .backUpNow: return MenuItemState(isEnabled: context.isReady)
         case .checkForUpdates: return MenuItemState(isEnabled: context.isReady && context.canCheckForUpdates)
         case .resetZoom, .zoomIn, .zoomOut: return MenuItemState(isEnabled: context.isReady)
-        default: return MenuItemState(isEnabled: true)
+        case .openExternal, .importFromDevice, .pageSetup, .about, .showApp, .hide, .hideOthers, .showAll, .quit,
+            .closeWindow, .undo, .redo, .cut, .copy, .paste, .pasteAndMatchStyle, .delete, .selectAll, .text, .reload,
+            .customizeToolbar, .toggleFullScreen, .minimize, .zoom, .bringAllToFront:
+            return MenuItemState(isEnabled: true)
         }
     }
 

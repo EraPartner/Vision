@@ -4,7 +4,7 @@ import Synchronization
 /// The web app's number and date formatting (apps/frontend/src/utils/currency.ts and
 /// lib/dateUtils.ts) for native screens. JavaScript's `Intl` and Foundation both use ICU
 /// data, so the separators, symbols and grouping match for the four number formats.
-public enum VisionFormat {
+public enum VisionFormat: Sendable {
     /// Normalize only amounts whose displayed magnitude rounds to zero.
     public static func displayValue(_ value: Decimal, fractionDigits: Int) -> Decimal {
         guard value != 0, value > -1, value < 1, (0...20).contains(fractionDigits) else { return value }
@@ -244,6 +244,7 @@ public enum VisionFormat {
     /// The zone-less timestamp parsers, one set per time zone.
     // lint:allow unchecked-sendable cache guarded by an NSLock
     private final class LocalTimestampParsers: @unchecked Sendable {
+        // lint:allow raw-lock the callers keep the parsers, which cannot leave a Mutex
         private let lock = NSLock()
         private var byZone: [TimeZone: [DateFormatter]] = [:]
 

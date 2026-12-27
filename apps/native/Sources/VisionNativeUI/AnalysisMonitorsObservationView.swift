@@ -5,14 +5,14 @@ struct AnalysisMonitorsStatus: View {
     let status: String?
     let strings: any Localizing
     var body: some View {
-        VisionBadge(text: strings.t("monitors.status." + (status ?? "never")), tone: tone, small: true)
+        VisionBadge(text: strings.t(.monitorsStatus, of: status ?? "never"), tone: tone, small: true)
     }
     private var tone: BadgeTone {
         switch status.flatMap(AnalysisMonitorStatus.init(rawValue:)) {
         case .triggered?, .partial?, .stale?: .warning
         case .failed?: .destructive
         case .baseline?, .cooldownPending?: .secondary
-        default: .muted
+        case nil, .unchanged?: .muted
         }
     }
 }
@@ -32,8 +32,7 @@ struct AnalysisMonitorsObservationView: View {
             if item.previousValue != nil || item.currentValue != nil {
                 Text(
                     strings.t(
-                        "monitors.valueChange",
-                        [
+                        .monitorsValueChange, [
                             "previous": AnalysisMonitorPresentation.value(item.previousValue),
                             "current": AnalysisMonitorPresentation.value(item.currentValue),
                         ])
@@ -43,8 +42,7 @@ struct AnalysisMonitorsObservationView: View {
             if item.previousEvidenceVersion != nil || item.currentEvidenceVersion != nil {
                 Text(
                     strings.t(
-                        "monitors.evidenceChange",
-                        [
+                        .monitorsEvidenceChange, [
                             "previous": item.previousEvidenceVersion.map(String.init) ?? "—",
                             "current": item.currentEvidenceVersion.map(String.init) ?? "—",
                         ])

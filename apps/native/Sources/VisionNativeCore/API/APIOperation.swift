@@ -43,7 +43,7 @@ public struct APIEmpty: Decodable, Equatable, Sendable {
 }
 
 /// Query and path values in the form the backend's query parsers accept.
-public enum APIQuery {
+public enum APIQuery: Sendable {
     public static func value(_ value: String) -> String { value }
     public static func value(_ value: Int) -> String { String(value) }
     public static func value(_ value: Bool) -> String { value ? "true" : "false" }
@@ -51,7 +51,7 @@ public enum APIQuery {
     public static func value(_ value: Decimal) -> String { value.description }
 }
 
-public enum APIPath {
+public enum APIPath: Sendable {
     /// Characters a path segment keeps unescaped (RFC 3986 `pchar` without `/`).
     private static let segmentCharacters = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@")
@@ -63,7 +63,7 @@ public enum APIPath {
     }
 }
 
-public enum APIBody {
+public enum APIBody: Sendable {
     public static func encode<Body: Encodable>(_ body: Body) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

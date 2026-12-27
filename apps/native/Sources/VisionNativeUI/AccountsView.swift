@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// cash card and the collapsed Archived group. A row opens the account; its ••• menu offers
 /// View details, View transactions and Reconcile balance, and the drift chip opens Reconcile
 /// in place. Add account opens the account sheet.
-public struct AccountsView: View {
+public struct AccountsView: View, Sendable {
     private let model: AccountsModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -62,7 +62,7 @@ public struct AccountsView: View {
             AccountsErrorCard(
                 message: error.localizedDescription, strings: strings
             ) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
         } else if (model.accounts ?? []).isEmpty {
             AdminCard {

@@ -6,7 +6,7 @@ public import VisionNativeCore
 ///
 /// Starting or resuming an investigation answers at once. The run goes on in the background, and
 /// the screen follows the job with `investigationGet` until it has ended or was cancelled.
-public struct BackendAIInvestigationService: AIInvestigationService {
+public struct BackendAIInvestigationService: AIInvestigationService, Sendable {
     let scope: ServiceScope
     private let stack: AiChatStack
     private let investigations: AiInvestigationService

@@ -6,7 +6,7 @@ import Observation
 /// on `PlannedPaymentsModel`, which owns the list the result updates.
 @MainActor
 @Observable
-public final class PlannedLinkModel: Identifiable {
+public final class PlannedLinkModel: Identifiable, Sendable {
     /// The query-key debounce of the dialog.
     public static let debounce: Duration = .milliseconds(250)
     /// The dialog asks for this many of the newest transactions.

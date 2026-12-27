@@ -334,7 +334,7 @@ enum AiToolPresentation {
             return items.compactMap { $0.objectValue }
         case .object(let object):
             return [object]
-        default:
+        case .null, .bool, .number, .string:
             return []
         }
     }

@@ -53,14 +53,14 @@ struct PortfolioImportFileDropzone: View {
             .accessibilityAction { if !isDisabled && !reading { picker = true } }
             .dropDestination(for: URL.self) { urls, _ in
                 guard !isDisabled && !reading, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
-                Task { await read(multiple ? urls : Array(urls.prefix(1))) }
+                EventTask.start { await read(multiple ? urls : Array(urls.prefix(1))) }
                 return true
             } isTargeted: {
                 targeted = $0
             }
             .fileImporter(isPresented: $picker, allowedContentTypes: contentTypes, allowsMultipleSelection: multiple) {
                 result in
-                if case .success(let urls) = result { Task { await read(urls) } }
+                if case .success(let urls) = result { EventTask.start { await read(urls) } }
             }
             .disabled(isDisabled || reading)
     }

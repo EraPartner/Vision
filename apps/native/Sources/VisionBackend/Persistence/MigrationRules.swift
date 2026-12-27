@@ -12,7 +12,7 @@ public struct MigrationError: Error, Equatable, Sendable, CustomStringConvertibl
 /// are migrations, what a ledger allows, what a run applies and backs up, how a pre-migration
 /// copy is named and which copies are removed, and the schema fingerprint. `MigrationRunner`
 /// runs the SQL around these (P29, ADR-272).
-public enum MigrationRules {
+public enum MigrationRules: Sendable {
     public static let ledgerTable = "vision_migrations"
     /// Pre-migration copies kept next to the database.
     public static let backupsKept = 3
@@ -346,7 +346,7 @@ public enum MigrationRules {
 /// PostgreSQL's boolean input (`booleanInput` of `sqlite/values.ts`), for a value bound where
 /// a boolean is stored: text, trimmed and in any case, may be a prefix of true, false, yes or
 /// no, `on`, `of` or `off`, or exactly 1 or 0. Anything else raises 22P02.
-public enum SQLBooleanInput {
+public enum SQLBooleanInput: Sendable {
     private static let words: [(word: String, shortest: Int, value: Bool)] = [
         ("true", 1, true), ("false", 1, false), ("yes", 1, true), ("no", 1, false), ("on", 2, true), ("off", 2, false),
     ]

@@ -81,7 +81,7 @@ struct TaxDeductionsView: View {
                             .updatesFrequently)
                         Spacer()
                         Button(strings.t(.commonRetry)) {
-                            Task { await model.retry() }
+                            EventTask.start { await model.retry() }
                         }.buttonStyle(.visionOutline).disabled(model.isFetching)
                     }
                 }
@@ -111,7 +111,7 @@ struct TaxDeductionsView: View {
                 noticeCounter += 1
                 notice = ScreenNotice(
                     id: noticeCounter, kind: .success, key: "tax.deductionCandidates.toastConfirmed",
-                    variables: ["type": strings.t("tax.deductionCandidates.type." + type)])
+                    variables: ["type": strings.t(.taxDeductionCandidatesType, of: type)])
             }
         }
     }
@@ -119,7 +119,7 @@ struct TaxDeductionsView: View {
     @ViewBuilder private func candidate(_ group: TaxDeductionGroup) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("tax.deductionCandidates.type." + group.deductionType)).font(.headline)
+                Text(strings.t(.taxDeductionCandidatesType, of: group.deductionType)).font(.headline)
                 Text(strings.t(.taxDeductionCandidatesFromCategories, ["count": String(group.categoryCount)]))
                     .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 ForEach(Array(group.categories.enumerated()), id: \.offset) { _, category in
@@ -134,8 +134,7 @@ struct TaxDeductionsView: View {
                         ForEach(TaxPartnerID.allCases, id: \.self) { id in
                             Text(
                                 strings.t(
-                                    "tax.deductionCandidates.partnerShare",
-                                    [
+                                    .taxDeductionCandidatesPartnerShare, [
                                         "partner": partnerName(id),
                                         "value": group.partnerShares?[id.rawValue].map(money) ?? "—",
                                         "current": money(mapping.currentValue(in: household, partner: id)),
@@ -160,11 +159,11 @@ struct TaxDeductionsView: View {
                             if model.needsAcknowledgement() {
                                 model.pending = group
                             } else {
-                                Task { await model.apply(group, perform: onApply) }
+                                EventTask.start { await model.apply(group, perform: onApply) }
                             }
                         }.buttonStyle(.visionPrimary)
                             .disabled(!model.canConfirm || !canApply || !hasAttribution(group))
-                        Button(strings.t(.taxDeductionCandidatesDismiss)) { Task { await model.dismiss(group) } }
+                        Button(strings.t(.taxDeductionCandidatesDismiss)) { EventTask.start { await model.dismiss(group) } }
                             .buttonStyle(.visionOutline).disabled(model.isApplying)
                     }
                 }
@@ -188,7 +187,7 @@ struct TaxDeductionsView: View {
         let name = household?["partners"]?.arrayValue?.first { TaxPartnerID($0["id"]) == id }?["displayName"]?
             .stringValue
         return name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
-            ?? strings.t("tax.household.partner." + id.rawValue)
+            ?? strings.t(.taxHouseholdPartner, of: id.rawValue)
     }
 }
 
@@ -217,7 +216,7 @@ struct TaxDeductionsConfirmation: ViewModifier {
                 if let host {
                     VisionDialogAction(host.strings.t(.commonCancel), role: .cancel) { host.model.pending = nil }
                     VisionDialogAction(host.strings.t(.taxDeductionCandidatesIncompleteYearConfirm)) {
-                        Task { await host.model.apply(group, perform: host.onApply) }
+                        EventTask.start { await host.model.apply(group, perform: host.onApply) }
                     }
                     .disabled(!host.canApply || !host.model.canConfirm)
                 }

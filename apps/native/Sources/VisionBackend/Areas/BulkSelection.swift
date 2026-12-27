@@ -61,7 +61,7 @@ enum BulkSelection {
         if isUnset(value) { return nil }
         switch value {
         case .number?, .string?: break
-        default: throw BackendHTTPError.validation("\(field) must be a number")
+        case nil, .null?, .bool?, .array?, .object?: throw BackendHTTPError.validation("\(field) must be a number")
         }
         let number = value?.wireNumber ?? .nan
         guard number.isFinite else {
@@ -136,10 +136,9 @@ enum BulkSelection {
         }
     }
 
-    static func parseTransactionType(_ value: WireValue?) throws -> String? {
+    static func parseTransactionType(_ value: WireValue?) throws -> TransactionWhere.Direction? {
         if isUnset(value) { return nil }
-        if value == .string("income") { return "income" }
-        if value == .string("expense") { return "expense" }
+        if let direction = value?.stringValue.flatMap(TransactionWhere.Direction.init) { return direction }
         throw BackendHTTPError.validation("transaction_type must be 'income' or 'expense'")
     }
 

@@ -28,7 +28,7 @@ struct NativeOnboardingRestoreView: View {
                     Text(strings.t(.onboardingRestoreTitle)).font(.headline)
                     Text(strings.t(.onboardingRestoreDesc)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     Button {
-                        Task {
+                        EventTask.start {
                             if let file = await onboarding.selectRestoreFile() {
                                 confirmedFile = file
                                 confirming = true
@@ -54,7 +54,7 @@ struct NativeOnboardingRestoreView: View {
             ) {
                 VisionDialogAction(strings.t(.settingsRestoreCancelButton), role: .cancel) { confirmedFile = nil }
                 VisionDialogAction(strings.t(.settingsRestoreConfirmButton)) {
-                    Task {
+                    EventTask.start {
                         if let file = confirmedFile { await model.startRestore(file: file) }
                         confirmedFile = nil
                     }

@@ -32,7 +32,7 @@ public protocol BackupRuntime: Sendable {
 }
 
 /// Schema checks and the restore transaction of `restore.ts` and `native-transport.ts`.
-public enum BackupRestore {
+public enum BackupRestore: Sendable {
     /// Refuses a backup from a newer schema. Restore verification enforces the same rule on the
     /// database itself.
     public static func assertSchemaCompatible(_ candidate: Int, current: Int, noun: String = "backup") throws {

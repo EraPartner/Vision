@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AnalysisWorkspaceView: View {
+public struct AnalysisWorkspaceView: View, Sendable {
     let model: AnalysisWorkspaceModel
     let workbench: AnalysisWorkbenchModel
     let shell: NativeShellModel
@@ -121,12 +121,12 @@ public struct AnalysisWorkspaceView: View {
     private func workflow(_ proxy: ScrollViewProxy) -> some View {
         FlowLayout(spacing: 8) {
             ForEach(Section.allCases, id: \.self) { section in
-                Button(strings.t("analysis.workflow." + section.rawValue)) {
+                Button(strings.t(.analysisWorkflow, of: section.rawValue)) {
                     activeSection = section
                     if section == .data { builderOpen = true }
                     if section == .prepare || section == .calculate { toolsOpen = true }
                     if section == .present { resultFocusRequest += 1 }
-                    Task {
+                    EventTask.start {
                         await Task.yield()
                         scroll(proxy, to: "analysis-" + section.rawValue)
                     }
@@ -153,7 +153,7 @@ public struct AnalysisWorkspaceView: View {
     }
     private func financialText(_ key: String, path: WritableKeyPath<AnalysisPlan, String?>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("analysis.ext.financial." + key)).font(.visionCallout)
+            Text(strings.t(.analysisExtFinancial, of: key)).font(.visionCallout)
             TextField(
                 "",
                 text: Binding(
@@ -161,19 +161,19 @@ public struct AnalysisWorkspaceView: View {
                     set: {
                         model.plan[keyPath: path] = $0.isEmpty ? nil : $0
                     })
-            ).textFieldStyle(.vision).accessibilityLabel(strings.t("analysis.ext.financial." + key))
+            ).textFieldStyle(.vision).accessibilityLabel(strings.t(.analysisExtFinancial, of: key))
         }
     }
     private func financialDate(_ key: String, path: WritableKeyPath<AnalysisPlan, String?>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("analysis.ext.financial." + key)).font(.visionCallout)
+            Text(strings.t(.analysisExtFinancial, of: key)).font(.visionCallout)
             VisionDateField(
                 day: PlannedDay(ymd: model.plan[keyPath: path], calendar: PlannedDates.local),
-                placeholder: strings.t("analysis.ext.financial." + key), allowClear: true,
+                placeholder: strings.t(.analysisExtFinancial, of: key), allowClear: true,
                 settings: shell.settings, strings: strings, calendar: PlannedDates.local,
                 onChange: { model.plan[keyPath: path] = $0?.ymd }
             )
-            .accessibilityLabel(strings.t("analysis.ext.financial." + key))
+            .accessibilityLabel(strings.t(.analysisExtFinancial, of: key))
         }
     }
 
@@ -227,7 +227,7 @@ public struct AnalysisWorkspaceView: View {
             HStack {
                 Button(strings.t(model.activeRequest == nil ? "analysis.run" : "analysis.running"), systemImage: "play")
                 {
-                    Task {
+                    EventTask.start {
                         if await model.run(offset: 0) {
                             builderOpen = false
                             toolsOpen = false
@@ -243,7 +243,7 @@ public struct AnalysisWorkspaceView: View {
                 if model.activeRequest != nil {
                     ProgressView().controlSize(.small)
                     Button(strings.t(.analysisCancel), systemImage: "stop", role: .destructive) {
-                        Task { await model.cancel() }
+                        EventTask.start { await model.cancel() }
                     }
                     .buttonStyle(.visionOutline)
                 }
@@ -291,8 +291,7 @@ public struct AnalysisWorkspaceView: View {
             summaryItem(
                 "analysis.configurationScope",
                 value: strings.t(
-                    "analysis.configurationScopeValue",
-                    ["filters": String(model.plan.filters.count), "limit": String(model.plan.limit)]))
+                    .analysisConfigurationScopeValue, ["filters": String(model.plan.filters.count), "limit": String(model.plan.limit)]))
         }
     }
     private func summaryItem(_ key: String, value: String) -> some View {
@@ -312,7 +311,7 @@ public struct AnalysisWorkspaceView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(feedback.message)).foregroundStyle(feedback.error ? theme.destructive : theme.foreground)
                 if feedback.error {
-                    Button(strings.t(.analysisSavedActionRetry)) { Task { await model.loadSavedList() } }.buttonStyle(.visionOutline)
+                    Button(strings.t(.analysisSavedActionRetry)) { EventTask.start { await model.loadSavedList() } }.buttonStyle(.visionOutline)
                 }
             }
         }

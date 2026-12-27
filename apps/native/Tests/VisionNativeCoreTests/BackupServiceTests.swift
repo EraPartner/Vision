@@ -1,6 +1,8 @@
 import Foundation
 import Synchronization
 import Testing
+import VisionNativeTestSupport
+
 @testable import VisionNativeCore
 
 // The backup channels end to end against a fake runtime and real files.
@@ -520,10 +522,7 @@ struct BackupServiceFixture {
         }
         // Release the first backup only once the quit backup is waiting for it.
         let log = fixture.log
-        for _ in 0..<2000 where !log.lines.contains(where: { $0.contains("quit: waiting") }) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(log.lines.contains { $0.contains("quit: waiting") })
+        #expect(await becomesTrue { log.lines.contains { $0.contains("quit: waiting") } })
         release.open()
         _ = try await first.value
         _ = await quit.value
@@ -718,6 +717,7 @@ struct BackupServiceFixture {
             await service.waitForMaintenance()
             waited.set(true)
         }
+        // lint:allow test-sleep a check that the quit does not go on while the work runs
         try await Task.sleep(for: .milliseconds(50))
         #expect(!waited.current)
         release.open()
@@ -746,6 +746,7 @@ struct BackupServiceFixture {
             await service.waitForMaintenance()
             waited.set(true)
         }
+        // lint:allow test-sleep a check that the quit does not go on while the work runs
         try await Task.sleep(for: .milliseconds(50))
         #expect(!waited.current)
         release.open()

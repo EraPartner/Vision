@@ -207,12 +207,12 @@ public struct RebalancePlan: Codable, Equatable, Sendable, Identifiable {
                 ? 0 : Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
         case .bool(let value): value ? 1 : 0
         case .null: 0
-        default: nil
+        case .array, .object: nil
         }
     }
 }
 
-public enum RebalanceForm {
+public enum RebalanceForm: Sendable {
     public static func weights(_ rows: [RebalanceDraftRow], format: NumberFormat) -> [String: Decimal] {
         var result: [String: Decimal] = [:]
         for row in rows where !row.sleeve.isEmpty {

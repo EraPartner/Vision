@@ -3,14 +3,14 @@ public import Foundation
 /// The value helpers of `TableDataEditorPage` (`display`, `valuesEqual`, the editor's
 /// prefill) for the JSON cells of `GET .../rows`. A missing cell is `nil`, JavaScript's
 /// `undefined`.
-public enum TableCellValue {
+public enum TableCellValue: Sendable {
     /// `display(value)`: `NULL` for null or a missing cell, objects and arrays as JSON,
     /// everything else as `String(value)`.
     public static func display(_ value: JSONValue?) -> (text: String, isNull: Bool) {
         guard let value, value != .null else { return ("NULL", true) }
         switch value {
         case .object, .array: return (json(value), false)
-        default: return (coercedText(value), false)
+        case .null, .bool, .int, .double, .string: return (coercedText(value), false)
         }
     }
 
@@ -19,7 +19,7 @@ public enum TableCellValue {
         guard let value, value != .null else { return "" }
         switch value {
         case .object, .array: return json(value)
-        default: return coercedText(value)
+        case .null, .bool, .int, .double, .string: return coercedText(value)
         }
     }
 
@@ -34,15 +34,16 @@ public enum TableCellValue {
         case .object, .array:
             switch b {
             case .object, .array, .null: return json(a) == json(b)
-            default: return json(a) == coercedText(b)
+            case .bool, .int, .double, .string: return json(a) == coercedText(b)
             }
-        default:
+        case .null, .bool, .int, .double, .string:
             return coercedText(a) == coercedText(b)
         }
     }
 
     /// `udtName === "bool" || dataType === "boolean"`.
     public static func isBoolean(_ column: OpenAPI.DbEditorColumn) -> Bool {
+        // lint:allow string-literal-compare the column type names of the database editor
         column.udtName == "bool" || column.dataType == "boolean"
     }
 
@@ -92,7 +93,7 @@ public enum TableCellValue {
 
 /// The admin pages' date text of a PostgreSQL `timestamptz::text` value (the
 /// `last_autovacuum` and `last_autoanalyze` columns): `formatDateTimeWithAppSettings(new Date(ts))`.
-public enum PostgresTimestamp {
+public enum PostgresTimestamp: Sendable {
     /// Parses `2026-04-24 10:15:32.123456+00` (also with `T`, `Z` or a `+hh:mm` offset).
     public static func parse(_ text: String) -> Date? {
         let pattern =

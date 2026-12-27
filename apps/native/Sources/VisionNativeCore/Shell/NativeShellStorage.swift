@@ -98,12 +98,9 @@ public struct NativeShellStorage: Sendable {
         .accountInactivity, .upcomingDismissals, .deductionDismissals, .analysisHistory,
     ]
 
+    /// The import checkpoints; the dashboard arrival has its own accessors.
     static func sessionKey(_ key: String) -> NativeShellStateStore.SessionKey? {
-        switch key {
-        case "vision.portfolio-import.latest-session.v1": return .portfolioSession
-        case "vision.portfolio-import.latest-review-settings.v1": return .portfolioReview
-        default: return nil
-        }
+        [.portfolioSession, .portfolioReview].first { $0.rawValue == key }
     }
 
     /// A component document parsed as JSON after an optional write of the value's serialized

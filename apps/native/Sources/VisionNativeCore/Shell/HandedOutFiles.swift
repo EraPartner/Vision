@@ -3,7 +3,7 @@ public import Foundation
 /// Copies the app makes for others to read: Quick Look, the share menu, a drag, the calendar app.
 /// They hold receipts and exports, and another app may read one long after it was made, so each
 /// stays until the next launch clears them. macOS itself clears the temporary folder much later.
-public enum HandedOutFiles {
+public enum HandedOutFiles: Sendable {
     /// One folder per app, so the Demo's launch leaves Vision's copies alone.
     static func root(
         temporary: URL = FileManager.default.temporaryDirectory, bundle: String? = Bundle.main.bundleIdentifier

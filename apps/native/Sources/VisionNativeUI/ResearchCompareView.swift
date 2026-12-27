@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchCompareView: View {
+public struct ResearchCompareView: View, Sendable {
     @Bindable var model: ResearchCompareModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -28,7 +28,7 @@ public struct ResearchCompareView: View {
                             text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                             items: model.search.items, isOpen: model.search.isOpen,
                             isFetching: model.search.isSearching,
-                            isUnavailable: model.search.meta?.source == "unavailable",
+                            isUnavailable: model.search.meta?.isUnavailable == true,
                             isError: model.search.error != nil,
                             provider: model.search.meta?.provider,
                             placeholder: strings.t(.researchCompareAddPlaceholder),
@@ -104,7 +104,7 @@ public struct ResearchCompareView: View {
                     Spacer()
                     VisionSegmentedControl(
                         selection: Binding(get: { model.state.range }, set: { replace(model.selectRange($0)) }),
-                        values: Destination.Compare.ranges, title: { strings.t("research.range." + $0) }
+                        values: Destination.Compare.ranges, title: { strings.t(.researchRange, of: $0) }
                     ).accessibilityLabel(strings.t(.researchCompareRebased)).frame(maxWidth: 360)
                 }
                 Text(strings.t(.researchCompareRebasedHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)

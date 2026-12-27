@@ -54,7 +54,7 @@ struct AnalysisReusableView: View {
                 if model.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     nameMissing = true
                 } else {
-                    Task { await model.save() }
+                    EventTask.start { await model.save() }
                 }
             }.buttonStyle(.visionPrimary).frame(maxWidth: .infinity)
                 .disabled(model.displayedResult == nil || model.isSaving || model.savedAction)
@@ -113,7 +113,7 @@ struct AnalysisReusableView: View {
             Text(strings.t(.analysisVersion, ["version": String(saved.version)])).font(.visionFootnote).foregroundStyle(
                 theme.secondaryLabel)
             Button(strings.t(model.versionsLoading ? "common.loading" : "analysis.versionHistory")) {
-                Task { await model.loadVersions() }
+                EventTask.start { await model.loadVersions() }
             }.buttonStyle(.visionOutline).disabled(model.versionsLoading)
             if let versions = model.versions {
                 let earlier = versions.map(\.version).filter { $0 != saved.version }
@@ -122,7 +122,7 @@ struct AnalysisReusableView: View {
                 }
                 ForEach(earlier, id: \.self) { version in
                     Button(strings.t(.analysisRestoreVersion, ["version": String(version)])) {
-                        Task { await model.restoreVersion(version) }
+                        EventTask.start { await model.restoreVersion(version) }
                     }.buttonStyle(.visionGhost).controlSize(.small).disabled(model.savedAction || model.isSaving)
                 }
             }
@@ -148,13 +148,13 @@ struct AnalysisReusableView: View {
     }
     @ViewBuilder private var proposalButtons: some View {
         Button(strings.t(.analysisGenerateProposal)) {
-            Task { await model.generateProposal(instruction: model.proposalJson, model: nil) }
+            EventTask.start { await model.generateProposal(instruction: model.proposalJson, model: nil) }
         }.buttonStyle(.visionPrimary).disabled(
             model.isProposalLoading || model.proposalJson.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        Button(strings.t(.analysisRevalidateProposal)) { Task { await model.previewProposal() } }.buttonStyle(.visionOutline
+        Button(strings.t(.analysisRevalidateProposal)) { EventTask.start { await model.previewProposal() } }.buttonStyle(.visionOutline
         ).disabled(model.isProposalLoading)
         if model.proposalPreview != nil {
-            Button(strings.t(.analysisApplyProposal)) { Task { await model.applyProposal() } }
+            Button(strings.t(.analysisApplyProposal)) { EventTask.start { await model.applyProposal() } }
                 .buttonStyle(.visionOutline).disabled(model.savedAction || model.isSaving)
         }
     }
@@ -195,7 +195,7 @@ struct AnalysisSavedLibraryView: View {
         AnalysisPanel(title: strings.t(.analysisSavedTitle)) {
             if let error = model.savedError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.loadSavedList() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadSavedList() } }
                     .buttonStyle(.visionOutline)
             }
             if model.isSavedLoading && model.saved.isEmpty {
@@ -248,7 +248,7 @@ struct AnalysisSavedLibraryView: View {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { deletion = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 deletion = nil
-                Task { await model.deleteSaved(id: saved.id) }
+                EventTask.start { await model.deleteSaved(id: saved.id) }
             }
         }
     }

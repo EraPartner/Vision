@@ -13,11 +13,11 @@ struct PortfolioHoldingActions: View {
 
     var body: some View {
         Button(strings.t(.invDetailTrigger), systemImage: "info.circle") {
-            Task { await model.openDetail(id: holding.id) }
+            EventTask.start { await model.openDetail(id: holding.id) }
         }
         if holding.isActive, let investment = model.investment(id: holding.id) {
             Button(strings.t(.formAddTransactionTitle), systemImage: "plus") {
-                Task {
+                EventTask.start {
                     guard await model.loadHistory(investmentId: investment.id),
                         model.historyInvestmentId == investment.id
                     else { return }
@@ -26,7 +26,7 @@ struct PortfolioHoldingActions: View {
                 }
             }
             Button(strings.t(.portfolioClassifyMenu), systemImage: "tag") {
-                Task { await editing.classification.open(investmentIds: [holding.id]) }
+                EventTask.start { await editing.classification.open(investmentIds: [holding.id]) }
             }
             Divider()
             Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
@@ -98,7 +98,7 @@ struct PortfolioAssetCard: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Button(holding.name) { Task { await model.openDetail(id: holding.id) } }
+                    Button(holding.name) { EventTask.start { await model.openDetail(id: holding.id) } }
                         .buttonStyle(.plain).font(Font.visionTitle3).lineLimit(1)
                     if let location = holding.location, !location.isEmpty {
                         Label(location, systemImage: "mappin").font(.visionCallout).foregroundStyle(theme.secondaryLabel)
@@ -137,7 +137,7 @@ struct PortfolioAssetCard: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Button(holding.name) { Task { await model.openDetail(id: holding.id) } }
+                    Button(holding.name) { EventTask.start { await model.openDetail(id: holding.id) } }
                         .buttonStyle(.plain).font(Font.visionTitle3).lineLimit(1)
                     HStack(spacing: 8) {
                         VisionBadge(text: strings.t(isSavings ? "portfolio.savings" : "portfolio.bond"), small: true)

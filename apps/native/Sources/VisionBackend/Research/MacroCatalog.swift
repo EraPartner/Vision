@@ -146,7 +146,7 @@ enum MacroCatalog {
             // `[a-z0-9_]+`: no capitals in the dataset code, digits and underscores allowed.
             return dataset.allSatisfy { plain($0) && !$0.isUppercase }
                 && dimensions.allSatisfy { plain($0) || "=&%.,:+-".contains($0) }
-        default:
+        default:  // lint:allow switch-default the provider is text of the request
             return false
         }
     }
@@ -244,7 +244,7 @@ enum MacroCatalog {
             return nil
         case .number(let number)?:
             return number.isFinite ? number : nil
-        default:
+        case .bool?, .string?, .array?, .object?:
             let number = value?.wireNumber ?? .nan
             return number.isFinite ? number : nil
         }
@@ -257,7 +257,7 @@ enum MacroCatalog {
         case .null: return "null"
         case .string(let text): return text
         case .bool(let flag): return flag ? "true" : "false"
-        default: return value.jsonText
+        case .number, .array, .object: return value.jsonText
         }
     }
 }
@@ -352,7 +352,7 @@ enum MacroAdapters {
             switch day {
             case .none, .some(.null), .some(.string("")), .some(.number(0)):
                 truthy = false
-            default:
+            case .bool?, .number?, .string?, .array?, .object?:
                 truthy = true
             }
             let time: Double?

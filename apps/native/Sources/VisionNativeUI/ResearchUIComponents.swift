@@ -383,11 +383,11 @@ struct ResearchProvenanceBadge: View {
         self.shell = shell
     }
     var body: some View {
-        if let meta, meta.source != "unavailable" {
+        if let meta, !meta.isUnavailable {
             HStack(spacing: 5) {
-                Image(systemName: meta.source == "cache" ? "externaldrive" : "dot.radiowaves.left.and.right")
+                Image(systemName: meta.isCached ? "externaldrive" : "dot.radiowaves.left.and.right")
                     .accessibilityHidden(true)
-                Text(shell.strings.t(meta.source == "cache" ? "research.source.cache" : "research.source.live"))
+                Text(shell.strings.t(meta.isCached ? "research.source.cache" : "research.source.live"))
                 if let provider = meta.provider { Text("· " + provider) }
             }.font(.visionCaption).foregroundStyle(theme.secondaryLabel).padding(.horizontal, 7).padding(.vertical, 4)
                 .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.chip).stroke(theme.border))

@@ -7,7 +7,7 @@ public protocol PortfolioWidgetService: Sendable {
 }
 
 @MainActor @Observable
-public final class PortfolioWidgetsModel {
+public final class PortfolioWidgetsModel: Sendable {
     public static let definitions = [
         InsightWidget("ticker", "portfolio.widget.ticker"),
         InsightWidget("investments", "portfolio.widget.holdings"),
@@ -97,6 +97,7 @@ public final class PortfolioWidgetsModel {
         if error == nil { didSave?() }
     }
     private func validate(_ record: OpenAPI.Setting) throws {
+        // lint:allow string-literal-compare the setting's own key
         guard record.key == "widget_visibility", InsightWidgetVisibility.isValidSetting(record.value),
             let exists = record.expected.json["exists"]?.boolValue,
             Set(record.expected.json.objectValue?.keys ?? [String: JSONValue]().keys)

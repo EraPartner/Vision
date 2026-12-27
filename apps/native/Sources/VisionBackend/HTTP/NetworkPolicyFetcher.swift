@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// source is switched off in Settings › Privacy. Loopback addresses stay reachable. The policy is
 /// read from `app_settings` on every request (one indexed row), so a change in the Privacy pane
 /// applies to the next request.
-public struct NetworkPolicyFetcher: ProviderFetching {
+public struct NetworkPolicyFetcher: ProviderFetching, Sendable {
     let base: any ProviderFetching
     let source: NetworkPolicy.Source
     let policy: @Sendable () async -> NetworkPolicy

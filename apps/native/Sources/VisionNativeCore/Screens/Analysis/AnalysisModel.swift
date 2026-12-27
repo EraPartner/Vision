@@ -11,13 +11,13 @@ public struct AnalysisPreferences: Equatable, Sendable {
     func read() async -> [String]
     func write(_ entries: [String]) async
 }
-@MainActor public final class AnalysisMemorySQLHistoryStore: AnalysisSQLHistoryStore {
+@MainActor public final class AnalysisMemorySQLHistoryStore: AnalysisSQLHistoryStore, Sendable {
     public var entries: [String] = []
     public init() {}
     public func read() async -> [String] { entries }
     public func write(_ entries: [String]) async { self.entries = entries }
 }
-@MainActor public final class AnalysisClosureSQLHistoryStore: AnalysisSQLHistoryStore {
+@MainActor public final class AnalysisClosureSQLHistoryStore: AnalysisSQLHistoryStore, Sendable {
     private let reader: @MainActor () async -> Data?
     private let writer: @MainActor (Data) async -> Void
     public init(read: @escaping @MainActor () async -> Data?, write: @escaping @MainActor (Data) async -> Void) {
@@ -36,7 +36,7 @@ public struct AnalysisPreferences: Equatable, Sendable {
 }
 
 @MainActor @Observable
-public final class AnalysisModel {
+public final class AnalysisModel: Sendable {
     public var workspace: AnalysisWorkspace = .budgeting {
         didSet {
             if workspace != oldValue {
@@ -369,7 +369,7 @@ public final class AnalysisModel {
     }
     private func queueLibrary() {
         guard !batching else { return }
-        Task { [weak self] in await self?.loadSavedList() }
+        EventTask.start { [weak self] in await self?.loadSavedList() }
     }
     public func invalidate() {
         catalogRevision = UUID()
@@ -380,7 +380,7 @@ public final class AnalysisModel {
         invalidateQueryReads()
         activeRequest = nil
         proposalPreview = nil
-        Task { [weak self] in await self?.load(force: true) }
+        EventTask.start { [weak self] in await self?.load(force: true) }
     }
     public func resetForVisit() {
         let request = activeRequest
@@ -408,7 +408,7 @@ public final class AnalysisModel {
         changed(query: true)
         if let request {
             let service = service
-            Task { _ = try? await service.analysisCancel(requestId: request) }  // lint:allow discarded-error the service logs its failure
+            EventTask.start { _ = try? await service.analysisCancel(requestId: request) }  // lint:allow discarded-error the service logs its failure
         }
     }
     /// Every field of the analysis being written, back to a new analysis; one place, so that nothing of
@@ -508,12 +508,12 @@ public final class AnalysisModel {
     public func setFilterValue(index: Int, text: String) {
         guard plan.filters.indices.contains(index) else { return }
         let field = dataset?.fields.first { $0.id == plan.filters[index].fieldId }
-        if field?.type == "boolean" {
-            plan.filters[index].value = .bool(text == "true")
+        if field?.type == AnalysisValueType.boolean {
+            plan.filters[index].value = .bool(Bool(text) == true)
         } else if isNumberFilter(plan.filters[index]) {
             // Typed in the user's format, sent with a point; anything else is refused when it runs.
             let clean = AnalysisNumberText.canonical(text, format: settings.numberFormat)
-            let integer = field?.type == "integer"
+            let integer = field?.type == AnalysisValueType.integer
             if integer, clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 plan.filters[index].value = .number(0)
             } else if integer, AnalysisNumberText.isExact(clean),
@@ -578,10 +578,14 @@ public final class AnalysisModel {
         versionsLoading = false
         proposalPreview = nil
     }
-    private func parse(_ text: String, shape: String) throws -> TaxValue {
+    private enum JSONShape {
+        case array, object
+        var empty: String { self == .array ? "[]" : "{}" }
+    }
+    private func parse(_ text: String, shape: JSONShape) throws -> TaxValue {
         let value = try JSONDecoder().decode(
-            TaxValue.self, from: Data((text.isEmpty ? shape == "array" ? "[]" : "{}" : text).utf8))
-        guard shape == "array" ? value.arrayValue != nil : value.objectValue != nil else {
+            TaxValue.self, from: Data((text.isEmpty ? shape.empty : text).utf8))
+        guard shape == .array ? value.arrayValue != nil : value.objectValue != nil else {
             throw DomainError.defect("Invalid analysis input JSON")
         }
         return value
@@ -593,7 +597,7 @@ public final class AnalysisModel {
             items.allSatisfy({
                 switch $0 {
                 case .array, .object: false
-                default: true
+                case .null, .bool, .number, .string: true
                 }
             })
         else { throw DomainError.validation("analysis.sqlParametersInvalid") }
@@ -604,9 +608,9 @@ public final class AnalysisModel {
             "requestId": .string(requestId), "mode": .string(mode.rawValue), "limit": .number(Decimal(plan.limit)),
             "offset": .number(Decimal(offset)), "workbench": workbench, "scenarioModel": scenarioModel,
             "formulaModel": .object([
-                "formulas": try parse(formulasJson, shape: "array"),
-                "assumptions": try parse(assumptionsJson, shape: "array"),
-                "assumptionValues": try parse(assumptionValuesJson, shape: "object"),
+                "formulas": try parse(formulasJson, shape: .array),
+                "assumptions": try parse(assumptionsJson, shape: .array),
+                "assumptionValues": try parse(assumptionValuesJson, shape: .object),
             ]),
         ])
         if mode == .visual {
@@ -736,6 +740,7 @@ public final class AnalysisModel {
     public func sortResult(column: String) async {
         guard sortableColumns.contains(column) else { return }
         let before = plan.orderBy
+        // lint:allow string-literal-compare the plan's own sort word
         let next = plan.orderBy.first?.id == column && plan.orderBy.first?.direction == "asc" ? "desc" : "asc"
         quietly { plan.orderBy = [.init(id: column, direction: next)] }
         let sorted = plan
@@ -949,9 +954,9 @@ public final class AnalysisModel {
             "workspace": .string(workspace.rawValue), "querySpec": query, "refreshMode": .string("live"),
             "parameters": parameters, "charts": .array([chartSpec]),
             "sourceReferences": .array(references().map(TaxValue.string)),
-            "formulas": try parse(formulasJson, shape: "array"),
-            "assumptions": try parse(assumptionsJson, shape: "array"),
-            "assumptionValues": try parse(assumptionValuesJson, shape: "object"),
+            "formulas": try parse(formulasJson, shape: .array),
+            "assumptions": try parse(assumptionsJson, shape: .array),
+            "assumptionValues": try parse(assumptionValuesJson, shape: .object),
         ])
         if let selectedSaved { input["expectedVersion"] = .number(Decimal(selectedSaved.version)) }
         return input
@@ -1203,10 +1208,10 @@ public final class AnalysisModel {
         do {
             var raw = try TaxValue(encoding: context)
             raw["assumptions"] = .object([
-                "definitions": try parse(resultInputs.assumptionsJson, shape: "array"),
-                "values": try parse(resultInputs.assumptionValuesJson, shape: "object"),
+                "definitions": try parse(resultInputs.assumptionsJson, shape: .array),
+                "values": try parse(resultInputs.assumptionValuesJson, shape: .object),
             ])
-            raw["formulas"] = try parse(resultInputs.formulasJson, shape: "array")
+            raw["formulas"] = try parse(resultInputs.formulasJson, shape: .array)
             let file = try await service.analysisExport(result: result, context: raw, format: format)
             guard let saveExport else { throw DomainError.defect("Analysis export destination unavailable") }
             _ = try await saveExport(file.data, file.filename)

@@ -252,7 +252,7 @@ enum TransactionsArea {
         switch value {
         case .string(let text)?: return text
         case nil: return nil
-        default:
+        case .null?, .bool?, .number?, .array?, .object?:
             issues.append("\(field) must be a single value")
             return nil
         }
@@ -324,6 +324,7 @@ enum TransactionsArea {
         query.sortDir = oneOf(value("sort_dir"), ["asc", "desc"])
         query.includeBalance = flag(value("include_balance"), default: false)
         filters.transactionType = oneOf(value("transaction_type"), ["income", "expense"])
+            .flatMap(TransactionWhere.Direction.init)
         let signed = flag(value("amount_signed"), default: false)
         filters.amountSigned = signed
         let exact = parseAmountFilter(value("amount_exact"), signed: signed)
@@ -411,6 +412,7 @@ enum TransactionsArea {
     static func orderBy(_ sortBy: String?, _ sortDir: String?) -> String {
         let newestFirst = AccountBalanceSQL.newestFirst("t")
         guard let sortBy, let column = sortColumns[sortBy] else { return newestFirst }
+        // lint:allow string-literal-compare the sort parameter's own word
         let direction = sortDir == "asc" ? "ASC NULLS LAST" : "DESC NULLS FIRST"
         return "\(column) \(direction), \(newestFirst)"
     }
@@ -598,6 +600,7 @@ enum TransactionsArea {
         _ rows: inout [TransactionRow], to target: String?, rates: [String: Double]
     ) -> Unconverted {
         let targetKey = currencyKey(target)
+        // lint:allow string-literal-compare the euro is the base of the rates
         func rate(_ code: String) -> Double? { code == "EUR" ? 1 : rates[code] }
         var count = 0
         var currencies = Set<String>()
@@ -712,7 +715,7 @@ enum TransactionsArea {
                 if value == .null { continue }
                 if let id = validId(value) {
                     object[field] = .number(Double(id))
-                    if field == "account_id" { account = id }
+                    if field == "account_id" { account = id }  // lint:allow string-literal-compare a field of the request body
                 } else {
                     issues.append("\(field): \(field) must be a positive integer")
                 }

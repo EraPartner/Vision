@@ -54,7 +54,7 @@ enum CalendarDays {
             case (4, UInt8(ascii: "-")), (7, UInt8(ascii: "-")): break
             case (4, _), (7, _), (10..., _): return nil
             case (_, UInt8(ascii: "0")...UInt8(ascii: "9")): digits = digits * 10 + Int(byte - UInt8(ascii: "0"))
-            default: return nil  // lint:allow switch-default any other byte or number, not an enum
+            default: return nil
             }
             place += 1
         }
@@ -72,7 +72,7 @@ enum CalendarDays {
         case 1, 3, 5, 7, 8, 10, 12: return (1...31).contains(day)
         case 4, 6, 9, 11: return (1...30).contains(day)
         case 2: return (1...(year % 4 == 0 && year % 100 != 0 || year % 400 == 0 ? 29 : 28)).contains(day)
-        default: return false  // lint:allow switch-default any other byte or number, not an enum
+        default: return false
         }
     }
 

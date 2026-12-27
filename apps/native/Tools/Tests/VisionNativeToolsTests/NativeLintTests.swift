@@ -1,9 +1,18 @@
 import Foundation
 import Testing
-import VisionNativeTools
+
+@testable import VisionNativeTools
 
 let ui = "apps/native/Sources/VisionNativeUI/Sample.swift"
 let tests = "apps/native/Tests/VisionBackendTests/A.swift"
+
+/// The rules with these two as ratchets, for the tests of the baseline.
+private let ratchets: [LintRule] = lintRules.map { rule in
+    guard ["string-literal-compare", "switch-default"].contains(rule.id) else { return rule }
+    return LintRule(
+        id: rule.id, kind: .ratchet, description: rule.description, scope: rule.scope, needles: rule.needles,
+        matches: rule.matches)
+}
 
 private func rulesFor(_ source: String, _ file: String = ui) -> [String] {
     NativeLint.scanSource(source, file: file).map(\.rule)
@@ -78,8 +87,38 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
     #expect(rulesFor("\(source) /* lint:allow \(rule) */", file).contains(rule), "a closing */ is not a reason")
 }
 
-@Test func caseLiteralIsCounted() {
-    #expect(rulesFor(#"switch k { case "a": break default: break }"#).contains("string-literal-compare"))
+@Test func aComparedWordIsCountedAndACharacterIsNot() {
+    for source in [
+        #"switch k { case "ab": break; default: break }"#, #"switch k { case "a", "bc": break; default: break }"#,
+        #"if a == "x" || b == "yes" {}"#, #"if kind == "" {}"#, #"if text == "\u{20}a" {}"#,
+    ] {
+        #expect(rulesFor(source) == ["string-literal-compare"], "\(source)")
+    }
+    for source in [
+        #"switch k { case "a": break; default: break }"#, #"if character == "/" {}"#, #"if character == "\n" {}"#,
+        #"if character == "\r\n" {}"#, #"if character == "\u{FEFF}" {}"#, #"if a == "x" { log("done") }"#,
+        #"case income = "INCOME""#,
+    ] {
+        #expect(rulesFor(source) == [], "\(source)")
+    }
+}
+
+@Test func onlyADefaultOverAnEnumIsCounted() {
+    for source in [
+        "switch kind {\ncase .income: a()\ndefault: b()\n}", "switch (a, b) {\ncase (.x, .y): a()\ndefault: b()\n}",
+        "switch value {\ncase let .text(value): a(value)\ndefault: b()\n}",
+        "switch code {\ncase 1:\n    switch kind {\n    case .income: a()\n    default: b()\n    }\ndefault: c()\n}",
+    ] {
+        #expect(rulesFor(source) == ["switch-default"], "\(source)")
+    }
+    for source in [
+        "switch count {\ncase 0: a()\ndefault: b()\n}", "switch word {\ncase \"a\": a()\ndefault: b()\n}",
+        "switch value {\ncase let value as Int: a(value)\ndefault: b()\n}",
+        "switch code {\ncase 200..<300: a()\ncase .max: b()\ndefault: c()\n}",
+        "switch code {\ncase notFound,\n    gone: a()\ndefault: b()\n}",
+    ] {
+        #expect(rulesFor(source) == [], "\(source)")
+    }
 }
 
 @Test func noFalsePositivesForCommentsStringsOperatorsAndTheAPILayer() {
@@ -117,14 +156,18 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
     #expect(NativeLint.scanSource("let session = URLSession(configuration: .ephemeral)", file: gated) == [])
 }
 
-@Test func everyFormOfAnUnstructuredTaskIsCounted() {
+@Test func aTaskThatNobodyKeepsIsCounted() {
     for source in [
         "Task { await a() }", "Task(priority: .utility) { await a() }", "Task<Void, Never> { await a() }",
-        "Task.detached { await a() }", "return Task.detached(priority: .low) { a() }",
+        "Task.detached { await a() }", "_ = Task { await a() }", "Button(title) { Task { await a() } }",
     ] {
         #expect(rulesFor(source) == ["fire-and-forget-task"], "\(source)")
     }
-    for source in ["func a() -> Task<Void, Never> {", "var a: Task<Void, Never> {", "Task.isCancelled", "taskGroup { }"] {
+    for source in [
+        "func a() -> Task<Void, Never> {", "var a: Task<Void, Never> {", "Task.isCancelled", "taskGroup { }",
+        "load = Task { await a() }", "return Task.detached(priority: .low) { a() }", "await Task { a() }.value",
+        "tasks.append(Task { await a() })", "EventTask.start { await a() }",
+    ] {
         #expect(rulesFor(source) == [], "\(source)")
     }
 }
@@ -132,6 +175,7 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
 @Test func onlyAFailureThatNobodySeesIsDiscarded() {
     for source in [
         "try? save()", "_ = try? await run()", "if fire { try? clear() }", "Task { try? await load() }",
+        "EventTask.start { try? await load() }",
         "do { try a() } catch {}", "defer { try? stop() }",
     ] {
         #expect(rulesFor(source).contains("discarded-error"), "\(source)")
@@ -232,9 +276,9 @@ private func write(_ text: String, to path: String) throws {
         NativeLint.Hit(rule: rule, file: file, line: line, text: #"x == "a""#)
     }
     // Same total, moved between files: allowed.
-    #expect(NativeLint.evaluate([hit(file, 1), hit(file, 2), hit(other, 1)], baseline: baseline) == [])
+    #expect(NativeLint.evaluate([hit(file, 1), hit(file, 2), hit(other, 1)], baseline: baseline, rules: ratchets) == [])
     // Total rises: fails and names the file that grew.
-    let failures = NativeLint.evaluate([hit(file, 1), hit(file, 2), hit(other, 1), hit(other, 2)], baseline: baseline)
+    let failures = NativeLint.evaluate([hit(file, 1), hit(file, 2), hit(other, 1), hit(other, 2)], baseline: baseline, rules: ratchets)
     #expect(failures.first == #"[string-literal-compare] == "literal" and case "literal": 4 hits, baseline 3 (+1)"#)
     #expect(failures.contains { $0.hasPrefix("\(file):2:") })
     // Within the total, update takes the current per-file counts, so a hit that moved to a
@@ -246,8 +290,8 @@ private func write(_ text: String, to path: String) throws {
     #expect(lowered[rule]?[renamed] == 1)
     #expect(lowered[rule]?[other] == nil)
     #expect(NativeLint.ruleTotal(lowered, rule) == 2)
-    #expect(NativeLint.evaluate(moved, baseline: lowered) == [])
-    #expect(NativeLint.formatBaseline(lowered).contains("\(rule)\t\(renamed)\t1"))
+    #expect(NativeLint.evaluate(moved, baseline: lowered, rules: ratchets) == [])
+    #expect(NativeLint.formatBaseline(lowered, rules: ratchets).contains("\(rule)\t\(renamed)\t1"))
     // Over the total, update only lowers per-file counts and never adds entries.
     let over = NativeLint.lowerBaseline(
         baseline, current: NativeLint.countHits([hit(file, 1), hit(renamed, 1), hit(renamed, 2), hit(renamed, 3)]))
@@ -264,7 +308,7 @@ private func write(_ text: String, to path: String) throws {
         string-literal-compare\tapps/native/Sources/z.swift\t3
         """
     let counts = try NativeLint.parseBaseline(text)
-    let formatted = NativeLint.formatBaseline(counts).split(separator: "\n").filter { !$0.hasPrefix("#") }
+    let formatted = NativeLint.formatBaseline(counts, rules: ratchets).split(separator: "\n").filter { !$0.hasPrefix("#") }
     // Rules in rule order; files in localeCompare order (case-insensitive first).
     #expect(
         formatted == [
@@ -301,22 +345,22 @@ private func write(_ text: String, to path: String) throws {
     let repo = try temporaryDirectory("native-lint-repo")
     defer { try? FileManager.default.removeItem(atPath: repo) }
     try write("CREATE TABLE t (amount DECIMAL_TEXT);", to: "\(repo)/db/migrations/0001_t.sql")
-    try write("if a == \"x\" {}\n", to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
+    try write("if a == \"xs\" {}\n", to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
     let baselinePath = "\(repo)/apps/native/lint-baseline.txt"
     let file = "apps/native/Sources/VisionNativeUI/A.swift"
     try write("string-literal-compare\t\(file)\t3\n", to: baselinePath)
 
-    let checked = try NativeLint.run(repo: repo, arguments: [])
+    let checked = try NativeLint.run(repo: repo, arguments: [], rules: ratchets)
     #expect(checked.failures == [])
     #expect(checked.summary.first == "string-literal-compare: 1 (baseline 3)")
 
-    _ = try NativeLint.run(repo: repo, arguments: ["--update-baseline"])
+    _ = try NativeLint.run(repo: repo, arguments: ["--update-baseline"], rules: ratchets)
     #expect(try String(contentsOfFile: baselinePath, encoding: .utf8).hasSuffix("string-literal-compare\t\(file)\t1\n"))
 
-    try write("if a == \"x\" {}\nif b == \"y\" {}\n", to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
-    #expect(try NativeLint.run(repo: repo, arguments: []).failures.count == 3)
-    _ = try NativeLint.run(repo: repo, arguments: ["--init-baseline"])
-    #expect(try NativeLint.run(repo: repo, arguments: []).failures == [])
+    try write("if a == \"xs\" {}\nif b == \"ys\" {}\n", to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
+    #expect(try NativeLint.run(repo: repo, arguments: [], rules: ratchets).failures.count == 3)
+    _ = try NativeLint.run(repo: repo, arguments: ["--init-baseline"], rules: ratchets)
+    #expect(try NativeLint.run(repo: repo, arguments: [], rules: ratchets).failures == [])
 }
 
 @Test func deadDeclarationsAndUnusedAllowsAreFoundOverTheWholeTree() throws {

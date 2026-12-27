@@ -1,7 +1,7 @@
 public import Foundation
 
 /// The Planned screen's path, its identity for the leave guard.
-public enum PlannedPaymentsRoute {
+public enum PlannedPaymentsRoute: Sendable {
     public static let path = "/planned"
 }
 
@@ -174,7 +174,7 @@ public enum PlannedColumn: String, CaseIterable, Sendable {
     }
 }
 
-public enum PlannedLinks {
+public enum PlannedLinks: Sendable {
     /// `safeHref`: a trimmed `http(s)` URL (a protocol-relative one gets `https:`), else `nil`.
     public static func safeURL(_ raw: String?) -> URL? {
         guard let raw else { return nil }
@@ -182,6 +182,7 @@ public enum PlannedLinks {
         guard !trimmed.isEmpty else { return nil }
         let candidate = trimmed.hasPrefix("//") ? "https:\(trimmed)" : trimmed
         guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(),
+            // lint:allow string-literal-compare the link schemes that open in a browser
             scheme == "http" || scheme == "https", url.host != nil
         else { return nil }
         return url
@@ -276,7 +277,7 @@ public enum PlannedDueState: Equatable, Sendable {
 }
 
 /// Local calendar-day arithmetic in the web app's Gregorian calendar and local time zone.
-public enum PlannedDates {
+public enum PlannedDates: Sendable {
     /// The calendar the screen's `Date` arithmetic uses.
     public static var local: Calendar {
         var calendar = Calendar(identifier: .gregorian)

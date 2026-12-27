@@ -13,12 +13,12 @@ enum TransactionExportArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.ExportTransactionsCsv.self) { request in
             try await database.run { session in
-                try TransactionExportArea.export(session, request: request, format: "csv")
+                try TransactionExportArea.export(session, request: request, format: .csv)
             }
         }
         backend.serve(OpenAPIOperations.ExportTransactionsJson.self) { request in
             try await database.run { session in
-                try TransactionExportArea.export(session, request: request, format: "json")
+                try TransactionExportArea.export(session, request: request, format: .json)
             }
         }
         backend.serve(OpenAPIOperations.BulkExportTransactions.self) { request in
@@ -30,10 +30,9 @@ enum TransactionExportArea {
 
     static func neutralizeFormula(_ value: String) -> String {
         var scalars = Substring(value).unicodeScalars
-        while let first = scalars.first, first == " " || first == "\u{00A0}" { scalars.removeFirst() }  // lint:allow string-literal-compare the formula prefix characters, as the shared csv utility reads them
+        while let first = scalars.first, first == " " || first == "\u{00A0}" { scalars.removeFirst() }
         guard let head = scalars.first else { return value }
         switch head {
-        // lint:allow string-literal-compare the formula prefix characters, as the shared csv utility reads them
         case "=", "+", "-", "@", "\t", "\r": return "'" + value
         default: return value
         }
@@ -59,7 +58,7 @@ enum TransactionExportArea {
             case UInt8(ascii: "\""), UInt8(ascii: ","), UInt8(ascii: "\n"), UInt8(ascii: "\r"):
                 isNumber = false
                 needsQuotes = true
-            default: isNumber = false  // lint:allow switch-default any other byte, not an enum
+            default: isNumber = false
             }
         }
         if isNumber, points <= 1, digitsInPart > 0 { return value }
@@ -168,7 +167,7 @@ enum TransactionExportArea {
 
     /// `streamExport`'s loop over the keyset chunks, collecting the whole answer.
     static func stream(
-        _ session: BackendSession, selection: TransactionWhere, uncategorised: Bool = false, format: String,
+        _ session: BackendSession, selection: TransactionWhere, uncategorised: Bool = false, format: ExportFormat,
         includeBalance: Bool
     ) throws -> (body: String, rowCount: Int) {
         let clause = selection.clause
@@ -187,7 +186,7 @@ enum TransactionExportArea {
         let csvHeader = includeBalance
             ? "Date,Bank Account,Recipient,Memo,Amount,Currency,Balance,Category,Comment,Tags,Running Balance"
             : "Date,Bank Account,Recipient,Memo,Amount,Currency,Balance,Category,Comment,Tags"
-        if format == "csv" { body += "\(csvHeader)\n" }  // lint:allow string-literal-compare the export format name is a fixed literal
+        if format == .csv { body += "\(csvHeader)\n" }
         while true {
             var sql = """
                 SELECT t.id, t.date, acct.name AS bank_account, t.account_id, \
@@ -211,7 +210,7 @@ enum TransactionExportArea {
             let rows = try session.rows(sql, arguments).map { try ExportRow($0) }
             guard let last = rows.last else { break }
             for row in rows {
-                if format == "csv" {
+                if format == .csv {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
@@ -234,16 +233,16 @@ enum TransactionExportArea {
     }
 
     /// The file answer's filename: the timestamped export name of the TS route.
-    static func filename(format: String) -> String {
+    static func filename(format: ExportFormat) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
-        return "transactions_export_\(String(stamp.prefix(19))).\(format == "csv" ? "csv" : "ndjson")"
+        return "transactions_export_\(String(stamp.prefix(19))).\(format == .csv ? "csv" : "ndjson")"
     }
 
     // MARK: - The routes
 
     static func export(
-        _ session: BackendSession, request: InProcessRequest, format: String
+        _ session: BackendSession, request: InProcessRequest, format: ExportFormat
     ) throws -> HandlerResult {
         let (selection, includeBalance) = try exportQuery(request)
         return try export(session, selection: selection, includeBalance: includeBalance, format: format)
@@ -253,12 +252,12 @@ enum TransactionExportArea {
     /// screen's filters directly; the parity envelope keeps the query parse above.
     static func export(
         _ session: BackendSession, selection: TransactionWhere, uncategorised: Bool = false, includeBalance: Bool,
-        format: String
+        format: ExportFormat
     ) throws -> HandlerResult {
         let (body, _) = try stream(
             session, selection: selection, uncategorised: uncategorised, format: format, includeBalance: includeBalance)
         return HandlerResult.fileAnswer(Data(body.utf8), headers: [
-            "Content-Type": format == "csv" ? "text/csv" : "application/x-ndjson",  // lint:allow string-literal-compare the export format name is a fixed literal
+            "Content-Type": format == .csv ? "text/csv" : "application/x-ndjson",
             "Content-Disposition": "attachment; filename=\(filename(format: format))",
         ])
     }
@@ -292,12 +291,12 @@ enum TransactionExportArea {
     static func bulkExport(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let body = try TransactionBulkArea.bulkBody(body)
         let raw = body.raw
-        var format = "csv"
+        var format = ExportFormat.csv
         if let value = raw["format"], value != .null {
             guard value == .string("csv") || value == .string("json") else {
                 throw BackendHTTPError.validation("`format` must be 'csv' or 'json'")
             }
-            format = value == .string("csv") ? "csv" : "json"
+            format = value == .string("csv") ? .csv : .json
         }
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
@@ -324,7 +323,7 @@ enum TransactionExportArea {
         let csvHeader = includeBalance
             ? "Date,Bank Account,Recipient,Memo,Amount,Currency,Balance,Category,Comment,Tags,Running Balance"
             : "Date,Bank Account,Recipient,Memo,Amount,Currency,Balance,Category,Comment,Tags"
-        if format == "csv" { body2 += "\(csvHeader)\n" }  // lint:allow string-literal-compare the export format name is a fixed literal
+        if format == .csv { body2 += "\(csvHeader)\n" }
         while true {
             var sql = """
                 SELECT t.id, t.date, acct.name AS bank_account, t.account_id, \
@@ -348,7 +347,7 @@ enum TransactionExportArea {
             let rows = try session.rows(sql, arguments).map { try ExportRow($0) }
             guard let last = rows.last else { break }
             for row in rows {
-                if format == "csv" {
+                if format == .csv {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
@@ -368,7 +367,7 @@ enum TransactionExportArea {
             if rows.count < chunkSize { break }
         }
         return HandlerResult.fileAnswer(Data(body2.utf8), headers: [
-            "Content-Type": format == "csv" ? "text/csv" : "application/x-ndjson",  // lint:allow string-literal-compare the export format name is a fixed literal
+            "Content-Type": format == .csv ? "text/csv" : "application/x-ndjson",
             "Content-Disposition": "attachment; filename=\(filename(format: format))",
             "X-Exported-Count": String(count),
         ])

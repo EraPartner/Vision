@@ -26,7 +26,7 @@ package enum JavaScriptNumberText {
                     digits = digits * 10 + UInt64(digit)
                     if part == .fraction { exponent -= 1 }
                 }
-            default: break  // lint:allow switch-default the exponent's "+", not an enum
+            default: break
             }
         }
         exponent += writtenIsNegative ? -written : written

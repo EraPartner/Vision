@@ -100,7 +100,7 @@ enum AiResearchDocumentsArea {
         let scalars = Array(header.unicodeScalars)
         var index = 0
         while index < scalars.count, isToken(scalars[index]) { index += 1 }
-        guard index > 0, index < scalars.count, scalars[index] == "/" else { return "text/plain" }  // lint:allow string-literal-compare the media type separator
+        guard index > 0, index < scalars.count, scalars[index] == "/" else { return "text/plain" }
         let type = String(String.UnicodeScalarView(scalars[0..<index]))
         let subtypeStart = index + 1
         index = subtypeStart

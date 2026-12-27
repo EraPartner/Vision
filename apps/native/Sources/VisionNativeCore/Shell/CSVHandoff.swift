@@ -3,7 +3,7 @@ public import Foundation
 /// Finder "open with" and dock drops of a CSV (`forwardCsvOpen` in packaging/electron/main.ts):
 /// the shell reads the file and hands its contents to the import page as `app:csv-opened`,
 /// so the screen never needs file system access.
-public enum CSVHandoff {
+public enum CSVHandoff: Sendable {
     /// `CSV_OPEN_MAX_BYTES`.
     public static let maximumBytes = 25 * 1024 * 1024
 

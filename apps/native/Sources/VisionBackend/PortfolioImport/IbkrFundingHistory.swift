@@ -150,7 +150,7 @@ enum IbkrFundingHistory {
         guard completed.contains(where: { BankImportText.same($0, folded) }) else {
             throw fail("contains an unknown funding status \"\(status)\"")
         }
-        let deposit = sheet == "Deposit"
+        let deposit = sheet == "Deposit"  // lint:allow string-literal-compare the sheet's own name
         let requested = try date(field("Request Date"))
         let completion = field(deposit ? "Date Received" : "Date Processed")
         let completedDay = completion.isEmpty ? requested : try date(completion)
@@ -196,7 +196,7 @@ enum IbkrFundingHistory {
                     switch cell {
                     case nil: return true
                     case .text(let value): return TextWhitespace.trim(value).isEmpty
-                    default: return false
+                    case .number?, .boolean?: return false
                     }
                 }
                 if blank { continue }

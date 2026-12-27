@@ -653,8 +653,7 @@ extension TransactionPatch {
         model.releaseDelay = .milliseconds(10)
         shell.show("/accounts")
         await shell.settingsSettled()
-        for _ in 0..<200 where model.rows != nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(model.rows == nil)
+        #expect(await becomesTrue { model.rows == nil })
         shell.show("/transactions")
         await shell.settingsSettled()
         await model.sync()
@@ -678,16 +677,15 @@ extension TransactionPatch {
         let gate = CallGate()
         await service.holdPages(gate)
         let loading = Task { await model.loadMore() }
-        for _ in 0..<400 where !model.isFetchingMore { try await Task.sleep(for: .milliseconds(2)) }
-        #expect(model.isFetchingMore)
+        #expect(await becomesTrue { model.isFetchingMore })
         shell.show("/accounts")
         await shell.settingsSettled()
+        // lint:allow test-sleep a check that the rows stay while the page loads
         try await Task.sleep(for: .milliseconds(40))
         #expect(model.rows != nil)
         gate.open()
         await loading.value
-        for _ in 0..<400 where model.rows != nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(model.rows == nil)
+        #expect(await becomesTrue { model.rows == nil })
     }
 
     @Test func loadingMoreAppendsTheNextPageInOrder() async throws {

@@ -127,11 +127,7 @@ struct NativeCommandPaletteModelTests {
         .init(service: service, answers: service, sleep: { _ in }, now: { clock.now() })
     }
     private func eventually(_ check: () async -> Bool) async throws {
-        for _ in 0..<1000 {
-            if await check() { return }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        Issue.record("Palette operation did not settle")
+        #expect(await becomesTrue(check), "Palette operation did not settle")
     }
 
     @Test func debounceDoesNotSendRecipientOrTickerRequestsBeforeThreeHundredMilliseconds() async throws {

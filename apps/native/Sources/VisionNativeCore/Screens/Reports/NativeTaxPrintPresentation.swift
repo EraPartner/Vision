@@ -2,7 +2,7 @@ import Foundation
 
 /// Isolated presentation graph for existing section views. Its only services return frozen values;
 /// every other service fails as an absent backend does, and local dismissal storage is in memory.
-@MainActor public final class NativeTaxPrintPresentation {
+@MainActor public final class NativeTaxPrintPresentation: Sendable {
     public let snapshot: NativeTaxPrintSnapshot
     public let shell: NativeShellModel
     public let dashboard: TaxDashboardModel

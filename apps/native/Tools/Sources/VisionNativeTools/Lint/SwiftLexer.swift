@@ -31,7 +31,7 @@ private enum Byte {
     static let closeParen = UInt8(ascii: ")")
 }
 
-public enum SwiftLexer {
+public enum SwiftLexer: Sendable {
     public static func lex(_ source: [UInt8]) -> LexedSource {
         var code: [[UInt8]] = [[]]
         var comments: [[UInt8]] = [[]]

@@ -93,7 +93,7 @@ struct TaxWidgetsSheet: View {
                             strings.t(widget.labelKey),
                             isOn: Binding(
                                 get: { model.isVisible(widget.id) },
-                                set: { value in Task { await model.setVisible(widget.id, value) } })
+                                set: { value in EventTask.start { await model.setVisible(widget.id, value) } })
                         )
                         .labelsHidden().toggleStyle(.visionSwitchLabelless)
                         .disabled(model.isSaving || !model.isLoaded)
@@ -110,17 +110,17 @@ struct TaxWidgetsSheet: View {
             if let error = model.error {
                 Text(error).foregroundStyle(theme.destructive)
                 if !model.isLoaded {
-                    Button(strings.t(.commonRetry)) { Task { await model.load() } }.buttonStyle(.visionOutline)
+                    Button(strings.t(.commonRetry)) { EventTask.start { await model.load() } }.buttonStyle(.visionOutline)
                 }
             }
             HStack(spacing: 8) {
                 Group {
-                    Button(strings.t(.widgetsShowAll)) { Task { await model.setAll(true) } }
-                    Button(strings.t(.widgetsHideAll)) { Task { await model.setAll(false) } }
+                    Button(strings.t(.widgetsShowAll)) { EventTask.start { await model.setAll(true) } }
+                    Button(strings.t(.widgetsHideAll)) { EventTask.start { await model.setAll(false) } }
                 }.disabled(model.isSaving || !model.isLoaded)
                 Spacer(minLength: 0)
                 Button(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise") {
-                    Task { await model.reset() }
+                    EventTask.start { await model.reset() }
                 }.disabled(model.isSaving || !model.isLoaded)
             }
             .buttonStyle(.visionOutline)
@@ -164,8 +164,8 @@ struct TaxRulesView: View {
                     ForEach(sections, id: \.0) { title, keys in
                         // `rounded-card bg-foreground/[0.04] p-4` with a headline and footnote bullets.
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(strings.t("tax.rules." + title)).font(.headline).foregroundStyle(theme.foreground)
-                            VisionBulletList(items: keys.map { strings.t("tax.rules." + $0) })
+                            Text(strings.t(.taxRules, of: title)).font(.headline).foregroundStyle(theme.foreground)
+                            VisionBulletList(items: keys.map { strings.t(.taxRules, of: $0) })
                                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             // The legal basis per group, so each figure can be checked (UI audit #230).
                             if let source = Self.sources[title] {

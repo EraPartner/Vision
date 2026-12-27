@@ -16,7 +16,7 @@ struct PortfolioDetailSheet: View {
             if let error = model.error {
                 Text(error).foregroundStyle(theme.destructive)
                 Button(strings.t(.commonRetry)) {
-                    Task { await model.load(currency: shell.settings.portfolioCurrency, force: true) }
+                    EventTask.start { await model.load(currency: shell.settings.portfolioCurrency, force: true) }
                 }.buttonStyle(.visionOutline)
             }
             if let holding = model.selectedInvestment {
@@ -65,7 +65,7 @@ struct PortfolioDetailSheet: View {
                     Text(strings.t(.commonNotFound))
                         .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(50)
                     Button(strings.t(.commonRetry)) {
-                        Task { await model.load(currency: shell.settings.portfolioCurrency, force: true) }
+                        EventTask.start { await model.load(currency: shell.settings.portfolioCurrency, force: true) }
                     }.buttonStyle(.visionOutline)
                 }
                 Button(strings.t(.commonClose)) { model.closeDetail() }
@@ -287,7 +287,7 @@ struct PortfolioDetailSheet: View {
             }
             if let error = model.historyError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.openDetail(id: holding.id) } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.openDetail(id: holding.id) } }
                     .buttonStyle(.visionOutline)
             }
         }.padding(.trailing, 4)

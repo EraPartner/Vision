@@ -389,7 +389,7 @@ enum PortfolioImportUploadsArea {
         guard (48...57).contains(first.value) || (65...90).contains(first.value) else { return false }
         return scalars.allSatisfy { scalar in
             (48...57).contains(scalar.value) || (65...90).contains(scalar.value)
-                || scalar == "." || scalar == "_" || scalar == "-" // lint:allow string-literal-compare the pattern's symbol characters
+                || scalar == "." || scalar == "_" || scalar == "-"
         }
     }
 
@@ -398,7 +398,7 @@ enum PortfolioImportUploadsArea {
         let trimmed = TextWhitespace.trim(text)
         var digits = ""
         var index = trimmed.startIndex
-        if index < trimmed.endIndex, trimmed[index] == "+" || trimmed[index] == "-" { // lint:allow string-literal-compare parseInt's sign characters
+        if index < trimmed.endIndex, trimmed[index] == "+" || trimmed[index] == "-" {
             digits.append(trimmed[index])
             index = trimmed.index(after: index)
         }
@@ -1668,7 +1668,7 @@ enum PortfolioImportUploadsArea {
 }
 
 /// `POST /api/portfolio/import/csv/custom`: the one-shot upload route.
-public struct PortfolioImportCsvCustomRequest: APIOperation {
+public struct PortfolioImportCsvCustomRequest: APIOperation, Sendable {
     public typealias Response = JSONValue
     public static let operationId = "portfolioImportCsvCustom"
     public static let method = HTTPMethod.post
@@ -1680,7 +1680,7 @@ public struct PortfolioImportCsvCustomRequest: APIOperation {
 }
 
 /// `POST /api/portfolio/import/csv/stream`: the SSE upload route.
-public struct PortfolioImportCsvStreamRequest: APIOperation {
+public struct PortfolioImportCsvStreamRequest: APIOperation, Sendable {
     public typealias Response = JSONValue
     public static let operationId = "portfolioImportCsvStream"
     public static let method = HTTPMethod.post

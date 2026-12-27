@@ -49,7 +49,7 @@ extension ProviderFetching {
 
 /// The fetcher the app uses: an ephemeral `URLSession` with no cookies or cache, like
 /// Bun's `fetch`.
-public struct URLSessionProviderFetcher: ProviderFetching {
+public struct URLSessionProviderFetcher: ProviderFetching, Sendable {
     struct TimedOut: Error {}
 
     /// Internal so the Ollama `post` extension shares the same ephemeral session.

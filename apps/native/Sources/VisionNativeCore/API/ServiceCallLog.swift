@@ -118,7 +118,7 @@ public final class ServiceCallLog: Sendable {
             case .unavailable: return "unavailable"
             case .internal: return "internal"
             }
-        default:  // lint:allow switch-default a type-cast switch over any Error has no exhaustive form
+        default:
             return String(describing: type(of: error))
         }
     }

@@ -378,7 +378,7 @@ struct PlannedLinkSheet: View {
             .buttonStyle(.visionOutline)
             .keyboardShortcut(.cancelAction)
             Button {
-                Task { await model.executeLink() }
+                EventTask.start { await model.executeLink() }
             } label: {
                 HStack(spacing: 6) {
                     if link.isExecuting {

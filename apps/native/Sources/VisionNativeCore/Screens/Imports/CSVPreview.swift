@@ -35,24 +35,33 @@ public struct CSVPreview: Equatable, Sendable {
         return CSVSeparator.detect(line)
     }
 
+    private enum NamedEncoding: String {
+        case latin1, utf8
+        case latin1Hyphenated = "latin-1"
+        case iso88591 = "iso-8859-1"
+        case windows1252 = "windows-1252"
+        case blank = ""
+        case utf8Hyphenated = "utf-8"
+    }
+
     /// `decodePreviewBytes`: UTF-8 (falling back to Latin-1 when it does not decode cleanly),
     /// Latin-1 or Windows-1252; `nil` for any other encoding. A preview slice may end inside
     /// a UTF-8 character; that tail is left out instead of forcing the fallback.
     static func decode(_ bytes: [UInt8], encoding: String, partial: Bool) -> String? {
         let normalized = encoding.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let latin1 = { String(decoding: bytes.map { UInt16($0) }, as: UTF16.self) }
-        switch normalized {
-        case "latin1", "latin-1", "iso-8859-1":
+        switch NamedEncoding(rawValue: normalized) {
+        case .latin1, .latin1Hyphenated, .iso88591:
             return latin1()
-        case "windows-1252":
+        case .windows1252:
             return String(data: Data(bytes), encoding: .windowsCP1252) ?? latin1()
-        case "", "utf-8", "utf8":
+        case .blank, .utf8Hyphenated, .utf8:
             let complete = partial ? trimmingIncompleteCharacter(bytes) : bytes
             guard let text = String(data: Data(complete), encoding: .utf8), !text.contains("\u{FFFD}") else {
                 return latin1()
             }
             return text
-        default:
+        case nil:
             return nil
         }
     }

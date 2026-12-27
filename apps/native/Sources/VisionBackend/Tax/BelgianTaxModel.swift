@@ -108,7 +108,7 @@ struct HouseholdActivityKind: RawRepresentable, Hashable, Sendable {
         case .selfEmployedProfits: return .profits
         case .selfEmployedFees: return .fees
         case .helpingSpouse: return .helpingSpouse
-        default: return .none
+        default: return .none  // lint:allow switch-default the value is open: a stored one the app does not know is kept
         }
     }
 }

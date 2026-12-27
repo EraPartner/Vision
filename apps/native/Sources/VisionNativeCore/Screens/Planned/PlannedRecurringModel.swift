@@ -65,7 +65,7 @@ public struct PlannedDismissalStore: Sendable {
 /// collapsed cards. Track lives on `PlannedPaymentsModel`, which refreshes the list.
 @MainActor
 @Observable
-public final class PlannedRecurringModel {
+public final class PlannedRecurringModel: Sendable {
     /// How long the detected patterns stay fresh.
     public static let staleAfter: TimeInterval = 5 * 60
     /// The amount-change card lists at most five rows.

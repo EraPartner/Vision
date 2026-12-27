@@ -9,7 +9,6 @@ struct AnalysisWorkbenchReportView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var raw: TaxValue { output.raw }
-    private func text(_ key: String) -> String { strings.t("analysis.ext.workbench.\(key)") }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             errors(raw["errors"]?.arrayValue ?? [])
@@ -45,14 +44,14 @@ struct AnalysisWorkbenchReportView: View {
                         }
                     }.font(.visionCaption).monospacedDigit().textSelection(.enabled)
                 }
-                Text("\(text("previewRows")): \(min(rows.count, 10)) / \(rows.count)").font(.visionCaption).foregroundStyle(
+                Text("\(strings.t(.analysisExtWorkbenchPreviewRows)): \(min(rows.count, 10)) / \(rows.count)").font(.visionCaption).foregroundStyle(
                     theme.secondaryLabel)
             }
             if let scenarios = raw["scenarios"]?.arrayValue {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {
-                            Text(text("scenario"))
+                            Text(strings.t(.analysisExtWorkbenchScenario))
                             ForEach(Array(model.draft.summaryFormulas.enumerated()), id: \.offset) { _, formula in
                                 Text(verbatim: formula["label"]?.stringValue ?? formula["id"]?.stringValue ?? "—")
                             }
@@ -77,27 +76,27 @@ struct AnalysisWorkbenchReportView: View {
             }
             if let reason = raw["reason"]?.stringValue, !reason.isEmpty {
                 AnalysisPanel {
-                    Text(text(raw["converged"] == .bool(true) ? "converged" : "notConverged")).font(.headline)
+                    Text(strings.t(raw["converged"] == .bool(true) ? .analysisExtWorkbenchConverged : .analysisExtWorkbenchNotConverged)).font(.headline)
                         .accessibilityAddTraits(.updatesFrequently)
                     HStack(spacing: 30) {
                         VStack(alignment: .leading) {
-                            Text(text("value")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.analysisExtWorkbenchValue)).foregroundStyle(theme.secondaryLabel)
                             Text(verbatim: display(raw["value"]))
                         }
                         VStack(alignment: .leading) {
-                            Text(text("outcome")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.analysisExtWorkbenchOutcome)).foregroundStyle(theme.secondaryLabel)
                             Text(verbatim: display(raw["outcome"]))
                         }
                     }.font(.visionCallout).monospacedDigit().textSelection(.enabled)
-                    DisclosureGroup(text("technicalDetails"), isExpanded: $technical) {
-                        Text("\(reason) · \(text("iterations")): \(AnalysisPresentation.rawText(raw["iterations"]))")
+                    DisclosureGroup(strings.t(.analysisExtWorkbenchTechnicalDetails), isExpanded: $technical) {
+                        Text("\(reason) · \(strings.t(.analysisExtWorkbenchIterations)): \(AnalysisPresentation.rawText(raw["iterations"]))")
                             .font(.visionCaption).textSelection(.enabled).padding(.top, 8)
                     }
                 }
             }
             ForEach(Array((raw["lineage"]?.arrayValue ?? []).enumerated()), id: \.offset) { _, lineage in
                 Text(
-                    "\(AnalysisPresentation.rawText(lineage["type"])): \(AnalysisPresentation.rawText(lineage["inputRows"] ?? .string(""))) / \(AnalysisPresentation.rawText(lineage["outputRows"] ?? .string(""))) \(text("unmatched")): \(AnalysisPresentation.rawText(lineage["unmatchedRows"] ?? .number(0)))"
+                    "\(AnalysisPresentation.rawText(lineage["type"])): \(AnalysisPresentation.rawText(lineage["inputRows"] ?? .string(""))) / \(AnalysisPresentation.rawText(lineage["outputRows"] ?? .string(""))) \(strings.t(.analysisExtWorkbenchUnmatched)): \(AnalysisPresentation.rawText(lineage["unmatchedRows"] ?? .number(0)))"
                 )
                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
@@ -125,7 +124,7 @@ struct AnalysisWorkbenchReportView: View {
     private func unitLabel(_ unit: AnalysisUnit) -> String {
         let currency = unit.currency ?? unit.currencyColumn.map { model.fieldLabel($0, strings: strings) } ?? ""
         let instrument = unit.instrumentId ?? unit.instrumentColumn.map { model.fieldLabel($0, strings: strings) } ?? ""
-        return [text("option.\(unit.kind)"), currency, instrument].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [strings.t(.analysisExtWorkbenchOption, of: unit.kind), currency, instrument].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func display(_ value: TaxValue?, type: String = "decimal", id: String = "") -> String {
         AnalysisPresentation.format(

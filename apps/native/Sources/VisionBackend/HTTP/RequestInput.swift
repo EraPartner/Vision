@@ -182,15 +182,15 @@ enum QueryInput {
     static func boolean(_ raw: String?, default defaultValue: Bool) -> Bool {
         guard let raw, !raw.isEmpty else { return defaultValue }
         switch TextWhitespace.trim(raw).lowercased() {
-        case "true", "1": return true
-        case "false", "0": return false
+        case "true", "1": return true  // lint:allow string-literal-compare the query parameter's own words
+        case "false", "0": return false  // lint:allow string-literal-compare the query parameter's own words
         default: return defaultValue
         }
     }
 
     /// `activeOrAllQuery`: `all` is no filter (nil); anything else the flag, default true.
     static func activeOrAll(_ raw: String?) -> Bool? {
-        raw == "all" ? nil : boolean(raw, default: true)
+        raw == "all" ? nil : boolean(raw, default: true)  // lint:allow string-literal-compare the query parameter's own words
     }
 }
 
@@ -240,7 +240,7 @@ enum RequestID {
         case .number(let raw): number = raw
         case .string(let text) where !text.isEmpty && text.utf8.allSatisfy({ (48...57).contains($0) }):
             number = NumberText.fromString(text)
-        default: return nil
+        case .null, .bool, .string, .array, .object: return nil
         }
         guard number.isFinite, number.rounded(.towardZero) == number, number >= 1, number <= 2_147_483_647 else {
             return nil

@@ -26,7 +26,7 @@ struct PortfolioImportAdvancedView: View {
                         onFiles: { files in
                             fileError = false
                             await model.selectFile(files.first)
-                        }, onUnreadable: { fileError = true }, remove: { Task { await model.selectFile(nil) } })
+                        }, onUnreadable: { fileError = true }, remove: { EventTask.start { await model.selectFile(nil) } })
                     if fileError { Text(strings.t(.portfolioImportInvalidFile)).foregroundStyle(theme.destructive) }
                     if model.file != nil && !model.config.isSpecialized {
                         PortfolioImportHeadersView(
@@ -75,7 +75,7 @@ struct PortfolioImportAdvancedView: View {
                                         ? "importPage.customParser.save" : "importPage.customParser.saveChanges"),
                                 systemImage: "square.and.arrow.down"
                             ) {
-                                Task { await model.saveParser() }
+                                EventTask.start { await model.saveParser() }
                             }.buttonStyle(.visionOutline).disabled(!model.canSave || isLocked)
                             if model.selectedParser != nil {
                                 Button(
@@ -110,7 +110,7 @@ struct PortfolioImportAdvancedView: View {
                                 ])
                         )
                         .foregroundStyle(
-                            notice == "importPage.toast.importCancelled" ? theme.secondaryLabel : theme.success)
+                            notice == NativeTextKey.importPageToastImportCancelled.rawValue ? theme.secondaryLabel : theme.success)
                     }
                     if let skipped = model.outcome?.skipped, skipped > 0 {
                         Text(strings.t(.portfolioImportToastRowsSkipped, ["n": String(skipped)])).foregroundStyle(
@@ -125,7 +125,7 @@ struct PortfolioImportAdvancedView: View {
                             strings.t(model.isBusy ? "importPage.importingBtn" : "importPage.importBtn"),
                             systemImage: "arrow.up.doc"
                         ) {
-                            Task { await model.importFile() }
+                            EventTask.start { await model.importFile() }
                         }.buttonStyle(.visionPrimary).disabled(!model.canImport || isLocked)
                     }
                 }.padding(.top, 16)
@@ -137,7 +137,7 @@ struct PortfolioImportAdvancedView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel)
             VisionDialogAction(strings.t(.commonConfirm), role: .destructive) {
-                Task { await model.deleteParser() }
+                EventTask.start { await model.deleteParser() }
             }
         }
     }
@@ -150,7 +150,7 @@ struct PortfolioImportAdvancedView: View {
                 selection: Binding(
                     get: { model.source },
                     set: { value in
-                        Task { await model.selectSource(value) }
+                        EventTask.start { await model.selectSource(value) }
                     }),
                 options: VisionSelectOption<String>.pairs(pairs),
                 accessibilityLabel: strings.t(.portfolioImportParserSource), expands: true

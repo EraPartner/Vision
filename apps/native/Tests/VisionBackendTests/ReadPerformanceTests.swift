@@ -90,7 +90,7 @@ import VisionNativeCore
             #expect(
                 try balances { $0.sortBy = "amount"; $0.sortDir = "asc"; $0.limit = IntegralDouble(value: 2) }
                     == [7: "37.0000", 3: "98.5000"])
-            #expect(try balances { $0.filters.transactionType = "expense" } == [3: "98.5000", 7: "37.0000"])
+            #expect(try balances { $0.filters.transactionType = .expense } == [3: "98.5000", 7: "37.0000"])
             #expect(try balances { $0.filters.startDate = "2026-01-06" } == [7: "37.0000"])
         }
     }

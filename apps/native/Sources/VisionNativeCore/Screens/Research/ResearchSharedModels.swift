@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-public enum ResearchReadKey {
+public enum ResearchReadKey: Sendable {
     private static func key(_ values: [String]) -> String {
         String(decoding: (try? APIBody.encode(values)) ?? Data(), as: UTF8.self)
     }
@@ -24,7 +24,7 @@ public enum ResearchReadKey {
     public static let watchlist = "watchlist"
     public static let investments = "research-investments-all-500"
 }
-@MainActor public final class ResearchReadCache {
+@MainActor public final class ResearchReadCache: Sendable {
     private struct Entry {
         let value: any Sendable
         let date: Date
@@ -144,7 +144,7 @@ enum ResearchHeldSymbol: Int, Sendable {
     }
 }
 
-@MainActor @Observable public final class ResearchSearchModel {
+@MainActor @Observable public final class ResearchSearchModel: Sendable {
     public var searchText = "" { didSet { if searchText != oldValue { queueSearch() } } }
     public var isOnline = true {
         didSet { if isOnline != oldValue { queueSearch(debounce: false) } }

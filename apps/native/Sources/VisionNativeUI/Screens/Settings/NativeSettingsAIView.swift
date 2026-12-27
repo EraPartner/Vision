@@ -83,12 +83,12 @@ struct NativeSettingsAIView: View {
                 description: strings.t(.settingsAnalysisPreferencesAnswerDepthHint),
                 value: Binding(
                     get: { model.selectedAnswerDepth },
-                    set: { settings.setAppValue("aiAnswerDepth", $0 == "product-default" ? nil : .string($0)) }),
-                options: ["product-default", "quick", "detailed"].map {
+                    set: { settings.setAppValue("aiAnswerDepth", $0 == NativeSettingsAIModel.defaultAnswerDepth ? nil : .string($0)) }),
+                options: [NativeSettingsAIModel.defaultAnswerDepth, "quick", "detailed"].map {
                     .init(
                         value: $0,
                         label: strings.t(
-                            "settings.analysisPreferences." + ($0 == "product-default" ? "productDefault" : $0)))
+                            "settings.analysisPreferences." + ($0 == NativeSettingsAIModel.defaultAnswerDepth ? "productDefault" : $0)))
                 })
             Divider()
             NativeSettingsRow(
@@ -146,11 +146,11 @@ struct NativeSettingsAIView: View {
                     )
                     .textFieldStyle(.vision).font(.visionBody.monospaced()).accessibilityLabel(status.label)
                     Button(strings.t(.settingsResearchSave)) {
-                        Task { await model.saveProviderKey(status.provider) }
+                        EventTask.start { await model.saveProviderKey(status.provider) }
                     }.buttonStyle(.visionOutline).disabled(!model.canSaveKey(status.provider))
                     if status.source == .settings {
                         Button(strings.t(.settingsResearchClear)) {
-                            Task { await model.clearProviderKey(status.provider) }
+                            EventTask.start { await model.clearProviderKey(status.provider) }
                         }.buttonStyle(NativeSettingsGhostButtonStyle()).disabled(!model.canClearKey(status.provider))
                     }
                 }

@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class SavedChartsModel {
+public final class SavedChartsModel: Sendable {
     /// The highlighted points of the saved charts, by chart id, each observed on its own.
     public let points = ChartPoints()
     /// What a print repeats of the page's view state.

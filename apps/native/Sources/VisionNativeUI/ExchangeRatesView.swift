@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// `/admin/exchange-rates` (apps/frontend/src/pages/admin/ExchangeRatesPage.tsx) in
 /// SwiftUI, with the parity rows of docs/reference/native-parity/admin.md.
-public struct ExchangeRatesView: View {
+public struct ExchangeRatesView: View, Sendable {
     private let model: ExchangeRatesModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -49,7 +49,7 @@ public struct ExchangeRatesView: View {
     /// The header and empty-state Refresh: a spinning icon while refreshing.
     private func refreshButton(disabled: Bool) -> some View {
         Button {
-            Task { await model.refresh() }
+            EventTask.start { await model.refresh() }
         } label: {
             Label {
                 Text(strings.t(.exchangeRatesRefresh))
@@ -121,7 +121,7 @@ public struct ExchangeRatesView: View {
                     .foregroundStyle(theme.secondaryLabel)
                     .multilineTextAlignment(.center)
                 Button(strings.t(.commonRetry)) {
-                    Task { await model.retry() }
+                    EventTask.start { await model.retry() }
                 }
                 .buttonStyle(.visionOutline)
             }

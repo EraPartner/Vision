@@ -51,7 +51,6 @@ extension ShellController {
         }
         reminderUpdate?.cancel()
         let catalog = shellModel.strings
-        // lint:allow fire-and-forget-task held, and cancelled by the next update
         reminderUpdate = Task { [weak self] in
             let window = PaymentReminders.window(now: Date(), timeZone: .current)
             guard
@@ -165,7 +164,7 @@ extension ShellController {
             link = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
         case Self.pageActivityType:
             link = activity.userInfo?[Self.linkKey] as? String
-        default:  // lint:allow switch-default activity types are strings
+        default:
             link = nil
         }
         guard let link, DestinationURL.decode(link) != nil else { return false }

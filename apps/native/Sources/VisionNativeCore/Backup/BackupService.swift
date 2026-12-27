@@ -131,7 +131,7 @@ public struct RestoredBackup: Equatable, Sendable {
 
 /// Backups and restores of the database file, the attachments and this Mac's settings. One runs
 /// at a time. Dialogs stay with the app; this type has no AppKit dependency.
-public actor BackupService {
+public actor BackupService: Sendable {
     private let context: BackupContext
     private let settings: any BackupSettingsStore
     private let runtimeProvider: @Sendable () async -> (any BackupRuntime)?

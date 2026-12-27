@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeSettingsInsightsView: View {
+public struct NativeSettingsInsightsView: View, Sendable {
     let model: NativeSettingsModel
     let shell: NativeShellModel
     @State private var categorySearch = ""
@@ -55,7 +55,7 @@ public struct NativeSettingsInsightsView: View {
                         strings.t(.transfersIncludeTransfers),
                         isOn: Binding(
                             get: { model.includeTransfers },
-                            set: { value in Task { await model.setIncludeTransfers(value) } })
+                            set: { value in EventTask.start { await model.setIncludeTransfers(value) } })
                     )
                     .labelsHidden().toggleStyle(.visionSwitchLabelless)
                 }

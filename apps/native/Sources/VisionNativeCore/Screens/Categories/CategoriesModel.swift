@@ -90,7 +90,7 @@ public struct CategoryMergeDraft: Equatable, Sendable {
 /// dialogs.
 @MainActor
 @Observable
-public final class CategoriesModel {
+public final class CategoriesModel: Sendable {
     /// `QUERY_STALE_TIME_MS.STANDARD` of `useCategoryTree`.
     public static let staleAfter: TimeInterval = 60
     public static let noticeDuration: Duration = .seconds(4)

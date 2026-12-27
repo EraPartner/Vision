@@ -4,7 +4,7 @@ import Foundation
 /// the payload's `db/migrations` before the backend opens the file (ADR-272); the opener then
 /// refuses a file whose ledger is not exactly this list. A test checks the list against
 /// db/migrations, so adding a migration without updating the Swift backend fails CI.
-public enum MigrationLedger {
+public enum MigrationLedger: Sendable {
     public struct Entry: Sendable, Equatable {
         public let version: Int64
         /// `NNNN_name`
@@ -80,7 +80,7 @@ public enum MigrationLedger {
 
 /// Opens a Vision database file for the Swift backend: the connection.ts pragmas for the role,
 /// every SQL function the schema calls, and the ledger check.
-public enum VisionDatabase {
+public enum VisionDatabase: Sendable {
     public static func open(
         path: String, role: SQLiteConnection.Role = .writer, time: SQLTimestamps = SQLTimestamps(),
         clock: SQLConnectionClock = SQLConnectionClock()

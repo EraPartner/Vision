@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class RebalanceModel {
+public final class RebalanceModel: Sendable {
     public private(set) var draft = RebalanceDraft.defaults
     public private(set) var reserveFloor = "0"
     public private(set) var inputs: RebalanceResult?
@@ -141,7 +141,7 @@ public final class RebalanceModel {
                     source: source, rows: RebalanceForm.rows(model.weights, format: numberFormat), name: "",
                     capEnabled: false, cap: "")
             }
-        } else if source == "custom" {
+        } else if source == "custom" {  // lint:allow string-literal-compare the source picker's value for the current mix
             updateDraft {
                 $0 = RebalanceDraft(
                     source: "custom", rows: RebalanceForm.currentMix(inputs?.actualValues ?? [:], format: numberFormat),
@@ -345,7 +345,7 @@ public final class RebalanceModel {
         projection = nil
         computeError = nil
         isComputing = false
-        if errorKey == "rebalance.commitment.invalidFloor" { errorKey = nil }
+        if errorKey == NativeTextKey.rebalanceCommitmentInvalidFloor.rawValue { errorKey = nil }
     }
     private func loadInputs(force: Bool) async {
         if !force, let inputsTime, now().timeIntervalSince(inputsTime) < 30 { return }

@@ -135,7 +135,7 @@ public struct ChartLinePlot: Sendable {
 
 /// Keeps the `ChartLinePlot` of the last points it saw. Equal arrays compare in O(1) while
 /// they share a buffer, so a hover re-render does not convert the series again.
-public final class ChartLinePlotCache {
+public final class ChartLinePlotCache {  // lint:allow public-sendable a memo without a lock: the view that owns it reads it on the main actor
     private var source: [ResearchChartPoint]?
     private var plot = ChartLinePlot(points: [])
     public private(set) var builds = 0

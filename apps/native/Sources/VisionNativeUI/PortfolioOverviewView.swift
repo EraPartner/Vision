@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct PortfolioOverviewView: View {
+public struct PortfolioOverviewView: View, Sendable {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
@@ -38,7 +38,7 @@ public struct PortfolioOverviewView: View {
                 VisionPageHeader(title: strings.t(.navPortfolio), subtitle: subtitle, symbol: "chart.pie") {
                     if !model.isLoading && model.error == nil {
                         Button {
-                            Task { await model.refreshPrices() }
+                            EventTask.start { await model.refreshPrices() }
                         } label: {
                             if model.isRefreshingPrices {
                                 ProgressView().controlSize(.small)
@@ -74,7 +74,7 @@ public struct PortfolioOverviewView: View {
                 } else if let error = model.error {
                     Text(strings.t(.stocksPageErrorTitle)).font(.title2)
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else {
                     if model.active.isEmpty {
@@ -181,8 +181,7 @@ public struct PortfolioOverviewView: View {
                         model.period == .all
                             ? strings.t(.networthAllTime)
                             : strings.t(
-                                "portfolio.hero.inPeriod",
-                                ["period": strings.t("performance.period." + model.period.rawValue)])
+                                .portfolioHeroInPeriod, ["period": strings.t(.performancePeriod, of: model.period.rawValue)])
                     )
                     .foregroundStyle(theme.secondaryLabel)
                 }.font(.visionCallout).monospacedDigit()
@@ -194,7 +193,7 @@ public struct PortfolioOverviewView: View {
                 selection: Binding(
                     get: { model.period },
                     set: { shell.replace(with: shell.destination.withPortfolioView(period: $0)) }),
-                values: PortfolioPeriod.allCases, title: { strings.t("portfolio.period." + $0.rawValue) },
+                values: PortfolioPeriod.allCases, title: { strings.t(.portfolioPeriod, of: $0.rawValue) },
                 size: .sm, compact: true
             )
             .fixedSize()
@@ -233,7 +232,7 @@ public struct PortfolioOverviewView: View {
         } else if let error = model.errors[currency.rawValue + "|" + model.period.rawValue] {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(.commonLoadError, ["msg": error])).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                     .buttonStyle(.visionOutline)
             }
         } else if model.isFetching {
@@ -243,7 +242,7 @@ public struct PortfolioOverviewView: View {
                 symbol: "chart.line.uptrend.xyaxis", title: strings.t(.performanceEmptyTitle),
                 description: strings.t(.performanceEmptyDescription)
             ) {
-                Button(strings.t(.portfolioRefreshPrices)) { Task { await model.refreshPrices() } }
+                Button(strings.t(.portfolioRefreshPrices)) { EventTask.start { await model.refreshPrices() } }
                     .disabled(model.isRefreshingPrices || !model.isOnline)
             }.frame(height: 200)
         }
@@ -263,8 +262,7 @@ public struct PortfolioOverviewView: View {
         let annualHint = metrics.flatMap { _ in
             model.firstInvestmentDate.map {
                 strings.t(
-                    "portfolio.figure.perYearHint",
-                    ["date": VisionFormat.appDate($0, format: shell.settings.dateFormat)])
+                    .portfolioFigurePerYearHint, ["date": VisionFormat.appDate($0, format: shell.settings.dateFormat)])
             }
         }
         return AdminCard(padding: 24) {
@@ -388,7 +386,7 @@ public struct PortfolioOverviewView: View {
     }
     @ViewBuilder private var holdingsFooter: some View {
         if let status = model.brokerFilterStatusKey {
-            let unavailable = status == "portfolio.brokerFilter.unavailable"
+            let unavailable = status == NativeTextKey.portfolioBrokerFilterUnavailable.rawValue
             Text(strings.t(status)).font(.visionFootnote)
                 .foregroundStyle(unavailable ? theme.warning : theme.secondaryLabel)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -420,7 +418,7 @@ public struct PortfolioOverviewView: View {
         let metrics = model.metrics(for: holding)
         HStack(spacing: 14) {
             Button {
-                Task { await model.openDetail(id: holding.id) }
+                EventTask.start { await model.openDetail(id: holding.id) }
             } label: {
                 HStack(spacing: 14) {
                     AssetLogo(
@@ -445,7 +443,7 @@ public struct PortfolioOverviewView: View {
                             }
                         }
                         Text(
-                            [strings.t("portfolio.assetClass." + holding.assetClass.rawValue), holding.symbol].compactMap
+                            [strings.t(.portfolioAssetClass, of: holding.assetClass.rawValue), holding.symbol].compactMap
                             {
                                 $0
                             }.joined(separator: " · ")
@@ -522,7 +520,7 @@ public struct PortfolioOverviewView: View {
                         width: 10, height: 10
                     )
                     .accessibilityHidden(true)
-                    Text(strings.t("portfolio.assetGroup." + item.key)).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioAssetGroup, of: item.key)).foregroundStyle(theme.secondaryLabel)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     MoneyText(
@@ -598,7 +596,7 @@ public struct PortfolioOverviewView: View {
         if let error = model.errors["archive"] {
             PortfolioCard(title: strings.t(.portfolioArchivedInvestments)) {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
             }
         } else if !model.archived.isEmpty {
             AdminCard {
@@ -611,17 +609,16 @@ public struct PortfolioOverviewView: View {
                                 Text(holding.name).font(.visionCallout.weight(.medium))
                                 Text(
                                     strings.t(
-                                        "portfolio.archivedHistory",
-                                        ["count": holding.transactionCount.map(String.init) ?? "—"])
+                                        .portfolioArchivedHistory, ["count": holding.transactionCount.map(String.init) ?? "—"])
                                 )
                                 .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }
                             VisionBadge(text: strings.t(.portfolioArchived), tone: .outline, small: true)
                             Spacer()
-                            Button(strings.t(.invDetailTrigger)) { Task { await model.openDetail(id: holding.id) } }
+                            Button(strings.t(.invDetailTrigger)) { EventTask.start { await model.openDetail(id: holding.id) } }
                                 .buttonStyle(.visionOutline)
                             Button(strings.t(.portfolioRestoreInvestment), systemImage: "arrow.counterclockwise") {
-                                Task { await editing.restoreInvestment(id: holding.id) }
+                                EventTask.start { await editing.restoreInvestment(id: holding.id) }
                             }.buttonStyle(.visionOutline).disabled(editing.isMutating)
                         }.padding(.vertical, 10)
                     }
@@ -681,7 +678,7 @@ enum PortfolioOverviewAsset {
         case .metals: VisionSymbol.goldBar
         case .realEstate: "building.2"
         case .savings, .bond: "banknote"
-        default: "chart.line.uptrend.xyaxis"
+        case .stock, .etf, .unknown: "chart.line.uptrend.xyaxis"
         }
     }
     static func color(_ index: Int, theme: VisionTheme) -> Color {

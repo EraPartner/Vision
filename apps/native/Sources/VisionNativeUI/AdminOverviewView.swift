@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// `/admin` (apps/frontend/src/pages/admin/AdminOverviewPage.tsx) in SwiftUI: the three
 /// tiles, with the parity rows of
 /// docs/reference/native-parity/admin.md.
-public struct AdminOverviewView: View {
+public struct AdminOverviewView: View, Sendable {
     private let model: AdminOverviewModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

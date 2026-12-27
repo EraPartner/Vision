@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct RebalanceView: View {
+public struct RebalanceView: View, Sendable {
     @Bindable var model: RebalanceModel
     let shell: NativeShellModel
     @State private var methodology = false
@@ -23,7 +23,7 @@ public struct RebalanceView: View {
                 if let projection = model.projection { projectionCard(projection) }
                 if model.showEditor { editorCard }
                 Text(strings.t(.rebalanceNoSellNote)).foregroundStyle(theme.secondaryLabel)
-                if model.errorKey == "rebalance.commitment.invalidFloor" {
+                if model.errorKey == NativeTextKey.rebalanceCommitmentInvalidFloor.rawValue {
                     Text(strings.t(.rebalanceCommitmentInvalidFloor)).foregroundStyle(theme.destructive)
                 }
                 if let error = model.computeError { Text(verbatim: error).foregroundStyle(theme.destructive) }
@@ -37,7 +37,7 @@ public struct RebalanceView: View {
             if shell.destination != .rebalance(model.draft) { shell.replace(with: .rebalance(model.draft)) }
         }
         .onChange(of: model.noticeRevision) {
-            if model.errorKey == "rebalance.plan.nameRequired" { focus = "name" }
+            if model.errorKey == NativeTextKey.rebalancePlanNameRequired.rawValue { focus = "name" }
         }
         .overlay(alignment: .bottom) {
             ActionNotice(
@@ -52,7 +52,7 @@ public struct RebalanceView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingPlan = nil }
             VisionDialogAction(strings.t(.rebalancePlanDelete), role: .destructive) {
-                Task { await model.deletePlan() }
+                EventTask.start { await model.deletePlan() }
             }
         }
     }
@@ -73,11 +73,11 @@ public struct RebalanceView: View {
             if model.isLoadingInputs || model.isLoadingPlans { ProgressView().controlSize(.small) }
             if let error = model.inputsError {
                 Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload() } }.buttonStyle(.visionOutline)
             }
             if let error = model.plansError {
                 Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { EventTask.start { await reload() } }.buttonStyle(.visionOutline)
             }
             let weights = allocationWeights
             if !weights.isEmpty {
@@ -123,7 +123,7 @@ public struct RebalanceView: View {
             entries.append(
                 .option(
                     VisionSelectOption(
-                        value: "model:\(preset.rawValue)", title: strings.t("rebalance.model.\(preset.rawValue)"))))
+                        value: "model:\(preset.rawValue)", title: strings.t(.rebalanceModel, of: preset.rawValue))))
         }
         if !model.plans.isEmpty {
             entries.append(.separator)
@@ -155,7 +155,7 @@ public struct RebalanceView: View {
     }
     var computeButton: some View {
         Button {
-            Task { await model.compute() }
+            EventTask.start { await model.compute() }
         } label: {
             HStack {
                 if model.isComputing {
@@ -180,8 +180,7 @@ public struct RebalanceView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Text(
                     strings.t(
-                        "rebalance.commitment.minimum",
-                        ["amount": money(value.minimumProjectedBalance), "date": value.minimumDate])
+                        .rebalanceCommitmentMinimum, ["amount": money(value.minimumProjectedBalance), "date": value.minimumDate])
                 )
                 .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
             }

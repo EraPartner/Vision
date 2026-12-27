@@ -6,7 +6,6 @@ struct AnalysisPreparationStepView: View {
     let shell: NativeShellModel
     var onAdded: () -> Void
     @Environment(\.visionTheme) private var theme
-    private func t(_ key: String) -> String { shell.strings.t("analysis.ext.workbench." + key) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             AnalysisWorkbenchPicker(
@@ -16,9 +15,9 @@ struct AnalysisPreparationStepView: View {
                     set: { model.step.type = AnalysisPreparationStepType(rawValue: $0) ?? .convert }),
                 choices: AnalysisPreparationStepDraft.types, shell: shell,
                 clearable: false)
-            Text(t("stepHelp." + model.step.type.rawValue)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.analysisExtWorkbenchStepHelp, of: model.step.type.rawValue)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             if [AnalysisPreparationStepType.lookup, .append].contains(model.step.type), model.attachments.isEmpty {
-                Text(t("attachmentRequired")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                Text(shell.strings.t(.analysisExtWorkbenchAttachmentRequired)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             if [AnalysisPreparationStepType.convert, .lookup].contains(model.step.type) { fieldPicker("column", value: $model.step.column) }
             if model.step.type == .convert {
@@ -58,9 +57,9 @@ struct AnalysisPreparationStepView: View {
                     choices: ["sum", "last", "count", "average", "min", "max"], shell: shell)
             }
             if model.step.hasUnpivotConflict(columnIds: model.columnIds) {
-                Text(t("outputNamesConflict")).foregroundStyle(theme.destructive)
+                Text(shell.strings.t(.analysisExtWorkbenchOutputNamesConflict)).foregroundStyle(theme.destructive)
             }
-            Button(t("addStep")) { if model.addStep() { onAdded() } }.buttonStyle(.visionOutline).disabled(
+            Button(shell.strings.t(.analysisExtWorkbenchAddStep)) { if model.addStep() { onAdded() } }.buttonStyle(.visionOutline).disabled(
                 !model.step.isValid(columnIds: model.columnIds))
         }.padding(12)
                 .background(
@@ -80,7 +79,6 @@ struct AnalysisPreparationStepView: View {
 struct AnalysisCalendarView: View {
     @Bindable var model: AnalysisWorkbenchModel
     let shell: NativeShellModel
-    private func t(_ key: String) -> String { shell.strings.t("analysis.ext.workbench." + key) }
     private func text(_ key: String, fallback: String = "") -> Binding<String> {
         Binding(get: { model.time[key]?.stringValue ?? fallback }, set: { model.updateTime(key, value: .string($0)) })
     }
@@ -125,7 +123,7 @@ struct AnalysisCalendarView: View {
                             model.updateTime("rollingWindow", value: .null)
                         }
                     }), shell: shell)
-            Button(t("compareTime")) { Task { await model.run(apply: true) } }.buttonStyle(.visionPrimary).disabled(
+            Button(shell.strings.t(.analysisExtWorkbenchCompareTime)) { EventTask.start { await model.run(apply: true) } }.buttonStyle(.visionPrimary).disabled(
                 !model.canApplyTime)
         }
     }

@@ -13,7 +13,7 @@ struct ResearchDossierConfirmationView: View {
         guard let pending = model.pendingReview else { return true }
         switch pending.action {
         case .delete, .restore: return model.busy
-        default: return false
+        case .discardForNew, .discardForSelection, .reload: return false
         }
     }
     var body: some View {
@@ -30,7 +30,7 @@ struct ResearchDossierConfirmationView: View {
                 Button(strings.t(.commonCancel)) { model.cancelPendingReview() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline)
                 Button(strings.t(review.confirmKey), role: review.destructive ? .destructive : nil) {
-                    Task { await model.confirmPendingReview() }
+                    EventTask.start { await model.confirmPendingReview() }
                 }.buttonStyle(.visionPrimary).tint(review.destructive ? theme.destructive : theme.primary)
                     .keyboardShortcut(VisionDialogAction.shortcut(role: review.destructive ? .destructive : nil, isDefault: nil))
                     .disabled(blocksConfirmation)

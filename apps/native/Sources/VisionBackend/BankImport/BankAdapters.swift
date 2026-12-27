@@ -419,7 +419,7 @@ enum BankAdapters {
 
     /// A row that opens with a Belgian account number and has the columns of a transaction.
     private static func isBelfiusRow(_ line: String) -> Bool {
-        let start = Text.units(Text.canonicalIBAN(String(line.drop { $0 == "\"" }.prefix(8))))  // lint:allow string-literal-compare a quote mark in the line, not a kind
+        let start = Text.units(Text.canonicalIBAN(String(line.drop { $0 == "\"" }.prefix(8))))
         return start.count >= 4 && start[0] == 0x42 && start[1] == 0x45 && Text.isDigit(start[2])
             && Text.isDigit(start[3]) && Text.split(line, ";").count >= 12
     }

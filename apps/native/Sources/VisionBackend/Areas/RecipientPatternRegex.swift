@@ -225,7 +225,7 @@ private enum Code {
         case 0x30...0x39: return value - 0x30
         case 0x41...0x46: return value - 0x41 + 10
         case 0x61...0x66: return value - 0x61 + 10
-        default: return nil  // lint:allow switch-default code points, not an enum
+        default: return nil
         }
     }
 }

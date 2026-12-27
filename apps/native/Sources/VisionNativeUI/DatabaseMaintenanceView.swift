@@ -3,7 +3,7 @@ public import VisionNativeCore
 
 /// `/admin/db` (apps/frontend/src/pages/DbMaintenancePage.tsx) in SwiftUI: the header with
 /// More actions and Vacuum all tables, the two summary cards and the table statistics.
-public struct DatabaseMaintenanceView: View {
+public struct DatabaseMaintenanceView: View, Sendable {
     private let model: DatabaseMaintenanceModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -21,7 +21,7 @@ public struct DatabaseMaintenanceView: View {
                 HStack(spacing: 8) {
                     moreActions
                     Button {
-                        Task { await model.vacuum(table: nil, strings: strings) }
+                        EventTask.start { await model.vacuum(table: nil, strings: strings) }
                     } label: {
                         Label(
                             model.isVacuumingAll ? strings.t(.dbMaintenanceVacuuming) : strings.t(.dbMaintenanceVacuumAll),
@@ -62,7 +62,7 @@ public struct DatabaseMaintenanceView: View {
     private var moreActions: some View {
         Menu {
             Button {
-                Task { await model.refresh() }
+                EventTask.start { await model.refresh() }
             } label: {
                 Label(strings.t(.dbMaintenanceRefresh), systemImage: "arrow.clockwise")
             }
@@ -161,7 +161,7 @@ public struct DatabaseMaintenanceView: View {
         if model.showsEmptyState {
             VisionEmptyState(symbol: "cylinder", title: strings.t(.dbMaintenanceNoTables)) {
                 Button(strings.t(.dbMaintenanceRefresh)) {
-                    Task { await model.refresh() }
+                    EventTask.start { await model.refresh() }
                 }
                 .buttonStyle(.visionOutline)
             }
@@ -215,7 +215,7 @@ public struct DatabaseMaintenanceView: View {
             Label(strings.t(.dbMaintenanceOpenTable), systemImage: "tablecells")
         }
         Button {
-            Task { await model.vacuum(table: row.table, strings: strings) }
+            EventTask.start { await model.vacuum(table: row.table, strings: strings) }
         } label: {
             Label(strings.t(.dbMaintenanceVacuumTable), systemImage: "bolt")
         }

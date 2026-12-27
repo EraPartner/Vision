@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct AIChatView: View {
+public struct AIChatView: View, Sendable {
     let model: AIChatModel
     let investigation: AIInvestigationModel
     let shell: NativeShellModel
@@ -142,7 +142,7 @@ struct AIChatStatusBanner: View {
             OllamaConnectionDetails(status: status, strings: strings)
             FlowLayout(spacing: 10) {
                 Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
-                    Task { await model.retryStatus() }
+                    EventTask.start { await model.retryStatus() }
                 }
                 .buttonStyle(.visionOutline)
                 .disabled(model.isLoadingStatus)

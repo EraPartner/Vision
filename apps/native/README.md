@@ -51,12 +51,10 @@ swift test --package-path apps/native
 swift run --package-path apps/native/Tools vision-native-lint
 ```
 
-The ban-list lint (ratchet in `apps/native/lint-baseline.txt`, also run by the pre-commit hook and
-CI) covers every Swift file: sources, app target, tests and tools. Annotate a justified exception with
-`// lint:allow <rule> <reason>`. [AGENTS.md](AGENTS.md) lists the rules for changing this app, enforced or not.
-The `any-view` ratchet rule keeps `AnyView` out of the UI: `LocalDataColumn` takes a typed
-`@ViewBuilder` cell and erases once inside the table's storage, so the only baseline hits are the
-dynamic shadow-layer folds and the tooltip's reusable `NSHostingView<AnyView>` panel.
+The ban-list lint (also run by the pre-commit hook and CI) covers every Swift file: sources, app
+target, tests and tools. Annotate a justified exception with `// lint:allow <rule> <reason>`. [AGENTS.md](AGENTS.md) lists the rules for changing this app, enforced or not.
+The `any-view` rule keeps `AnyView` out of the UI: `LocalDataColumn` takes a typed
+`@ViewBuilder` cell and erases once inside the table's storage.
 
 ## Install
 

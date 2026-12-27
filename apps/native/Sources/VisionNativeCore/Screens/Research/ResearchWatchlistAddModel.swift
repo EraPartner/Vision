@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class ResearchWatchlistAddModel {
+public final class ResearchWatchlistAddModel: Sendable {
     public private(set) var isPresented = false
     public private(set) var selected: ResearchWatchlistPrefill?
     public private(set) var draft = ResearchWatchlistAddDraft()

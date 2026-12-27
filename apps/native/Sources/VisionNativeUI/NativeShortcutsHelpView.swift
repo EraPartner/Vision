@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeShortcutsHelpView: View {
+public struct NativeShortcutsHelpView: View, Sendable {
     let shell: NativeShellModel
     let onClose: () -> Void
     @Environment(\.visionTheme) private var theme

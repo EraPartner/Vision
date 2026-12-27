@@ -4,7 +4,7 @@ public import VisionNativeCore
 
 /// The current tab, rendered from an isolated snapshot graph. No page loaders, appearance
 /// tasks, report export machinery, interactive menus or live model references are mounted.
-public struct NativeStatisticsPrintDocument: View {
+public struct NativeStatisticsPrintDocument: View, Sendable {
     private let presentation: NativeStatisticsPrintPresentation
     private let sections: [NativeStatisticsPrintSection]
     private let pageWidth: CGFloat?
@@ -189,7 +189,7 @@ extension EnvironmentValues {
     }
 }
 
-public struct NativeStatisticsPrintSectionView: View {
+public struct NativeStatisticsPrintSectionView: View, Sendable {
     private let presentation: NativeStatisticsPrintPresentation
     private let section: NativeStatisticsPrintSection
     public init(presentation: NativeStatisticsPrintPresentation, section: NativeStatisticsPrintSection) {
@@ -223,7 +223,8 @@ public struct NativeStatisticsPrintSectionView: View {
                     }
                 }
             }
-        default:
+        case .header, .rhythm, .digest, .monthly, .netTrend, .categoryPie, .categoryTrend, .recipients,
+            .yearlyComparison, .yearlySummary, .flow, .pivotTable:
             StatisticsView(screens: presentation.screens, shell: presentation.shell, printSection: section)
         }
     }

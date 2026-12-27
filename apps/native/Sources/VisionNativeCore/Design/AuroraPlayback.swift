@@ -31,7 +31,7 @@ public enum AuroraPlayback: Sendable, Equatable {
 /// the glass under it blur once instead of on every drift step (ADR-255). The presenters count
 /// themselves in and out; the system sheets and alerts take key status from the window, which
 /// the window-liveness pause already covers.
-@MainActor @Observable public final class VisionModalRegistry {
+@MainActor @Observable public final class VisionModalRegistry: Sendable {
     public static let shared = VisionModalRegistry()
 
     public private(set) var openCount = 0

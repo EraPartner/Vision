@@ -314,6 +314,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/302-cached-answers-follow-the-data|ADR-302]] keeps a cached answer of the Swift backend until data changes or a new day starts, and no longer stores the rolling forecast in the database. It supersedes the time limits and the row count of ADR-273.
 
+### 2026-12-27 · No counted exceptions in the Swift lint
+
+[[docs/adr/303-no-counted-exceptions-in-the-swift-lint|ADR-303]] brings the ten counted rules of the Swift lint from 2,577 hits to none and makes them strict. It extends ADR-290.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.

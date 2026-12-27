@@ -14,6 +14,8 @@ struct NativeSettingsScreenView: View {
     /// The last section the shell reported: the window closes after the shell has cleared it, and
     /// the pane must not jump to General (or reload) meanwhile.
     @State private var lastSection = "general"
+    /// The sections that read something when they open.
+    private enum LoadedSection: String { case statistics, behavior, ai, backup }
     private var section: String { shell.settingsSection ?? lastSection }
     private var pollKey: String {
         section + "|" + String(visible) + "|"
@@ -47,22 +49,22 @@ struct NativeSettingsScreenView: View {
         .task(id: section) {
             await model.load()
             guard !Task.isCancelled else { return }
-            switch section {
-            case "statistics": await model.loadOptions()
-            case "behavior": await model.loadCategories()
-            case "ai":
+            switch LoadedSection(rawValue: section) {
+            case .statistics: await model.loadOptions()
+            case .behavior: await model.loadCategories()
+            case .ai:
                 ai.configure(appRaw: model.appRaw)
                 await ai.load()
-            case "backup": await backup.load()
-            default: break
+            case .backup: await backup.load()
+            case nil: break
             }
         }
         .task(id: pollKey) {
-            while visible, section == "ai", scenePhase == .active, !UserPresence.shared.isAway,
+            while visible, section == LoadedSection.ai.rawValue, scenePhase == .active, !UserPresence.shared.isAway,
                 let seconds = ai.statusPollInterval
             {
                 do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
-                guard !Task.isCancelled, visible, section == "ai", scenePhase == .active,
+                guard !Task.isCancelled, visible, section == LoadedSection.ai.rawValue, scenePhase == .active,
                     !UserPresence.shared.isAway
                 else { return }
                 await ai.pollStatus()
@@ -74,8 +76,9 @@ struct NativeSettingsScreenView: View {
         }
         .onChange(of: shell.settingsSection, initial: true) { _, next in if let next { lastSection = next } }
         .onChange(of: section) { old, new in
-            if old == "ai", new != "ai" { ai.didDisappear { model.setAppValue("analysisBenchmark", $0) } }
-            if old == "backup", new != "backup" { backup.didDisappear() }
+            let (left, entered) = (LoadedSection(rawValue: old), LoadedSection(rawValue: new))
+            if left == .ai, entered != .ai { ai.didDisappear { model.setAppValue("analysisBenchmark", $0) } }
+            if left == .backup, entered != .backup { backup.didDisappear() }
         }
         .onChange(of: model.appRaw) { _, raw in ai.configure(appRaw: raw) }
         .onChange(of: scenePhase) { _, phase in ai.isForeground = phase == .active }

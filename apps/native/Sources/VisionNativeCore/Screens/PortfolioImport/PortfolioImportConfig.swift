@@ -175,10 +175,16 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
         }
     }
     public var isSpecialized: Bool { specializedHintKey != nil }
+    private enum PresetSource: String {
+        case ibkr, kinesis, nexo, saxo
+        case ibkrFundingHistory = "ibkr_funding_history"
+        case nexoPro = "nexo_pro"
+    }
+
     public static func preset(_ source: String) -> Self? {
         var value = Self()
-        switch source {
-        case "ibkr":
+        switch PresetSource(rawValue: source) {
+        case .ibkr:
             value.format = .ibkrTransactionHistory
             value.dateColumn = "Date"
             value.typeColumn = "Transaction Type"
@@ -191,7 +197,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.fxRateColumn = "Exchange Rate"
             value.noteColumn = "Description"
             value.typeMapping = ["Foreign Tax Withholding": "tax"]
-        case "ibkr_funding_history":
+        case .ibkrFundingHistory:
             value.format = .ibkrFundingHistory
             value.dateColumn = "Request Date"
             value.typeColumn = "Method"
@@ -201,7 +207,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.sourceAccountColumn = "Account ID"
             value.noteColumn = "Method"
             value.numberFormat = "decimal_dot"
-        case "kinesis":
+        case .kinesis:
             value.format = .kinesisTransactionHistory
             value.dateColumn = "DateTime"
             value.typeColumn = "Transaction_Type"
@@ -212,7 +218,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.feesColumn = "Fee"
             value.currencyColumn = "Trade_Value_Currency"
             value.defaultAssetClass = "crypto"
-        case "nexo":
+        case .nexo:
             value.format = .nexoTransactionHistory
             value.dateColumn = "Date / Time (UTC)"
             value.typeColumn = "Type"
@@ -224,7 +230,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.noteColumn = "Details"
             value.dateFormat = "%Y-%m-%d %H:%M:%S"
             value.defaultAssetClass = "crypto"
-        case "nexo_pro":
+        case .nexoPro:
             value.format = .nexoProSpotHistory
             value.dateColumn = "timestamp"
             value.typeColumn = "side"
@@ -235,7 +241,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.currencyColumn = "feeCurrency"
             value.dateFormat = "%Y-%m-%d %H:%M:%S"
             value.defaultAssetClass = "crypto"
-        case "saxo":
+        case .saxo:
             value.format = .saxoTransactionHistory
             value.dateColumn = "Transactiedatum"
             value.typeColumn = "Acties"
@@ -248,7 +254,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
             value.currencyColumn = "Instrumentvaluta"
             value.fxRateColumn = "Omrekeningskoers"
             value.noteColumn = "Opmerking"
-        default: return nil
+        case nil: return nil
         }
         return value
     }

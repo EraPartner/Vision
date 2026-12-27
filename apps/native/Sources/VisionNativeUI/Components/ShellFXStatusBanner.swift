@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ShellFXStatusBanner: View {
+public struct ShellFXStatusBanner: View, Sendable {
     let model: ShellFXStatusModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -70,7 +70,7 @@ public struct ShellFXStatusBanner: View {
     }
     private var refresh: some View {
         Button {
-            Task { await model.refresh() }
+            EventTask.start { await model.refresh() }
         } label: {
             Label(shell.strings.t(.exchangeRatesRefresh), systemImage: "arrow.clockwise")
         }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.isBusy)

@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeNotFoundView: View {
+public struct NativeNotFoundView: View, Sendable {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     public init(shell: NativeShellModel) { self.shell = shell }

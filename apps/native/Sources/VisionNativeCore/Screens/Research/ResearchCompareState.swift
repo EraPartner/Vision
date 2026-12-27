@@ -7,7 +7,7 @@ public enum ResearchCompareTab: String, CaseIterable, Sendable {
 
 /// The compare screen's symbol rule: trimmed, uppercased, at most 32 characters of the
 /// provider-symbol alphabet.
-public enum ResearchCompareSymbols {
+public enum ResearchCompareSymbols: Sendable {
     public static func normalize(_ raw: String) -> String? {
         // The request-text whitespace set (`TextWhitespace` in the backend). Foundation's
         // whitespace also holds U+0085, which the provider-symbol helper rejects.
@@ -52,6 +52,7 @@ public struct ResearchCompareMetric: Equatable, Sendable, Identifiable {
     public let labelKey: String
     public let format: String
     public let higherIsBetter: Bool
+    public static let percentFormat = "pct"
     /// The format of the amounts in the company's own currency.
     public static let moneyFormat = "largeNum"
     /// The format of an amount per share, which is written in full.
@@ -62,17 +63,17 @@ public struct ResearchCompareMetric: Equatable, Sendable, Identifiable {
         .init(id: "pe", labelKey: "market.pe", format: "ratio", higherIsBetter: false),
         .init(id: "forwardPE", labelKey: "market.forwardPE", format: "ratio", higherIsBetter: false),
         .init(id: "marketCap", labelKey: "market.marketCap", format: "largeNum", higherIsBetter: true),
-        .init(id: "dividendYield", labelKey: "market.divYield", format: "pct", higherIsBetter: true),
+        .init(id: "dividendYield", labelKey: "market.divYield", format: percentFormat, higherIsBetter: true),
         .init(id: "eps", labelKey: "market.eps", format: "perShare", higherIsBetter: true),
         .init(id: "beta", labelKey: "market.beta", format: "ratio", higherIsBetter: false),
         .init(id: "priceToBook", labelKey: "market.priceBook", format: "ratio", higherIsBetter: false),
-        .init(id: "profitMargin", labelKey: "research.fundamentals.profitMargin", format: "pct", higherIsBetter: true),
-        .init(id: "returnOnEquity", labelKey: "research.fundamentals.roe", format: "pct", higherIsBetter: true),
+        .init(id: "profitMargin", labelKey: "research.fundamentals.profitMargin", format: percentFormat, higherIsBetter: true),
+        .init(id: "returnOnEquity", labelKey: "research.fundamentals.roe", format: percentFormat, higherIsBetter: true),
         .init(id: "revenue", labelKey: "research.fundamentals.revenue", format: "largeNum", higherIsBetter: true),
         .init(id: "debtToEquity", labelKey: "research.metric.debtToEquity", format: "ratio", higherIsBetter: false),
         .init(id: "currentRatio", labelKey: "research.metric.currentRatio", format: "ratio", higherIsBetter: true),
-        .init(id: "revenueGrowth", labelKey: "research.metric.revenueGrowth", format: "pct", higherIsBetter: true),
-        .init(id: "fcfYield", labelKey: "research.metric.fcfYield", format: "pct", higherIsBetter: true),
+        .init(id: "revenueGrowth", labelKey: "research.metric.revenueGrowth", format: percentFormat, higherIsBetter: true),
+        .init(id: "fcfYield", labelKey: "research.metric.fcfYield", format: percentFormat, higherIsBetter: true),
     ]
     public static var keys: [String] { all.map(\.id) }
 }

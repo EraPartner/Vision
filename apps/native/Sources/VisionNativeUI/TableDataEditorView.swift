@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// SwiftUI: a fixed-width grid in a horizontal scroll view (a 3rem action column and 11rem
 /// per data column), with sortable titles, per-column filters, inline cell editing, the
 /// pending bar, the pagination footer and the Review pending changes sheet.
-public struct TableDataEditorView: View {
+public struct TableDataEditorView: View, Sendable {
     private let model: TableDataEditorModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -101,7 +101,7 @@ public struct TableDataEditorView: View {
     private var moreActions: some View {
         Menu {
             Button {
-                Task { await model.refresh() }
+                EventTask.start { await model.refresh() }
             } label: {
                 Label(strings.t(.dbEditorRefresh), systemImage: "arrow.clockwise")
             }
@@ -139,7 +139,7 @@ public struct TableDataEditorView: View {
         let locked = model.isReviewLocked
         return HStack(spacing: 8) {
             Button {
-                Task { await model.applyFilters() }
+                EventTask.start { await model.applyFilters() }
             } label: {
                 Label(strings.t(.dbEditorApplyFilters), systemImage: "magnifyingglass")
             }
@@ -162,7 +162,7 @@ public struct TableDataEditorView: View {
                 .buttonStyle(.visionGhost)
                 .disabled(locked)
                 Button {
-                    Task { await model.preview() }
+                    EventTask.start { await model.preview() }
                 } label: {
                     Label(strings.t(.dbEditorPreview), systemImage: "eye")
                 }
@@ -243,7 +243,7 @@ public struct TableDataEditorView: View {
     private func sortButton(_ column: OpenAPI.DbEditorColumn, hovered: Bool, pending: Bool) -> some View {
         let active = model.sort?.column == column.name ? model.sort : nil
         return Button {
-            Task { await model.toggleSort(column.name) }
+            EventTask.start { await model.toggleSort(column.name) }
         } label: {
             HStack(spacing: 6) {
                 if model.primaryKey.contains(column.name) {
@@ -288,7 +288,7 @@ public struct TableDataEditorView: View {
                         TextField(strings.t(.dbEditorFilterPlaceholder), text: filterBinding(column.name))
                             .textFieldStyle(.plain)
                             .font(.visionFootnote.monospaced())
-                            .onSubmit { Task { await model.applyFilters() } }
+                            .onSubmit { EventTask.start { await model.applyFilters() } }
                             .accessibilityLabel(
                                 Text(verbatim: "\(strings.t(.dbEditorFilterPlaceholder)) \(column.name)"))
                     }
@@ -522,7 +522,7 @@ public struct TableDataEditorView: View {
             Text(strings.tc(.dbEditorRowsOnPage, model.rowCount))
             Spacer(minLength: 8)
             Button {
-                Task { await model.previousPage() }
+                EventTask.start { await model.previousPage() }
             } label: {
                 Image(systemName: "chevron.left")
             }
@@ -533,7 +533,7 @@ public struct TableDataEditorView: View {
             Text(strings.t(.dbEditorPageNumber, ["page": String(model.pageNumber)]))
                 .monospacedDigit()
             Button {
-                Task { await model.nextPage() }
+                EventTask.start { await model.nextPage() }
             } label: {
                 Image(systemName: "chevron.right")
             }
@@ -635,7 +635,7 @@ struct ReviewChangesSheet: View {
                 .buttonStyle(.visionOutline)
                 .keyboardShortcut(.cancelAction)
                 Button(model.isCommitting ? strings.t(.dbEditorCommitting) : strings.t(.dbEditorCommit)) {
-                    Task { await model.commit(strings: strings) }
+                    EventTask.start { await model.commit(strings: strings) }
                 }
                 .buttonStyle(.vision(model.hasDeletes ? .destructive : .default))
                 .disabled(!model.canCommit)

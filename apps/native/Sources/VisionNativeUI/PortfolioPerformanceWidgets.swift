@@ -87,7 +87,7 @@ struct PortfolioPerformanceWidgets: View {
         }
     }
     private var dayTicks: Bool { PortfolioChartTicks.usesDayTicks(model.period) }
-    private var period: String { shell.strings.t("performance.period." + model.period.rawValue) }
+    private var period: String { shell.strings.t(.performancePeriod, of: model.period.rawValue) }
     private var colors: [String: Color] {
         [
             "stocksEtfs": Color(token: theme.palette.chart1),
@@ -185,7 +185,7 @@ struct PortfolioBreakdownView: View {
                 let invested = rows.reduce(0) { $0 + $1.totalInvested }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(shell.strings.t("performance." + group.rawValue))
+                        Text(shell.strings.t(.performance, of: group.rawValue))
                             .font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
                         Spacer(minLength: 8)
                         Text(shell.strings.tc("performance.holdings", rows.count))
@@ -284,7 +284,7 @@ struct PortfolioBreakdownView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(row.name).font(.visionCallout.weight(.medium))
-                        Text(row.symbol ?? shell.strings.t("portfolio.assetClass." + row.assetClass.rawValue)).font(.visionCaption)
+                        Text(row.symbol ?? shell.strings.t(.portfolioAssetClass, of: row.assetClass.rawValue)).font(.visionCaption)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()

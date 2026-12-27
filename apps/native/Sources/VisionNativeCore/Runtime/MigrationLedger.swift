@@ -8,7 +8,7 @@ import Foundation
 /// (ADR-263). Their numbers are the schema version: the database records the latest applied
 /// one in its ledger and in the SQLite header's `user_version`. These names are persistence
 /// contracts (packaging/AGENTS.md): change them only together with the Electron runtime.
-public enum MigrationLedger {
+public enum MigrationLedger: Sendable {
     /// `packagedMigrationVersion`: the highest `NNNN_name.sql` version in a migrations
     /// directory (rollback files excluded); 0 when the directory is absent or holds none.
     public static func packagedVersion(migrationsDirectory: String, fileSystem: any RuntimeFileSystem) throws

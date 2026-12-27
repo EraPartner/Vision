@@ -109,6 +109,7 @@ struct AIInvestigationTests {
         await model.deleteJob()
         #expect(model.job == nil)
         await service.release()
+        // lint:allow test-sleep a check that the retired poll does not restore the job
         try await Task.sleep(for: .milliseconds(10))
         #expect(model.job == nil && !model.busy)
         model.didDisappear()

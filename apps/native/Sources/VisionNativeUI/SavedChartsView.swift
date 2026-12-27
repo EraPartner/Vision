@@ -39,7 +39,7 @@ struct SavedChartsView: View {
         ) { _ in
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.pendingDelete = nil }
             VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
-                Task { await model.confirmDelete() }
+                EventTask.start { await model.confirmDelete() }
             }
         }
     }
@@ -160,7 +160,7 @@ struct CustomChartPlot: View {
     }
     private var entities: [CustomChartEntity] {
         dataset.entities.map { entity in
-            entity.id == "other"
+            entity.id == "other"  // lint:allow string-literal-compare the id the data gives the rest
                 ? CustomChartEntity(id: entity.id, name: strings.t(.customChartOther), values: entity.values) : entity
         }
     }
@@ -321,7 +321,7 @@ struct CustomChartBuilderSheet: View {
                 Button(strings.t(.commonCancel)) { model.close() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline).disabled(model.isSaving)
                 Button(strings.t(model.isSaving ? "customChart.saving" : "customChart.builder.save")) {
-                    Task { await model.save() }
+                    EventTask.start { await model.save() }
                 }
                 .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(
                     !draft.canSave || model.isSaving)

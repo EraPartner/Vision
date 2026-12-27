@@ -133,7 +133,7 @@ enum AnalysisExtensions {
             case .number(let number):
                 if number == 1 { return .bool(true) }
                 if number == 0 { return .bool(false) }
-            default: break
+            case .null, .string, .array, .object: break
             }
             try fail("Cannot convert \(valueText(value)) to boolean")
         }
@@ -982,7 +982,7 @@ enum AnalysisExtensions {
         switch value {
         case .number(let number)?: return number
         case nil: return fallback
-        default: try fail(message)
+        case .null?, .bool?, .string?, .array?, .object?: try fail(message)
         }
     }
 
@@ -1235,7 +1235,8 @@ enum AnalysisExtensions {
         switch body[key] {
         case .string(let text)?: return try decimalText(text)
         case .number(let number)?: return try decimalText(SQLArguments.wireText(number))
-        default: try fail("Goal Seek requires finite ordered bounds and positive tolerance")
+        case nil, .null?, .bool?, .array?, .object?:
+            try fail("Goal Seek requires finite ordered bounds and positive tolerance")
         }
     }
 

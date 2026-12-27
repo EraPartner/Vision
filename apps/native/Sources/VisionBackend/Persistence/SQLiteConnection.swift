@@ -36,7 +36,7 @@ enum SQLiteTransient {
 /// `registerVisionFunctions` has run, the same SQL functions (ADR-263, ADR-270).
 ///
 /// Not thread-safe: one owner (an actor or a serial queue) uses it at a time.
-public final class SQLiteConnection {
+public final class SQLiteConnection {  // lint:allow public-sendable one owner uses it at a time, see above
     /// The roles of `connection.ts`. `inspect` opens the file read-only.
     public enum Role: Sendable {
         case writer

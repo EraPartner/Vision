@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-public final class TaxDashboardModel {
+public final class TaxDashboardModel: Sendable {
     public private(set) var data: TaxDashboardData?
     public private(set) var error: String?
     public private(set) var isFetching = false

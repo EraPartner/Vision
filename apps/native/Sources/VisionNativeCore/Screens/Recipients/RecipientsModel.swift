@@ -58,7 +58,7 @@ enum PayeePendingAction {
 /// Merge payees and Match rules dialogs.
 @MainActor
 @Observable
-public final class RecipientsModel {
+public final class RecipientsModel: Sendable {
     /// `QUERY_STALE_TIME_MS.FREQUENT` of `useVirtualRecipients`.
     public static let staleAfter: TimeInterval = 30
     /// How long the merge picker's full payee list stays fresh.

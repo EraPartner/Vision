@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// Money rounding of `@vision/shared-utils/money`.
-public enum MoneyMath {
+public enum MoneyMath: Sendable {
     /// `roundMoney(value, places)`: half to even, like Decimal.js `ROUND_HALF_EVEN`.
     public static func round(_ value: Decimal, places: Int = 2) -> Decimal {
         rounded(value, places: places, mode: .bankers)
@@ -68,7 +68,7 @@ public struct SplitEntry: Equatable, Sendable, Identifiable {
 /// cent values.
 @MainActor
 @Observable
-public final class SplitDialogModel {
+public final class SplitDialogModel: Sendable {
     public let row: TransactionRow
     public private(set) var splitType: SplitType = .equal
     public private(set) var entries: [SplitEntry]

@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeOnboardingModel {
+@MainActor @Observable public final class NativeOnboardingModel: Sendable {
     public private(set) var draft = NativeOnboardingDraft()
     public private(set) var isLoading = false
     public private(set) var isPresented = false

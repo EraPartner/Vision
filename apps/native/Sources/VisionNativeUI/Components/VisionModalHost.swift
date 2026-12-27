@@ -90,7 +90,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
         if reduceMotion { return nil }
         switch kind {
         case .sideSheet: return .visionCurve(DesignTokens.Ease.outExpo, duration: DesignTokens.Duration.slow)
-        default: return .visionSpring(DesignTokens.Spring.smooth)
+        case .dialog: return .visionSpring(DesignTokens.Spring.smooth)
         }
     }
 
@@ -232,7 +232,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
                 shown = true
             } else {
                 let animation = enterAnimation
-                Task { @MainActor in
+                EventTask.start {
                     // One frame in the entering pose, so the spring has something to move from.
                     await Task.yield()
                     guard isPresented else { return }

@@ -133,7 +133,7 @@ extension SQLFullText {
             switch op {
             case .phrase: output.append(.phrase(left, right, distance: 1))
             case .and: output.append(.and(left, right))
-            default: output.append(.or(left, right))
+            case .not, .or: output.append(.or(left, right))
             }
         }
         func pushOperator(_ op: Op) throws {
@@ -253,7 +253,7 @@ extension SQLFullText {
             switch node {
             case .phrase: return (.phrase(ln, rn, distance: distance + l.radd + r.ladd), l.ladd, r.radd)
             case .and: return (.and(ln, rn), 0, 0)
-            default: return (.or(ln, rn), 0, 0)
+            case .val, .stop, .not, .or: return (.or(ln, rn), 0, 0)
             }
         }
     }

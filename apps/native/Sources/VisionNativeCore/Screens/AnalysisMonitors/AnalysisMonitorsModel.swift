@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 @MainActor @Observable
-public final class AnalysisMonitorsModel {
+public final class AnalysisMonitorsModel: Sendable {
     public private(set) var rules: AnalysisMonitorPage<AnalysisMonitorRule>?
     public private(set) var analyses: [AnalysisSaved] = []
     public private(set) var dossiers: AnalysisMonitorPage<AnalysisMonitorDossier>?

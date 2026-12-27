@@ -153,8 +153,10 @@ enum BankImportText {
     static func encoding(_ value: String?) throws -> Encoding {
         guard let value, !value.isEmpty else { return .utf8 }
         let name = UnicodeCase.lowercased(trim(value))
+        // lint:allow string-literal-compare encoding names a CSV import may carry
         if name.isEmpty || name == "utf-8" || name == "utf8" { return .utf8 }
         if ["latin1", "latin-1", "iso-8859-1"].contains(name) { return .latin1 }
+        // lint:allow string-literal-compare encoding names a CSV import may carry
         if name == "windows-1252" { return .windows1252 }
         throw StatementImportError.validation("Unsupported CSV encoding \"\(value)\"")
     }
@@ -258,6 +260,7 @@ enum BankImportText {
             literal.append(first)
             all = all.dropFirst()
         }
+        // lint:allow string-literal-compare the JavaScript number literal
         if Self.text(all.prefix(8)) == "Infinity" { return literal.first == 0x2D ? -.infinity : .infinity }
         let whole = all.prefix(while: isDigit)
         all = all.dropFirst(whole.count)

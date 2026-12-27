@@ -5,7 +5,8 @@ struct AnalysisResultPivot: View {
     let model: AnalysisModel
     let dataset: AnalysisDataset
     let shell: NativeShellModel
-    @State private var choosing: String?
+    private enum PivotAxis: String, CaseIterable { case rows, columns, values }
+    @State private var choosing: PivotAxis?
     @State private var search = ""
     @State private var expandedRows: Set<String> = []
     @State private var expandedColumns: Set<String> = []
@@ -14,7 +15,7 @@ struct AnalysisResultPivot: View {
     @State private var hasRun = false
     @State private var matrixCache = MatrixCache()
     @State private var matrixRevision = 0
-    @FocusState private var addFocus: String?
+    @FocusState private var addFocus: PivotAxis?
     @FocusState private var searchFocused: Bool
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
@@ -26,7 +27,7 @@ struct AnalysisResultPivot: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 20) {
-                ForEach(["rows", "columns", "values"], id: \.self) { axis in axisEditor(axis) }
+                ForEach(PivotAxis.allCases, id: \.self) { axis in axisEditor(axis) }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(.analysisExtPivotFiltersHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
@@ -51,8 +52,8 @@ struct AnalysisResultPivot: View {
                             set: { (text: String) in
                                 guard model.pivotConfig.filters.indices.contains(index) else { return }
                                 model.pivotConfig.filters[index].value =
-                                    dataset.fields.first { $0.id == filter.fieldId }?.type == "boolean"
-                                    ? .bool(text == "true") : .string(text)
+                                    dataset.fields.first { $0.id == filter.fieldId }?.type == AnalysisValueType.boolean
+                                    ? .bool(Bool(text) == true) : .string(text)
                             })
                         if model.isNumberFilter(filter) {
                             AnalysisNumberField(
@@ -68,7 +69,7 @@ struct AnalysisResultPivot: View {
             HStack {
                 Button(strings.t(model.isPivotLoading ? "analysis.ext.pivot.running" : "analysis.ext.pivot.run")) {
                     hasRun = true
-                    Task { await model.runPivot() }
+                    EventTask.start { await model.runPivot() }
                 }.buttonStyle(.visionPrimary).disabled(model.isPivotLoading || config.values.isEmpty)
                 Toggle(strings.t(.analysisExtPivotShare), isOn: $percentages).toggleStyle(.visionSwitch)
             }
@@ -92,7 +93,7 @@ struct AnalysisResultPivot: View {
                 if result.coverage.financialComplete == false {
                     Text(
                         strings.t(
-                            "analysis.ext.pivot.partial", ["missing": String(result.coverage.unavailableRows ?? 0)])
+                            .analysisExtPivotPartial, ["missing": String(result.coverage.unavailableRows ?? 0)])
                     )
                     .foregroundStyle(theme.warning)
                 }
@@ -116,10 +117,10 @@ struct AnalysisResultPivot: View {
         for field in dataset.fields { options.append(VisionSelectOption(value: field.id, title: fieldLabel(field.id))) }
         return options
     }
-    private func axisEditor(_ axis: String) -> some View {
+    private func axisEditor(_ axis: PivotAxis) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("analysis.ext.pivot.\(axis)")).font(.headline)
-            Text(strings.t("analysis.ext.pivot.\(axis)Help")).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisExtPivot, of: axis.rawValue)).font(.headline)
+            Text(strings.t(.analysisExtPivotHelp, of: axis.rawValue)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             ForEach(Array(ids(axis).enumerated()), id: \.element) { index, id in
                 HStack(spacing: 6) {
                     Text("\(index + 1). \(fieldLabel(id))").frame(maxWidth: .infinity, alignment: .leading)
@@ -154,7 +155,7 @@ struct AnalysisResultPivot: View {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField(strings.t(.analysisExtPivotSearchFields), text: $search).textFieldStyle(.vision)
                         .focused($searchFocused)
-                    let fields = (axis == "values" ? dataset.measures : dataset.fields).filter {
+                    let fields = (axis == .values ? dataset.measures : dataset.fields).filter {
                         !ids(axis).contains($0.id)
                             && (search.isEmpty || ($0.label ?? $0.id).localizedCaseInsensitiveContains(search))
                     }
@@ -178,24 +179,26 @@ struct AnalysisResultPivot: View {
             }
         }.frame(maxWidth: .infinity, alignment: .topLeading)
     }
-    private func closePicker(_ axis: String) {
+    private func closePicker(_ axis: PivotAxis) {
         choosing = nil
         search = ""
         addFocus = axis
     }
-    private func ids(_ axis: String) -> [String] {
-        axis == "rows" ? config.rows : axis == "columns" ? config.columns : config.values
-    }
-    private func set(_ axis: String, _ ids: [String]) {
-        if axis == "rows" {
-            model.pivotConfig.rows = ids
-        } else if axis == "columns" {
-            model.pivotConfig.columns = ids
-        } else {
-            model.pivotConfig.values = ids
+    private func ids(_ axis: PivotAxis) -> [String] {
+        switch axis {
+        case .rows: config.rows
+        case .columns: config.columns
+        case .values: config.values
         }
     }
-    private func move(_ axis: String, _ index: Int, _ by: Int) {
+    private func set(_ axis: PivotAxis, _ ids: [String]) {
+        switch axis {
+        case .rows: model.pivotConfig.rows = ids
+        case .columns: model.pivotConfig.columns = ids
+        case .values: model.pivotConfig.values = ids
+        }
+    }
+    private func move(_ axis: PivotAxis, _ index: Int, _ by: Int) {
         var values = ids(axis)
         guard values.indices.contains(index + by) else { return }
         values.swapAt(index, index + by)
@@ -244,7 +247,7 @@ struct AnalysisResultPivot: View {
         if matrixCache.pending != inputs {
             matrixCache.pending = inputs
             let cache = matrixCache
-            Task { @MainActor in
+            EventTask.start {
                 let value = await Task.detached(priority: .userInitiated) { inputs.build() }.value
                 guard cache.pending == inputs else { return }
                 cache.pending = nil
@@ -307,7 +310,7 @@ struct AnalysisResultPivot: View {
                                     guard let cell, let source = level?.source else { return }
                                     let values = Dictionary(
                                         uniqueKeysWithValues: source.groups.map { ($0, cell[$0] ?? .null) })
-                                    Task { await model.drill(row: values, groups: source.groups) }
+                                    EventTask.start { await model.drill(row: values, groups: source.groups) }
                                 }.buttonStyle(.plain).disabled(cell == nil).help(strings.t(.analysisExtPivotDrill))
                             }
                         }

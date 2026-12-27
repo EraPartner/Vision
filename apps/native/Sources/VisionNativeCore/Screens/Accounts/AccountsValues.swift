@@ -2,7 +2,7 @@ public import Foundation
 
 /// The accounts hub's and an account detail's link paths, and the filters of an account's
 /// View transactions link.
-public enum AccountsHub {
+public enum AccountsHub: Sendable {
     public static let path = "/accounts"
 
     /// `/accounts/:id`.
@@ -33,7 +33,7 @@ public enum AccountsHub {
 
 /// `YYYY-MM-DD` helpers: the app's YMD convention, compared as strings and through one UTC
 /// calendar so a day never shifts across midnight or DST.
-public enum AccountDates {
+public enum AccountDates: Sendable {
     /// `/^\d{4}-\d{2}-\d{2}$/`.
     public static func isYmd(_ text: String) -> Bool {
         let parts = text.split(separator: "-", omittingEmptySubsequences: false)
@@ -117,7 +117,7 @@ public enum AccountKind: CaseIterable, Sendable {
 }
 
 /// Helpers over the wire account.
-public enum AccountKinds {
+public enum AccountKinds: Sendable {
     /// `accountLabel`: the display name, else the name.
     public static func label(_ account: OpenAPI.Account) -> String {
         if let name = account.displayName, !name.isEmpty { return name }
@@ -188,7 +188,7 @@ public struct AccountTotal: Equatable, Sendable {
 }
 
 /// groupAccounts.ts: grouping and ordering only; the subtotals come from the server.
-public enum AccountGrouping {
+public enum AccountGrouping: Sendable {
     /// `accountGroupId`: archived wins over the type.
     public static func groupId(_ account: OpenAPI.Account) -> AccountGroupID {
         if !account.isActive { return .archived }
@@ -369,7 +369,7 @@ public struct AccountDrift: Equatable, Sendable {
 }
 
 /// balanceProvenance.ts.
-public enum AccountProvenance {
+public enum AccountProvenance: Sendable {
     /// "Statement of {date} plus {count} entries since" or "Sum of {count} entries"; `nil`
     /// without `post_anchor_count`.
     public static func text(_ account: OpenAPI.Account, settings: NativeAppSettings, strings: any Localizing)

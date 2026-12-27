@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct ResearchForecastView: View {
+public struct ResearchForecastView: View, Sendable {
     let model: ResearchForecastModel
     let shell: NativeShellModel
     @State private var assumptionsOpen = false
@@ -42,6 +42,7 @@ public struct ResearchForecastView: View {
                             VisionEmptyState(
                                 symbol: "exclamationmark.triangle",
                                 title: strings.t(
+                                    // lint:allow string-literal-compare the reason as the forecast answers it
                                     forecast.reason == "no_holdings"
                                         ? "research.forecast.noHoldings" : "research.forecast.insufficientHistory")
                             ) {}
@@ -153,7 +154,7 @@ public struct ResearchForecastView: View {
             VisionSegmentedControl(
                 selection: binding(\.returnSource),
                 values: [ResearchForecastReturnSource.historical, .blended],
-                title: { strings.t("research.forecast.source" + ($0 == .historical ? "Historical" : "Blended")) },
+                title: { strings.t(.researchForecastSource, of: $0 == .historical ? "Historical" : "Blended") },
                 label: strings.t(.researchForecastReturnSource)).fillingWidth()
             if model.returnSource == .blended {
                 VStack(spacing: 8) {
@@ -180,7 +181,7 @@ public struct ResearchForecastView: View {
             Text(strings.t(.researchForecastHorizon)).font(.visionCallout.weight(.medium))
             VisionSegmentedControl(
                 selection: binding(\.horizonMonths), values: [12, 36, 60, 120],
-                title: { strings.t("research.forecast.h" + String($0 / 12) + "y") }
+                title: { strings.t(.researchForecastHY, of: String($0 / 12)) }
             ).accessibilityLabel(strings.t(.researchForecastHorizon))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -211,8 +212,7 @@ public struct ResearchForecastView: View {
     }
     private var blendLabel: String {
         strings.t(
-            "research.forecast.blendValue",
-            ["historical": String(100 - model.blendPct), "forward": String(model.blendPct)])
+            .researchForecastBlendValue, ["historical": String(100 - model.blendPct), "forward": String(model.blendPct)])
     }
     private var assumptionSummary: String {
         [

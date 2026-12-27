@@ -79,7 +79,7 @@ final class ShellDataFollower {
         if let refreshedAt { due = max(due, refreshedAt + timing.spacing) }
         pending?.cancel()
         // The next change, the end of the visit or the end of the shell cancels it.
-        pending = Task { [weak self, sleep] in  // lint:allow fire-and-forget-task cancelled by `pending`
+        pending = Task { [weak self, sleep] in
             try? await sleep(due)  // lint:allow discarded-error only a cancellation ends it early, checked below
             // Cancelled: a later change moved the refresh, or the visit ended.
             guard !Task.isCancelled, let self else { return }

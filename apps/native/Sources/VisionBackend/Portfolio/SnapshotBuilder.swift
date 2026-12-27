@@ -10,7 +10,7 @@ import VisionNativeCore
 /// atomic replace of `portfolio_performance_snapshots`. The recorded scenarios of
 /// `parity/plans/snapshots.jsonl` pin every layer. `SnapshotHistory.swift` keeps the stored
 /// history as a whole: these snapshots, then today's value per broker account.
-public enum SnapshotBuilder {
+public enum SnapshotBuilder: Sendable {
     /// `FIXED_INCOME_ASSET_CLASSES`.
     static let fixedIncomeClasses: Set<String> = ["savings", "bond"]
 

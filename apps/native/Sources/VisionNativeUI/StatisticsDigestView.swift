@@ -155,7 +155,7 @@ struct StatisticsDigestView: View {
                     symbol: "creditcard", tint: theme.secondaryLabel, title: row.recipientName,
                     kind: "insights.panel.newSubscriptions", dismissal: row.dismissal,
                     key: "new:\(row.id)",
-                    subtitle: { Text(strings.t("recurring.pattern.\(row.detectedPattern)")) },
+                    subtitle: { Text(strings.t(.recurringPattern, of: row.detectedPattern)) },
                     trailing: { amount(row.latestAmount, currency: row.currency).fontWeight(.medium) })
             }
         }
@@ -202,8 +202,7 @@ struct StatisticsDigestView: View {
     private func outlierSubtitle(_ row: StatisticsDigest.Outlier) -> some View {
         let currency = row.currency ?? LedgerCurrency.display(settings)
         let typical = strings.t(
-            "insights.panel.vsTypical",
-            [
+            .insightsPanelVsTypical, [
                 "day": String(row.comparisonEndDay),
                 "amount": MoneyText.text(row.baselineMedian, currency: currency, settings: settings, signed: false),
             ])
@@ -233,7 +232,7 @@ struct StatisticsDigestView: View {
             trailing()
             if !isPrinting {
                 Button {
-                    Task { await model.dismiss(dismissal, key: key) }
+                    EventTask.start { await model.dismiss(dismissal, key: key) }
                 } label: {
                     Image(systemName: "xmark")
                 }
@@ -263,8 +262,7 @@ struct StatisticsDigestView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(
                         strings.t(
-                            "insights.panel.monthEndNetCashflow",
-                            [
+                            .insightsPanelMonthEndNetCashflow, [
                                 "amount": MoneyText.text(
                                     cash.monthEndNetCashflow, currency: cash.currency, settings: settings,
                                     signed: false)

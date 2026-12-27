@@ -968,7 +968,7 @@ enum ImportUploadsArea {
                 case .real(let number): staged.amountNumber = number
                 case .integer(let number): staged.amountNumber = Double(number)
                 case .text(let text): staged.amountText = text
-                default: break
+                case .null, .blob: break
                 }
                 return staged
             }
@@ -1727,7 +1727,7 @@ enum ImportUploadsArea {
             switch outcome {
             case .imported: results.imported += 1
             case .skipped: results.skipped += 1
-            default: results.errors += 1
+            case nil, .error?: results.errors += 1
             }
         }
     }
@@ -1930,8 +1930,8 @@ enum ImportIdentity {
         let scalars = Array(source.unicodeScalars)
         var index = 0
         var sign = ""
-        if index < scalars.count, scalars[index] == "+" || scalars[index] == "-" {  // lint:allow string-literal-compare the decimal sign, as the regex reads it
-            if scalars[index] == "-" { sign = "-" }  // lint:allow string-literal-compare the decimal sign, as the regex reads it
+        if index < scalars.count, scalars[index] == "+" || scalars[index] == "-" {
+            if scalars[index] == "-" { sign = "-" }
             index += 1
         }
         var digits = ""
@@ -1943,7 +1943,7 @@ enum ImportIdentity {
         }
         var fractionDigits = ""
         var hasFraction = false
-        if index < scalars.count, scalars[index] == "." {  // lint:allow string-literal-compare the decimal point, as the regex reads it
+        if index < scalars.count, scalars[index] == "." {
             hasFraction = true
             index += 1
             while index < scalars.count, (0x30...0x39).contains(scalars[index].value) {
@@ -1956,7 +1956,7 @@ enum ImportIdentity {
         if !hasDigits { digits = "0" }
         while digits.count > 1, digits.hasPrefix("0") { digits.removeFirst() }
         while fractionDigits.hasSuffix("0") { fractionDigits.removeLast() }
-        if digits == "0" && fractionDigits.isEmpty { return "0" }  // lint:allow string-literal-compare the canonical zero the normalizer returns
+        if digits == "0" && fractionDigits.isEmpty { return "0" }
         return sign + digits + (fractionDigits.isEmpty ? "" : "." + fractionDigits)
     }
 

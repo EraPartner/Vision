@@ -42,7 +42,7 @@ enum PortfolioImportOverridesArea {
             guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
             guard let number = Double(text), number >= 1, number <= max else { return nil }
             return Int(number)
-        default:
+        case .null, .bool, .array, .object:
             return nil
         }
     }

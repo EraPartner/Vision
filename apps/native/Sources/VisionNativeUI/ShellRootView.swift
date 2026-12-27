@@ -4,7 +4,7 @@ public import VisionNativeCore
 
 /// The window content of Vision Native: a native sidebar built from `NavigationRegistry`, and
 /// a detail column that shows the native screen of the current route.
-public struct ShellRootView: View {
+public struct ShellRootView: View, Sendable {
     private let model: NativeShellModel
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -188,7 +188,7 @@ public struct ShellRootView: View {
         // The rail takes its width from the screen when the sidebar closes.
         frozenDetailWidth = opening ? widths.detail : widths.detail + widths.sidebar
             - NativeSidebarRail.width * ShellZoomLayout.clamped(model.pageZoom)
-        Task { @MainActor in
+        EventTask.start {
             try? await Task.sleep(for: .seconds(DesignTokens.Duration.normal + 0.12))
             frozenDetailWidth = nil
         }
@@ -279,7 +279,7 @@ public struct ShellRootView: View {
         .visionDialog(
             isPresented: Binding(
                 get: { model.isPresentingNativeOverlay },
-                set: { if !$0 { Task { await model.closeNativeOverlay() } } }
+                set: { if !$0 { EventTask.start { await model.closeNativeOverlay() } } }
             ),
             metrics: NativeShellOverlayHost.metrics(
                 for: model.nativeOverlayKind ?? lastOverlayKind, zoom: model.pageZoom),
@@ -436,7 +436,8 @@ struct NativeSidebar: View {
                 switch direction {
                 case .up: step(-1)
                 case .down: step(1)
-                default: break
+                case .left, .right: break
+                @unknown default: break
                 }
             }
             .accessibilityElement(children: .contain)

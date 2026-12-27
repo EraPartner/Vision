@@ -70,13 +70,13 @@ enum PortfolioTaxDashboard {
     }
 
     private static func exchangeTaxRate(_ investment: WireObject, _ table: BelgianTaxTable) -> BelgianTaxTable.RateAndCap? {
-        switch investment.text("assetClass") {
-        case "bond": return table.tob.bonds
-        case "stock": return table.tob.sharesAndOther
-        case "etf":
+        switch investment.text("assetClass").map(OpenAPI.AssetClass.init(rawValue:)) {
+        case .bond: return table.tob.bonds
+        case .stock: return table.tob.sharesAndOther
+        case .etf:
             return investment["etfStructure"] == .string("distributing")
                 ? table.tob.distributingFunds : table.tob.accumulatingFunds
-        default: return nil
+        case .crypto, .metals, .realEstate, .savings, .unknown, nil: return nil
         }
     }
 
@@ -314,13 +314,14 @@ enum PortfolioTaxDashboard {
                 let taxes = convertDividend(Self.number(transaction["taxes"]), currency)
                 incomeTerms.append(amount)
                 withheldTerms.append(taxes)
-                switch transaction.text("dividend_amount_convention") {
-                case "gross": grossTerms.append(amount)
-                case "net": grossTerms.append(amount + taxes)
-                default: unknownConventions += 1
+                switch transaction.text("dividend_amount_convention").map(OpenAPI.PortfolioTransaction.DividendAmountConvention.init(rawValue:)) {
+                case .gross: grossTerms.append(amount)
+                case .net: grossTerms.append(amount + taxes)
+                case .unknownValue, .unknown, nil: unknownConventions += 1
                 }
             }
         }
+        // lint:allow string-literal-compare the filing status as the tax profile stores it
         let married = filingStatus == "married_joint"
         let withheld = try sum(withheldTerms)
         let grossBase = unknownConventions > 0 ? nil : try sum(grossTerms)

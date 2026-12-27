@@ -38,14 +38,15 @@ public struct ResearchWatchlistChartMetrics: Decodable, Equatable, Sendable {
 
 public struct ResearchWatchlistPreview: Decodable, Equatable, Sendable {
     public let absolutePercent: Decimal
-    public let direction: String
+    public let direction: Direction
+    public enum Direction: String, Sendable { case below, above }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
         absolutePercent = try ResearchDecode.decimal(raw["absolutePercent"])
-        direction = try ResearchDecode.string(raw["direction"])
-        guard direction == "below" || direction == "above" else {
+        guard let direction = Direction(rawValue: try ResearchDecode.string(raw["direction"])) else {
             throw ResearchDecode.failure("Invalid watchlist preview direction")
         }
+        self.direction = direction
     }
 }
 

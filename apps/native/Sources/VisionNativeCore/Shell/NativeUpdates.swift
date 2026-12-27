@@ -43,7 +43,7 @@ public struct NativeUpdateStatus: Equatable, Sendable {
 }
 
 /// `normalizeVersionTag` and `compareVersions` of the Electron updater (semver §9 and §11).
-public enum ReleaseVersion {
+public enum ReleaseVersion: Sendable {
     /// A non-empty version with a leading `v`.
     public static func normalizeTag(_ version: String?) -> String {
         guard let version, !version.isEmpty else { return "" }
@@ -122,7 +122,7 @@ public enum ReleaseVersion {
 
 /// `releaseNotesSummary` (apps/frontend/src/lib/releaseNotes.ts): the release body as plain text
 /// for the two clamped lines of the About update row.
-public enum ReleaseNotes {
+public enum ReleaseNotes: Sendable {
     public static func summary(_ markdown: String) -> String {
         markdown.components(separatedBy: "\n")
             .map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
@@ -239,7 +239,7 @@ public struct NativePreUpdateBackupResult: Equatable, Sendable {
 /// The shared update state (`useUpdateStatus`, ADR-180): polled every five minutes while the
 /// window is active and the user is present, read by the sidebar's Settings dot and the About
 /// section, which also checks on demand and applies the update.
-@MainActor @Observable public final class NativeUpdateModel {
+@MainActor @Observable public final class NativeUpdateModel: Sendable {
     /// The poll interval and how long a status stays fresh: once a day (Settings › Privacy,
     /// ADR-271), so the automatic check runs at launch and then daily while the app is open. The
     /// shell runs the poll only while `NativeAppSettings.checksForUpdatesAutomatically`.

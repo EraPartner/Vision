@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// `/import/:batchId/review` (apps/frontend/src/pages/ImportReviewPage.tsx) in SwiftUI: the
 /// badge legend, the accounts the batch writes to, one disclosure per payee group with its
 /// payee and category pickers and staged rows, and Discard (an alert) or Import {n} rows.
-public struct ImportReviewView: View {
+public struct ImportReviewView: View, Sendable {
     /// `max-w-3xl`.
     static let maxContentWidth: CGFloat = 768
 
@@ -54,7 +54,7 @@ public struct ImportReviewView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDiscard() }
             VisionDialogAction(strings.t(.importReviewDiscardConfirm), role: .destructive) {
-                Task { await model.confirmDiscard() }
+                EventTask.start { await model.confirmDiscard() }
             }
         }
     }
@@ -98,7 +98,7 @@ public struct ImportReviewView: View {
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             Button(strings.t(.commonRetry)) {
-                Task { await model.retry() }
+                EventTask.start { await model.retry() }
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)
@@ -302,7 +302,7 @@ public struct ImportReviewView: View {
                     HStack(spacing: 8) {
                         Text(strings.t(.importReviewEditsFailed)).font(.visionFootnote).foregroundStyle(theme.destructive)
                         Button(strings.t(.importReviewReviewSavedEdits)) {
-                            Task { await model.reviewSavedEdits() }
+                            EventTask.start { await model.reviewSavedEdits() }
                         }
                         .buttonStyle(.visionOutline).controlSize(.small).disabled(model.isBusy)
                     }
@@ -315,7 +315,7 @@ public struct ImportReviewView: View {
             .buttonStyle(.visionOutline)
             .disabled(model.isBusy)
             Button {
-                Task { await model.commit(strings: strings) }
+                EventTask.start { await model.commit(strings: strings) }
             } label: {
                 if model.isCommitting {
                     HStack(spacing: 6) {
@@ -425,7 +425,7 @@ struct ImportReviewGroupView: View {
                     accessibilityName: strings.t(.importReviewRecipientPickerLabel, ["name": heading]),
                     disabled: state.recipientSaving, strings: strings
                 ) { id, name in
-                    Task { await model.setRecipient(id, name: name, for: group) }
+                    EventTask.start { await model.setRecipient(id, name: name, for: group) }
                 }
                 .frame(maxWidth: 200)
             }
@@ -460,7 +460,7 @@ struct ImportReviewGroupView: View {
                     noneTitle: strings.t(.importReviewCategoryFromPayee), strings: strings
                 ) { id in
                     let label = model.pickers.categoryLabel(id)
-                    Task { await model.setCategory(id, label: label, for: group) }
+                    EventTask.start { await model.setCategory(id, label: label, for: group) }
                 }
                 .frame(width: 260)
                 .accessibilityLabel(strings.t(.importReviewCategory))

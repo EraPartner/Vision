@@ -139,7 +139,7 @@ enum FormulaSemantics {
         case (.number(let a)?, .number(let b)?): return a == b
         case (.string(let a)?, .string(let b)?): return sameText(a, b)
         case (.array?, .array?), (.object?, .object?): return objectsEqual && left == right
-        default: return false
+        case (nil, _), (.null?, _), (.bool?, _), (.number?, _), (.string?, _), (.array?, _), (.object?, _): return false
         }
     }
 
@@ -220,7 +220,7 @@ enum FormulaSemantics {
         for value in values {
             switch value {
             case .array?, .object?: count += 1
-            default:
+            case nil, .null?, .bool?, .number?, .string?:
                 if !seen.contains(where: { strictlyEqual($0, value) }) {
                     seen.append(value)
                     count += 1

@@ -38,7 +38,7 @@ struct NativeSettingsBackupView: View {
                 model.cancelRestoreConfirmation()
             }
             VisionDialogAction(strings.t(.settingsRestoreConfirmButton), role: .destructive) {
-                Task { await model.confirmRestore() }
+                EventTask.start { await model.confirmRestore() }
             }
         }
         .visionConfirmationDialog(
@@ -87,7 +87,7 @@ struct NativeSettingsBackupView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Button {
-                        Task { await model.browseDirectory() }
+                        EventTask.start { await model.browseDirectory() }
                     } label: {
                         Label(
                             strings.t(model.backupDir.isEmpty ? "settings.backup.browse" : "settings.backup.change"),
@@ -122,7 +122,7 @@ struct NativeSettingsBackupView: View {
                 title: strings.t(.settingsBackupRunNow), description: strings.t(.settingsBackupFormatNote)
             ) {
                 Button {
-                    Task { await model.runBackup() }
+                    EventTask.start { await model.runBackup() }
                 } label: {
                     HStack {
                         if model.backupRunning { ProgressView().controlSize(.small) }
@@ -222,7 +222,7 @@ struct NativeSettingsBackupView: View {
                         .textFieldStyle(.vision)
                         .accessibilityLabel(strings.t(.settingsBackupPassphraseLabel))
                     Button {
-                        Task { await model.savePassphrase() }
+                        EventTask.start { await model.savePassphrase() }
                     } label: {
                         HStack {
                             if model.savingBackupPassphrase { ProgressView().controlSize(.small) }
@@ -245,7 +245,7 @@ struct NativeSettingsBackupView: View {
                     description: strings.t(.settingsBackupPassphraseReminderDesc)
                 ) {
                     Button(strings.t(.settingsBackupPassphraseBannerDismiss)) {
-                        Task { await model.dismissReminder() }
+                        EventTask.start { await model.dismissReminder() }
                     }.buttonStyle(NativeSettingsGhostButtonStyle())
                 }
             }
@@ -273,7 +273,7 @@ struct NativeSettingsBackupView: View {
                         RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
                             .strokeBorder(Color(token: theme.palette.input, opacity: 0.7), lineWidth: 1))
                     Button {
-                        Task { await model.selectRestoreFile() }
+                        EventTask.start { await model.selectRestoreFile() }
                     } label: {
                         Label(strings.t(.settingsRestoreSelectFile), systemImage: "folder")
                     }

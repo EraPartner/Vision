@@ -5,7 +5,6 @@ struct AnalysisAssumptionsView: View {
     @Bindable var model: AnalysisWorkbenchModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
-    private func t(_ key: String) -> String { shell.strings.t("analysis.ext.workbench." + key) }
     private func text(_ index: Int, _ key: String) -> Binding<String> {
         Binding(
             get: {
@@ -21,13 +20,14 @@ struct AnalysisAssumptionsView: View {
             get: { model.draft.assumptions[index]["unit"]?[key]?.stringValue ?? fallback },
             set: {
                 var unit = model.draft.assumptions[index]["unit"] ?? .object([:])
+                // lint:allow string-literal-compare a field of the unit document
                 unit[key] = .string(key == "currency" ? String($0.uppercased().prefix(3)) : $0)
                 model.draft.assumptions[index]["unit"] = unit
             })
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(t("assumptionsHelp")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.analysisExtWorkbenchAssumptionsHelp)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             ForEach(model.draft.assumptions.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 12) {
                     AnalysisWorkbenchTextField(key: "id", value: text(index, "id"), shell: shell)
@@ -56,7 +56,7 @@ struct AnalysisAssumptionsView: View {
                             key: "percentageBasis", value: unit(index, "percentageBasis", fallback: "ratio"),
                             choices: ["ratio", "percent"], shell: shell, clearable: false, segmented: true)
                     }
-                    Button(t("remove"), role: .destructive) { model.draft.assumptions.remove(at: index) }
+                    Button(shell.strings.t(.analysisExtWorkbenchRemove), role: .destructive) { model.draft.assumptions.remove(at: index) }
                         .buttonStyle(.visionOutline).controlSize(.small)
                 }.padding(12)
                 .background(
@@ -67,7 +67,7 @@ struct AnalysisAssumptionsView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .strokeBorder(theme.border.opacity(0.6)))
             }
-            Button(t("addAssumption")) { model.draft.addAssumption() }.buttonStyle(.visionOutline)
+            Button(shell.strings.t(.analysisExtWorkbenchAddAssumption)) { model.draft.addAssumption() }.buttonStyle(.visionOutline)
         }
     }
 }
@@ -75,23 +75,23 @@ struct AnalysisScenariosView: View {
     @Bindable var model: AnalysisWorkbenchModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
-    private func t(_ key: String) -> String { shell.strings.t("analysis.ext.workbench." + key) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.draft.assumptions.isEmpty || model.draft.summaryFormulas.isEmpty {
-                Text(t("scenarioPrerequisites")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                Text(shell.strings.t(.analysisExtWorkbenchScenarioPrerequisites)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             AnalysisWorkbenchPicker(
-                key: "scenarioTask", value: $model.scenarioTask, choices: ["compare", "explore", "seek"], shell: shell,
+                key: "scenarioTask", value: $model.scenarioTask,
+                choices: AnalysisWorkbenchModel.ScenarioTask.allCases.map(\.rawValue), shell: shell,
                 clearable: false, segmented: true)
-            Text(t("scenarioHelp." + model.scenarioTask)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
-            if model.scenarioTask == "compare" { comparison } else { exploration }
+            Text(shell.strings.t(.analysisExtWorkbenchScenarioHelp, of: model.scenarioTask)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            if model.scenarioTask == AnalysisWorkbenchModel.ScenarioTask.compare.rawValue { comparison } else { exploration }
         }
     }
     private var comparison: some View {
         VStack(alignment: .leading, spacing: 12) {
             AnalysisWorkbenchTextField(key: "name", value: $model.scenarioName, shell: shell)
-            Button(t("copyScenario")) {
+            Button(shell.strings.t(.analysisExtWorkbenchCopyScenario)) {
                 model.draft.copyScenario(
                     name: model.scenarioName, id: "scenario_\(Int(Date().timeIntervalSince1970 * 1000))")
                 model.scenarioName = ""
@@ -111,7 +111,7 @@ struct AnalysisScenariosView: View {
                                 format: shell.settings.numberFormat)
                         }
                     }
-                    Button(t("remove"), role: .destructive) { model.draft.scenarios.remove(at: index) }
+                    Button(shell.strings.t(.analysisExtWorkbenchRemove), role: .destructive) { model.draft.scenarios.remove(at: index) }
                         .buttonStyle(.visionOutline).controlSize(.small)
                 }.padding(12)
                 .background(
@@ -122,7 +122,7 @@ struct AnalysisScenariosView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .strokeBorder(theme.border.opacity(0.6)))
             }
-            Button(t("compare")) { Task { await model.compare() } }.buttonStyle(.visionPrimary).disabled(
+            Button(shell.strings.t(.analysisExtWorkbenchCompare)) { EventTask.start { await model.compare() } }.buttonStyle(.visionPrimary).disabled(
                 !model.canCompare)
         }
     }
@@ -147,7 +147,7 @@ struct AnalysisScenariosView: View {
                 key: "variable", value: $model.variableId,
                 choices: model.draft.assumptions.compactMap { $0["id"]?.stringValue }, shell: shell,
                 labels: { model.fieldLabel($0, strings: shell.strings) })
-            if model.scenarioTask == "explore" {
+            if model.scenarioTask == AnalysisWorkbenchModel.ScenarioTask.explore.rawValue {
                 AnalysisWorkbenchTextField(key: "grid", value: $model.grid, shell: shell)
                 AnalysisWorkbenchPicker(
                     key: "variable2", value: $model.variable2Id,
@@ -156,13 +156,13 @@ struct AnalysisScenariosView: View {
                 if !model.variable2Id.isEmpty {
                     AnalysisWorkbenchTextField(key: "grid", value: $model.grid2, shell: shell)
                 }
-                Button(t("sensitivity")) { Task { await model.explore() } }.buttonStyle(.visionPrimary).disabled(
+                Button(shell.strings.t(.analysisExtWorkbenchSensitivity)) { EventTask.start { await model.explore() } }.buttonStyle(.visionPrimary).disabled(
                     !model.canExplore)
             } else {
                 AnalysisWorkbenchTextField(key: "target", value: $model.target, shell: shell)
                 AnalysisWorkbenchTextField(key: "lower", value: $model.lower, shell: shell)
                 AnalysisWorkbenchTextField(key: "upper", value: $model.upper, shell: shell)
-                Button(t("goal")) { Task { await model.seek() } }.buttonStyle(.visionPrimary).disabled(
+                Button(shell.strings.t(.analysisExtWorkbenchGoal)) { EventTask.start { await model.seek() } }.buttonStyle(.visionPrimary).disabled(
                     !model.canExplore)
             }
         }

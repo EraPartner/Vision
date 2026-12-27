@@ -93,7 +93,7 @@ struct PortfolioTransactionForm: View {
                 VisionSelect(
                     selection: choice(\.type, fallback: .buy),
                     options: PortfolioAssetKinds.tradeTypes(draft?.investment.assetClass ?? .unknown("")).map {
-                        VisionSelectOption(value: $0, title: strings.t("portfolio.txnType." + $0.rawValue))
+                        VisionSelectOption(value: $0, title: strings.t(.portfolioTxnType, of: $0.rawValue))
                     }, accessibilityLabel: strings.t(.addPortTxnType), expands: true)
             }
         }
@@ -143,7 +143,7 @@ struct PortfolioTransactionForm: View {
                     selection: choice(\.dividendAmountConvention, fallback: .unknownValue),
                     options: OpenAPI.PortfolioTransaction.DividendAmountConvention.allKnownCases.map {
                         VisionSelectOption(
-                            value: $0, title: strings.t("addPortTxn.dividendConvention." + $0.rawValue))
+                            value: $0, title: strings.t(.addPortTxnDividendConvention, of: $0.rawValue))
                     }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
                 Text(strings.t(.addPortTxnDividendConventionHelp)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
@@ -169,7 +169,7 @@ struct PortfolioTransactionForm: View {
                         options: [OpenAPI.RecurrenceInterval.daily, .weekly, .biweekly, .monthly, .quarterly, .yearly]
                             .map {
                                 VisionSelectOption(
-                                    value: $0, title: strings.t("addPortTxn.recurrence." + $0.rawValue))
+                                    value: $0, title: strings.t(.addPortTxnRecurrence, of: $0.rawValue))
                             }, accessibilityLabel: strings.t(.addPortTxnInterval), expands: true)
                 }
                 dateField("addPortTxn.endDate", \.recurrenceEndDate, "recurrenceEndDate", allowClear: true)
@@ -228,7 +228,7 @@ struct PortfolioTransactionForm: View {
         let text = strings.t(key)
         return text == key ? type : text
     }
-    private func save() { Task { await model.saveEditor(strings: strings) } }
+    private func save() { EventTask.start { await model.saveEditor(strings: strings) } }
 }
 
 extension View {
@@ -264,7 +264,7 @@ private struct PortfolioEditingPresenter: ViewModifier {
             if let pending = model.confirmation {
                 VisionDialogAction(confirmLabel, role: destructive ? .destructive : nil) {
                     model.confirmation = nil
-                    Task { await model.performConfirmation(pending) }
+                    EventTask.start { await model.performConfirmation(pending) }
                 }
             }
         }

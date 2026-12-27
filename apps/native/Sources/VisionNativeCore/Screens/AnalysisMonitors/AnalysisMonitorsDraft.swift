@@ -89,7 +89,7 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
     }
 }
 
-public enum AnalysisMonitorTargets {
+public enum AnalysisMonitorTargets: Sendable {
     public static func numericColumns(_ analysis: AnalysisSaved) -> [String] {
         guard let raw = analysis.lastResultRaw, let rows = raw["rows"]?.arrayValue, rows.count == 1,
             let row = rows.first?.objectValue, let columns = raw["columns"]?.arrayValue
@@ -103,7 +103,7 @@ public enum AnalysisMonitorTargets {
             case .string(let value):
                 return value.range(of: "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$", options: .regularExpression) != nil
                     ? id : nil
-            default: return nil
+            case .null, .bool, .array, .object: return nil
             }
         }
     }

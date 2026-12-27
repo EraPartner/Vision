@@ -30,7 +30,7 @@ struct PortfolioClassifySheet: View {
             VisionDialogFooter {
                 Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                 Button {
-                    Task {
+                    EventTask.start {
                         if await editing.saveClassifications() { await portfolio.loadExposure(force: true) }
                     }
                 } label: {
@@ -160,7 +160,7 @@ struct PortfolioClassifySheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.subheadline).lineLimit(1).truncationMode(.tail)
                 HStack(spacing: 6) {
-                    Text(strings.t("portfolio.assetClass.\(holding.assetClass)"))
+                    Text(strings.t(.portfolioAssetClass, of: holding.assetClass))
                     if let classification = holding.classification {
                         VisionBadge(
                             text: strings.t(

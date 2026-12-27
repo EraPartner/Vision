@@ -1,7 +1,7 @@
 public import Foundation
 import Observation
 
-@MainActor @Observable public final class NativeSettingsBackupModel {
+@MainActor @Observable public final class NativeSettingsBackupModel: Sendable {
     public private(set) var backupDir = "" {
         didSet {
             if oldValue != backupDir {

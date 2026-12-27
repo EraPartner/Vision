@@ -1,7 +1,7 @@
 public import SwiftUI
 public import VisionNativeCore
 
-public struct NativeSettingsBehaviorView: View {
+public struct NativeSettingsBehaviorView: View, Sendable {
     let model: NativeSettingsModel
     let shell: NativeShellModel
     public init(model: NativeSettingsModel, shell: NativeShellModel) {
@@ -33,11 +33,11 @@ public struct NativeSettingsBehaviorView: View {
                     description: strings.t(.settingsGeneralCostBasisMethodHint),
                     value: Binding(
                         get: { model.costBasisMethod.rawValue },
-                        set: { value in Task { await model.setCostBasisMethod(CostBasisMethod(rawValue: value)) } }),
+                        set: { value in EventTask.start { await model.setCostBasisMethod(CostBasisMethod(rawValue: value)) } }),
                     options: CostBasisMethod.allCases.map {
                         .init(
                             value: $0.rawValue,
-                            label: strings.t("settings.general.costBasisMethod." + $0.rawValue))
+                            label: strings.t(.settingsGeneralCostBasisMethod, of: $0.rawValue))
                     })
                 Divider()
                 NativeSettingsRow(
@@ -72,12 +72,12 @@ public struct NativeSettingsBehaviorView: View {
             ) {
                 ForEach(Array(["dividend", "interest", "fee", "tax"].enumerated()), id: \.offset) { index, kind in
                     if index != 0 { Divider() }
-                    let label = strings.t("settings.behavior.brokerageCashCategory." + kind)
+                    let label = strings.t(.settingsBehaviorBrokerageCashCategory, of: kind)
                     NativeSettingsRow(title: label) {
                         NativeSettingsBehaviorCategoryPicker(
                             categories: model.categories, value: model.cashCategoryId(kind),
                             disabled: model.cashLoading || model.cashSaving, label: label, strings: strings
-                        ) { id in Task { await model.setCashCategory(kind, id) } }
+                        ) { id in EventTask.start { await model.setCashCategory(kind, id) } }
                         .frame(maxWidth: 280)
                     }
                 }
@@ -87,7 +87,7 @@ public struct NativeSettingsBehaviorView: View {
                     title: strings.t(.settingsAppRecurringDismissalsReset),
                     description: strings.t(.settingsAppRecurringDismissalsResetHint), destructive: true
                 ) {
-                    Button(strings.t(.settingsAppReset), role: .destructive) { Task { await model.resetRecurringDismissals() } }
+                    Button(strings.t(.settingsAppReset), role: .destructive) { EventTask.start { await model.resetRecurringDismissals() } }
                         .buttonStyle(.visionOutline)
                 }
             }

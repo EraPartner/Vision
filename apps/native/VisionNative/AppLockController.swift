@@ -37,13 +37,13 @@ final class AppLockController {
             NotificationCenter.default.addObserver(
                 forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.promptOnReturn() }
+                EventTask.start { self?.promptOnReturn() }
             })
         observers.append(
             DistributedNotificationCenter.default().addObserver(
                 forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.promptOnReturn() }
+                EventTask.start { self?.promptOnReturn() }
             })
         if lock.isLocked {
             lockDidChange()
@@ -115,7 +115,7 @@ final class AppLockController {
             @Sendable [weak self] success, error in
             // A Mac without a password has nothing to ask for, so the lock cannot hold.
             let opens = success || (error as? LAError)?.code == .passcodeNotSet
-            Task { @MainActor in
+            EventTask.start {
                 self?.authentication = nil
                 if opens { self?.lock.unlock() }
             }

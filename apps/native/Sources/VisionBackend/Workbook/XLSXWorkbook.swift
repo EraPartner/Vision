@@ -490,9 +490,10 @@ enum XLSXWorkbook {
     private static func parseCell(type: Units, style: Units?, v: Units?, inline: Units?, _ context: inout Context) -> Parsed {
         let filled = v.flatMap { $0.isEmpty ? nil : $0 }
         switch text(type) {
-        case "str":
+        case "str":  // lint:allow string-literal-compare a cell type of the file format
             guard let v else { return .missing }
             return v.isEmpty ? .empty : .string(v)
+        // lint:allow string-literal-compare a cell type of the file format
         case "inlineStr": return inline.map(Parsed.string) ?? .missing
         case "s":
             guard let filled else { return .missing }

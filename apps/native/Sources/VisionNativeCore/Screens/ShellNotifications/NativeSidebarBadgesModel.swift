@@ -14,7 +14,7 @@ public protocol NativeSidebarBadgeService: Sendable {
 /// ADR-256 F3; the monitors page keeps its own 60 second poll) and a pending insight projection is
 /// polled every 2 seconds. A failed read keeps the last count, as a React Query refetch
 /// keeps its data; a first failure shows no count.
-@MainActor @Observable public final class NativeSidebarBadgesModel {
+@MainActor @Observable public final class NativeSidebarBadgesModel: Sendable {
     public private(set) var needsCategory = 0
     public private(set) var insights = 0
     public private(set) var monitors = 0

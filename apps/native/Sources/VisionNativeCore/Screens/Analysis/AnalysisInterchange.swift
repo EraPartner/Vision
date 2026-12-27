@@ -12,7 +12,7 @@ public struct AnalysisInterchangeError: Error, LocalizedError, Equatable, Sendab
 /// export) and the Express layer that the removed `/api/analysis/interchange/*` routes added on top
 /// (size limits, workbook attachment inference, export snapshot validation). Pure and deterministic:
 /// no network, no database, no formula evaluation.
-public enum AnalysisInterchange {
+public enum AnalysisInterchange: Sendable {
     public static let scenarioCSVMaxBytes = 1_000_000
     public static let workbookMaxBytes = 10_000_000
     static let csvContentType = "text/csv"
@@ -196,8 +196,8 @@ public enum AnalysisInterchange {
     }
     private static func normalize(_ value: String, type: String) -> TaxValue {
         if value.isEmpty { return .null }
-        if type == "boolean" { return .bool(value.lowercased() == "true") }
-        if type == "integer" {
+        if type == AnalysisValueType.boolean { return .bool(Bool(value.lowercased()) == true) }
+        if type == AnalysisValueType.integer {
             // Number("-0") is -0, which JSON prints as 0.
             return JSNumber.decimal(Double(value) ?? 0).map(TaxValue.number) ?? .null
         }
@@ -294,7 +294,7 @@ public enum AnalysisInterchange {
         var safeNumeric = false
         switch value {
         case .number, .bool: safeNumeric = true
-        default: safeNumeric = isStrictNumeric(raw)
+        case .null, .string, .array, .object: safeNumeric = isStrictNumeric(raw)
         }
         let guarded = safeNumeric ? raw : neutralizeFormula(raw)
         if guarded.unicodeScalars.contains(where: { $0 == "\"" || $0 == "," || $0 == "\n" || $0 == "\r" }) {
@@ -349,13 +349,13 @@ public enum AnalysisInterchange {
             case .number(let number)?:
                 inferred = number.isFinite && number == number.rounded() && abs(number) <= 9_007_199_254_740_991
                     ? "integer" : "decimal"
-            default: inferred = "string"
+            case nil, .null?, .string?, .array?, .object?: inferred = "string"
             }
             return "\(id):\(inferred):unit-unavailable:runtime-inferred"
         }
         let window = result["window"]
         let windowLabel: String
-        if window?["kind"]?.stringValue == "truncated" {
+        if window?["kind"]?.stringValue.flatMap(AnalysisWindowKind.init) == .truncated {
             windowLabel = "truncated:\(window?["reason"]?.coercedText() ?? "undefined")"
         } else if window?["hasMore"]?.boolValue == true || (window?["offset"]?.doubleValue ?? 0) > 0 {
             // The last page is one page too: the pages before it are not in the file.
@@ -366,7 +366,7 @@ public enum AnalysisInterchange {
         }
         func text(_ value: String) -> InterchangeJSON { .string(value) }
         func list(_ values: [String]) -> InterchangeJSON { text(values.isEmpty ? "unavailable" : values.joined(separator: "; ")) }
-        let dateColumns = declared.filter { $0.type == "date" || $0.type == "datetime" }.map(\.id)
+        let dateColumns = declared.filter { $0.type == AnalysisValueType.date || $0.type == AnalysisValueType.datetime }.map(\.id)
         var lines: [[InterchangeJSON?]] = [
             [text("# Vision analysis export"), text(metadata.name)],
             [text("# analysis_workspace"), text(metadata.workspace)],
@@ -428,20 +428,20 @@ public enum AnalysisInterchange {
                 switch member.value {
                 case .string, .bool, .null: continue
                 case .number(let number) where number.isFinite: continue
-                default: throw fail("Analysis export formulaSummaries are invalid")
+                case .number, .array, .object: throw fail("Analysis export formulaSummaries are invalid")
                 }
             }
         }
         guard let window = result["window"], window.members != nil else { throw fail("Analysis export window is required") }
-        switch window["kind"]?.stringValue {
-        case "page":
+        switch window["kind"]?.stringValue.flatMap(AnalysisWindowKind.init) {
+        case .page:
             guard isCount(window["offset"]), isCount(window["limit"]), window["hasMore"]?.boolValue != nil,
                 isCount(window["returnedRows"])
             else { throw fail("Analysis export window is invalid") }
-        case "truncated":
+        case .truncated:
             guard window["reason"]?.stringValue != nil, isCount(window["returnedRows"]), isCount(window["enforcedLimit"])
             else { throw fail("Analysis export window is invalid") }
-        default: throw fail("Analysis export window is invalid")
+        case nil: throw fail("Analysis export window is invalid")
         }
         guard context.members != nil, context["name"]?.stringValue != nil, context["timezone"]?.stringValue != nil,
             context["workspace"]?.stringValue != nil

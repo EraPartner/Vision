@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// exports, the server-paged table with search, sort, column filters, inline editing and row
 /// menus, and the inspector docked beside the table on a wide window or in a sheet. Delete
 /// asks in an alert and offers Undo in a notice; Quick Look opens as a sheet.
-public struct TransactionsView: View {
+public struct TransactionsView: View, Sendable {
     private let model: TransactionsModel
     private let shell: NativeShellModel
     /// The breakpoint the page width reaches.
@@ -78,7 +78,7 @@ public struct TransactionsView: View {
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? TransactionsModel.noticeDuration,
-                action: { Task { await model.performPendingAction() } },
+                action: { EventTask.start { await model.performPendingAction() } },
                 clear: { model.clearNotice($0) },
                 bindsUndoShortcut: model.actionIsUndo)
         }
@@ -209,7 +209,7 @@ public struct TransactionsView: View {
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             Button(strings.t(.commonRetry)) {
-                Task { await model.reload() }
+                EventTask.start { await model.reload() }
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)
@@ -255,7 +255,7 @@ private struct TransactionDialogs: ViewModifier {
             ) {
                 VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(strings.t(.txPageDeleteConfirm), role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    EventTask.start { await model.confirmDelete() }
                 }
             }
             // `AttachmentPanel`'s delete confirm. It presents from here, not from the panel, so the
@@ -272,7 +272,7 @@ private struct TransactionDialogs: ViewModifier {
                     model.inspector?.attachments.cancelDelete()
                 }
                 VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
-                    Task {
+                    EventTask.start {
                         await model.inspector?.attachments.confirmDelete()
                         model.reportAttachmentDeleteFailure()
                     }
@@ -531,7 +531,7 @@ struct TransactionsToolbar: View {
         Menu {
             Toggle(
                 strings.t(.txPageViewShowExcluded),
-                isOn: Binding(get: { model.showAll }, set: { value in Task { await model.setShowAll(value) } }))
+                isOn: Binding(get: { model.showAll }, set: { value in EventTask.start { await model.setShowAll(value) } }))
             Section(strings.t(.txPageViewColumns)) {
                 ForEach(OptionalTransactionColumn.allCases, id: \.self) { column in
                     Toggle(
@@ -621,7 +621,7 @@ struct TransactionFilterBanner: View {
     private func exportButton(_ format: ExportFormat, key: String) -> some View {
         let running = model.exportingFormat == format
         return Button {
-            Task { await model.export(format) }
+            EventTask.start { await model.export(format) }
         } label: {
             HStack(spacing: 6) {
                 if running {

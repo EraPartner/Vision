@@ -10,7 +10,7 @@ public protocol TaxWidgetSettingsService: Sendable {
 /// baseline is forwarded unchanged, and late reads cannot undo a saved user choice.
 @MainActor
 @Observable
-public final class TaxWidgetsModel {
+public final class TaxWidgetsModel: Sendable {
     nonisolated public static let settingsKey = SettingKey.widgetVisibility
     nonisolated public static let pageKey = "budgetTax"
     nonisolated public static let definitions: [InsightWidget] = [

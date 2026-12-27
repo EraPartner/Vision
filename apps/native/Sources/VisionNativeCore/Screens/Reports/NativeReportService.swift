@@ -26,7 +26,7 @@ public protocol NativeReportService: Sendable {
     func generate(_ request: NativeReportRequest) async throws -> NativeReportFile
 }
 
-public struct NativeReportPDFOperation: APIOperation {
+public struct NativeReportPDFOperation: APIOperation, Sendable {
     public typealias Response = NativeReportDocument
     public static let operationId = "generateNativeReportPDF"
     public static let method = HTTPMethod.post

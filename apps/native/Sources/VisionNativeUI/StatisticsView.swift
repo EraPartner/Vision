@@ -2,7 +2,7 @@ import AppKit
 public import SwiftUI
 public import VisionNativeCore
 
-public struct StatisticsView: View {
+public struct StatisticsView: View, Sendable {
     let screens: StatisticsScreens
     let shell: NativeShellModel
     @State private var customize = false
@@ -121,7 +121,7 @@ public struct StatisticsView: View {
                     PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let error = model.error, !model.hasData {
                     Text(strings.t(.statsPageError, ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { EventTask.start { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if !model.hasData {
                     Text(strings.t(.statsPageNoDataTitle)).font(.title2)
@@ -210,6 +210,7 @@ public struct StatisticsView: View {
     /// Overview charts use a month identifier rather than an index because exclusions
     /// can remove different months from each series.
     private func selection(for key: String) -> Binding<String?> {
+        // lint:allow string-literal-compare the page's own chart ids
         let selectionKey = key == "netTrend" || key == "rhythm" ? "monthly" : key
         let point = model.points[selectionKey]
         if isPrinting { return .constant(point.selection) }
@@ -436,7 +437,7 @@ public struct StatisticsView: View {
         VisionSelect(
             selection: Binding(get: { model.categoryMetric }, set: { model.categoryMetric = $0 }),
             options: StatisticsMetric.allCases.map {
-                VisionSelectOption(value: $0, title: strings.t("statsPage.pivot.metric.\($0.rawValue)"))
+                VisionSelectOption(value: $0, title: strings.t(.statsPagePivotMetric, of: $0.rawValue))
             }, accessibilityLabel: strings.t(.statsPagePivotMetric)
         ).fixedSize(horizontal: true, vertical: false).frame(minWidth: 170, alignment: .leading)
         yearPicker(Binding(get: { model.pivotYear }, set: { model.pivotYear = $0 }), width: 140)
@@ -455,7 +456,7 @@ public struct StatisticsView: View {
     @ViewBuilder private var pivotBody: some View {
         if isPrinting {
             Text(
-                strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " \u{00B7} "
+                strings.t(.statsPagePivotMetric, of: model.categoryMetric.rawValue) + " \u{00B7} "
                     + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)))
             Text(pivotRangeText).font(.visionCaption)
             printPivotGrid
@@ -926,20 +927,22 @@ public struct StatisticsView: View {
             "transactionCount": "insights.transactionCount", "avgAmount": "insights.col.avgAmount",
             "firstSeen": "insights.col.firstSeen", "lastSeen": "insights.col.lastSeen",
         ]
-        return StatisticsRecipientInsights.Merchant.tableKeys.map { key in
-            LocalDataColumn(
-                key: key, title: strings.t(headers[key] ?? key), width: key == "name" ? 240 : 150,
-                minWidth: 90, flexible: key == "name", alignment: key == "name" ? .leading : .trailing
+        return StatisticsRecipientInsights.Merchant.Column.allCases.map { column in
+            let key = column.rawValue
+            return LocalDataColumn(
+                key: key, title: strings.t(headers[key] ?? key), width: column == .name ? 240 : 150,
+                minWidth: 90, flexible: column == .name, alignment: column == .name ? .leading : .trailing
             ) { row in
-                if key == "totalSpend" || key == "avgAmount" {
+                switch column {
+                case .totalSpend, .avgAmount:
                     MoneyText(
-                        amount: key == "totalSpend" ? row.totalSpend : row.avgAmount,
+                        amount: column == .totalSpend ? row.totalSpend : row.avgAmount,
                         currency: currency, settings: settings, signed: false, colored: false)
-                } else if key == "firstSeen" || key == "lastSeen" {
+                case .firstSeen, .lastSeen:
                     Text(
                         VisionFormat.appDate(
-                            key == "firstSeen" ? row.firstSeen : row.lastSeen, format: settings.dateFormat))
-                } else {
+                            column == .firstSeen ? row.firstSeen : row.lastSeen, format: settings.dateFormat))
+                case .name, .transactionCount:
                     Text(row.rawValue(key).string ?? "")
                 }
             }
@@ -1118,7 +1121,7 @@ public struct StatisticsView: View {
                         get: { model.flowYear },
                         set: { value in
                             model.flowYear = value
-                            Task { await model.loadFlow() }
+                            EventTask.start { await model.loadFlow() }
                         }),
                     options: model.flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
                     accessibilityLabel: strings.t(.statisticsSelectYear)
@@ -1173,7 +1176,7 @@ public struct StatisticsView: View {
         } else if let error = model.flowError {
             Text(error).foregroundStyle(theme.destructive)
             if !isPrinting {
-                Button(strings.t(.commonRetry)) { Task { await model.loadFlow() } }
+                Button(strings.t(.commonRetry)) { EventTask.start { await model.loadFlow() } }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -1238,10 +1241,9 @@ public struct StatisticsView: View {
             Text(
                 rows.count != totalCount
                     ? strings.t(
-                        "table.shownOfFiltered",
-                        ["shown": String(rows.count), "total": String(model.recipientRows.count)])
+                        .tableShownOfFiltered, ["shown": String(rows.count), "total": String(model.recipientRows.count)])
                     : strings.t(
-                        "table.loadedOf", ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
+                        .tableLoadedOf, ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
             )
             .font(.visionFootnote)
             if model.recipientRows.isEmpty {
@@ -1283,7 +1285,7 @@ public struct StatisticsView: View {
                             ? "exclusion.filtersActive" : "exclusion.filtersIgnored"))
             }
             headings += [
-                strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " · "
+                strings.t(.statsPagePivotMetric, of: model.categoryMetric.rawValue) + " · "
                     + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)),
                 periods.first.map { periodShort($0) + " – " + periodShort(periods.last ?? $0) } ?? "—",
             ]
@@ -1307,7 +1309,7 @@ public struct StatisticsView: View {
             let table = NativeStatisticsPrintTable(
                 id: "statistics.yearlySummary", headings: headings,
                 columns: ["year", "income", "spending", "net", "transactions"].map {
-                    strings.t("statsPage.yearly.\($0)")
+                    strings.t(.statsPageYearly, of: $0)
                 },
                 rows: years.map { year in
                     .init(
@@ -1329,10 +1331,9 @@ public struct StatisticsView: View {
             var notes = [
                 visible.count != totalCount
                     ? strings.t(
-                        "table.shownOfFiltered",
-                        ["shown": String(visible.count), "total": String(model.recipientRows.count)])
+                        .tableShownOfFiltered, ["shown": String(visible.count), "total": String(model.recipientRows.count)])
                     : strings.t(
-                        "table.loadedOf", ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
+                        .tableLoadedOf, ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
             ]
             if model.recipientRows.isEmpty {
                 notes.append(
@@ -1356,7 +1357,9 @@ public struct StatisticsView: View {
                     width: width),
                 table.block(presentation: presentation, width: width),
             ]
-        default: return nil
+        case .header, .rhythm, .digest, .monthly, .netTrend, .categoryPie, .categoryTrend, .yearlyComparison, .flow,
+            .customHeader, .customStatus, .savedChart:
+            return nil
         }
     }
 
@@ -1426,7 +1429,8 @@ public struct StatisticsView: View {
                     get: { model.graphExclusions[graph] != false },
                     set: { value in
                         model.graphExclusions[graph] = value
-                        if graph == "sankey" { Task { await model.loadFlow() } }
+                        // lint:allow string-literal-compare the page's own chart ids
+                        if graph == "sankey" { EventTask.start { await model.loadFlow() } }
                     }),
                 strings: strings)
         }

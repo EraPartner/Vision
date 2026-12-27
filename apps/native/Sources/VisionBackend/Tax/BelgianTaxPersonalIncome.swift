@@ -113,7 +113,7 @@ enum PersonalIncomeTax {
                 forfait += (TaxMath.min(gross, bracket.to) - bracket.from) * bracket.rate
             }
             return TaxMath.min(forfait, table.selfEmployedFeesExpenseCap)
-        default:
+        default:  // lint:allow switch-default the value is open: a stored one the app does not know is kept
             return 0
         }
     }

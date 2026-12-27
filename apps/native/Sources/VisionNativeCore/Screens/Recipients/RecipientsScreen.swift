@@ -2,7 +2,7 @@ import Foundation
 
 /// The Recipients screen's link path, sort keys, server-search gate and the filters of a
 /// payee name's transactions link.
-public enum RecipientsScreen {
+public enum RecipientsScreen: Sendable {
     public static let path = "/recipients"
     /// `RECIPIENT_SORT_KEYS`.
     public static let sortKeys = ["name", "primary_bank_account", "default_category_name", "notes", "is_active"]
@@ -25,7 +25,7 @@ public enum RecipientsScreen {
 }
 
 /// The cells of the payees table as `VirtualDataTable` reads them for its column filters.
-public enum PayeeColumns {
+public enum PayeeColumns: Sendable {
     public static let name = "name"
     public static let account = "primary_bank_account"
     public static let category = "default_category_name"

@@ -364,7 +364,7 @@ private struct JSONTextParser {
             case 48...57: digit = UInt32(byte - 48)
             case 65...70: digit = UInt32(byte - 55)
             case 97...102: digit = UInt32(byte - 87)
-            default: return nil  // lint:allow switch-default any other byte or number, not an enum
+            default: return nil
             }
             value = value * 16 + digit
             index += 1
@@ -684,7 +684,7 @@ extension JSONValue {
         switch self {
         case .int(let number): return Double(number)
         case .double(let number): return number
-        default: return nil
+        case .null, .bool, .string, .array, .object: return nil
         }
     }
 }

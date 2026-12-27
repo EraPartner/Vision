@@ -91,7 +91,7 @@ public struct NativeReportPage: Equatable, Sendable {
 }
 
 /// How wide texts are, which only the system's fonts can say.
-public protocol NativeReportTextMeasuring {
+public protocol NativeReportTextMeasuring: Sendable {
     func width(_ text: String, _ style: NativeReportTextStyle) -> Double
     /// How many characters of `text` stand on a line this wide, broken between words when it can.
     func charactersFitting(_ text: String, _ style: NativeReportTextStyle, width: Double) -> Int

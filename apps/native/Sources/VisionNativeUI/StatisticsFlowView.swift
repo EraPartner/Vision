@@ -222,7 +222,7 @@ struct StatisticsFlowView: View {
             "__income__": "income", "__spending__": "spending", "__funding_gap__": "fundingGap",
             "__uncategorised__": "uncategorised", "__other__": "other", "__savings__": "savings",
         ]
-        return keys[node.id].map { strings.t("statsPage.sankey.\($0)") } ?? CategoryPathText.display(node.label)
+        return keys[node.id].map { strings.t(.statsPageSankey, of: $0) } ?? CategoryPathText.display(node.label)
     }
     private func color(_ node: StatisticsFlow.Node) -> Color {
         let key = node.id.hasPrefix("cat:") ? node.label : node.id

@@ -6,7 +6,7 @@ import AppKit
 /// blank. Outside the screen this draws the same root view as vector content via
 /// ImageRenderer; layout, measurement and on-screen display are NSHostingView's own.
 @MainActor
-public final class NativePrintHostingView<Content: View>: NSHostingView<Content> {
+public final class NativePrintHostingView<Content: View>: NSHostingView<Content>, Sendable {
     public override func draw(_ dirtyRect: NSRect) {
         guard !NSGraphicsContext.currentContextDrawingToScreen(),
             let context = NSGraphicsContext.current?.cgContext,
