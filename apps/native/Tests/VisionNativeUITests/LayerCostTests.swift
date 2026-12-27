@@ -67,21 +67,47 @@ struct LayerCostTests {
         #expect(LayerCensus(of: low.layer).entries.filter { $0.layer.contains("CAGradientLayer") && $0.cost == .mask }.isEmpty)
         #expect(LayerCensus(of: try card(CGSize(width: 400, height: 300)).layer).count(.mask) == 0)
 
-        // The same edge from the masked layer.
+        // The straight lines are the masked layer's. In the corners the two smooth a curve differently,
+        // no more on a low card than on a tall one, which has long drawn its edge from the image.
+        let lowEdge = try edgeDifference(size)
+        let tallEdge = try edgeDifference(CGSize(width: 400, height: 300))
+        #expect(lowEdge.straight <= 4 && tallEdge.straight <= 4)
+        #expect(lowEdge.corners <= tallEdge.corners + 2)
+    }
+
+    /// The largest difference between a card's edge from the image and from the masked layer.
+    private func edgeDifference(_ size: CGSize) throws -> (straight: Int, corners: Int) {
+        let layer = try card(size).layer
         let renderer = try LayerRenderer(size: size)
-        let picture = try renderer.pixels(of: low.layer)
-        let masked = try #require(low.layer.sublayers?.first { $0 is CAGradientLayer && $0.mask != nil })
-        let above = try #require(low.layer.sublayers?.firstIndex(of: masked)) + 1
-        let image = try #require(low.layer.sublayers?[above])
+        let picture = try renderer.pixels(of: layer)
+        let masked = try #require(layer.sublayers?.first { $0 is CAGradientLayer && $0.mask != nil })
+        let above = try #require(layer.sublayers?.firstIndex(of: masked)) + 1
+        let image = try #require(layer.sublayers?[above])
         #expect(masked.isHidden && image.contents != nil && !image.isHidden)
         image.isHidden = true
-        let bare = try renderer.pixels(of: low.layer)
+        let bare = try renderer.pixels(of: layer)
         masked.isHidden = false
         // The view sets the scale of its layers when it enters a window, which this one never does.
         for layer in [masked, masked.mask].compactMap(\.self) { layer.contentsScale = 2 }
-        let before = try renderer.pixels(of: low.layer)
+        let before = try renderer.pixels(of: layer)
         #expect(difference(bare, before) > 8)
-        #expect(difference(picture, before) <= 4)
+
+        let width = Int(size.width * 2)
+        let height = Int(size.height * 2)
+        // A continuous corner of 16 pt curves for about 26 pt.
+        let corner = 56
+        var straight = 0
+        var corners = 0
+        for index in picture.indices {
+            let (y, x) = (index / 4).quotientAndRemainder(dividingBy: width)
+            let change = abs(Int(picture[index]) - Int(before[index]))
+            if min(x, width - 1 - x) < corner, min(y, height - 1 - y) < corner {
+                corners = max(corners, change)
+            } else {
+                straight = max(straight, change)
+            }
+        }
+        return (straight, corners)
     }
 
     /// Only the reader's own bubble has a shadow; an answer's text was drawn through an unseen one.
