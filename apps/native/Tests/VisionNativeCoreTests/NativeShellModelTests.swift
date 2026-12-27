@@ -587,6 +587,21 @@ final class ShellRecorder {
         #expect(model.nativeNavigation.count == entries)
     }
 
+    /// A23-2: an open dialog keeps the page, so nothing typed in it is dropped.
+    @Test func shortcutsStayInertWhileADialogIsOpen() {
+        let model = makeModel(recorder: ShellRecorder())
+        let start = model.link
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        for key in ["n", "g", "t", "[", "]"] {
+            #expect(!model.handleKey(key, dialogOpen: true, now: now))
+        }
+        #expect(!model.handleKey("[", command: true, dialogOpen: true, now: now))
+        #expect(model.link == start)
+        #expect(model.handleKey("g", dialogOpen: false, now: now))
+        #expect(model.handleKey("t", dialogOpen: false, now: now + 0.1))
+        #expect(model.link.path == "/transactions")
+    }
+
     @Test func shortcutsNavigateFromANativeScreen() {
         let model = makeModel(recorder: ShellRecorder())
         let now = Date(timeIntervalSinceReferenceDate: 0)

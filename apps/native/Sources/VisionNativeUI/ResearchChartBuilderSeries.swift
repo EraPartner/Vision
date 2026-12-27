@@ -162,26 +162,9 @@ struct ResearchChartBuilderIndicatorsView: View {
                     Text(name).font(.visionCallout.monospaced().weight(.medium)).frame(width: 55, alignment: .leading)
                         .visionTooltip(indicatorHelp(indicator.type))
                     Text(strings.t(.researchBuilderPeriod)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
-                    TextField(
-                        "",
-                        text: Binding(
-                            get: {
-                                String(
-                                    model.state.indicators.first { $0.id == indicator.id }?.period ?? indicator.period)
-                            },
-                            set: { raw in
-                                model.setIndicatorPeriod(id: indicator.id, raw: raw)
-                            })
-                    ).textFieldStyle(.vision).multilineTextAlignment(.center).frame(width: 75)
-                        .onKeyPress(.upArrow) {
-                            model.setIndicatorPeriod(id: indicator.id, raw: String(indicator.period + 1))
-                            return .handled
-                        }
-                        .onKeyPress(.downArrow) {
-                            model.setIndicatorPeriod(id: indicator.id, raw: String(indicator.period - 1))
-                            return .handled
-                        }
-                        .accessibilityLabel(strings.t(.researchBuilderIndicatorPeriod, ["indicator": name]))
+                    ResearchChartIndicatorPeriodField(
+                        model: model, indicator: indicator,
+                        label: strings.t(.researchBuilderIndicatorPeriod, ["indicator": name]))
                     Menu {
                         Button(strings.t(.researchBuilderRemoveIndicator), role: .destructive) {
                             model.removeIndicator(id: indicator.id)
@@ -196,5 +179,43 @@ struct ResearchChartBuilderIndicatorsView: View {
                 }.frame(maxWidth: 430, alignment: .leading)
             }
         }
+    }
+}
+
+/// The period of one indicator. The text is the field's own while it is typed: the model takes only
+/// periods it can use, and writing its number back would turn "14" into "24".
+private struct ResearchChartIndicatorPeriodField: View {
+    let model: ResearchChartBuilderModel
+    let indicator: ResearchChartBuilderIndicator
+    let label: String
+    @State private var text: String
+    @FocusState private var focused: Bool
+    init(model: ResearchChartBuilderModel, indicator: ResearchChartBuilderIndicator, label: String) {
+        self.model = model
+        self.indicator = indicator
+        self.label = label
+        _text = State(initialValue: String(indicator.period))
+    }
+    var body: some View {
+        TextField("", text: $text).textFieldStyle(.vision).multilineTextAlignment(.center).frame(width: 75)
+            .focused($focused)
+            .onKeyPress(.upArrow) { step(1) }
+            .onKeyPress(.downArrow) { step(-1) }
+            .onSubmit { commit() }
+            .onChange(of: text) { _, typed in model.typeIndicatorPeriod(id: indicator.id, raw: typed) }
+            .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            .onChange(of: indicator.period) { _, period in if Int(text) != period { text = String(period) } }
+            .accessibilityLabel(label)
+    }
+    private var period: Int { model.state.indicators.first { $0.id == indicator.id }?.period ?? indicator.period }
+    private func step(_ change: Int) -> KeyPress.Result {
+        model.setIndicatorPeriod(id: indicator.id, raw: String(period + change))
+        text = String(period)
+        return .handled
+    }
+    /// A period below the smallest one becomes it; an empty or unusable text gives way to the period in use.
+    private func commit() {
+        if !text.isEmpty, Int(text) != period { model.setIndicatorPeriod(id: indicator.id, raw: text) }
+        text = String(period)
     }
 }

@@ -174,6 +174,7 @@ public struct StatisticsView: View {
             }
         }
         .onChange(of: model.recipientQuery) { _, _ in model.recipientVisibleCount = settings.defaultPageSize }
+        .onChange(of: TableValueDisplay(settings), initial: true) { _, display in model.tableDisplay = display }
     }
 
     @ViewBuilder private var content: some View {
@@ -210,10 +211,14 @@ public struct StatisticsView: View {
     /// can remove different months from each series.
     private func selection(for key: String) -> Binding<String?> {
         let selectionKey = key == "netTrend" || key == "rhythm" ? "monthly" : key
-        if isPrinting { return .constant(model.printLocalState.selection[selectionKey]) }
-        return Binding(
-            get: { model.printLocalState.selection[selectionKey] },
-            set: { model.printLocalState.selection[selectionKey] = $0 })
+        let point = model.points[selectionKey]
+        if isPrinting { return .constant(point.selection) }
+        return Binding(get: { point.selection }, set: { point.selection = $0 })
+    }
+    private func rangeStart(for key: String) -> Binding<String?> {
+        let point = model.points[key]
+        if isPrinting { return .constant(point.rangeStart) }
+        return Binding(get: { point.rangeStart }, set: { point.rangeStart = $0 })
     }
 
     private func chart(
@@ -221,19 +226,17 @@ public struct StatisticsView: View {
         rangeComparison: Bool = false, legend: ChartLegendPlacement? = nil, colors: [String: Color] = [:],
         periodLabels: [String: String] = [:]
     ) -> some View {
-        InsightTimelineChart(
-            series: series, currency: currency, settings: settings, title: strings.t(.statsPageTitle),
-            bars: bars, areas: areas, stackedAreas: false, rangeComparison: rangeComparison,
-            customColors: colors,
-            formatPeriod: periodLabels.isEmpty ? nil : { periodLabels[$0] ?? $0 },
-            formatTick: periodLabels.isEmpty ? nil : { periodLabels[$0] == nil ? $0 : $0 + "*" },
-            legend: legend,
-            selection: selection(for: key),
-            rangeStart: isPrinting
-                ? .constant(model.printLocalState.rangeStart[key])
-                : Binding(
-                    get: { model.printLocalState.rangeStart[key] }, set: { model.printLocalState.rangeStart[key] = $0 })
-        )
+        // The hovered point is read in a scope of its own: a hover keeps the page and the series.
+        ObservationScope {
+            InsightTimelineChart(
+                series: series, currency: currency, settings: settings, title: strings.t(.statsPageTitle),
+                bars: bars, areas: areas, stackedAreas: false, rangeComparison: rangeComparison,
+                customColors: colors,
+                formatPeriod: periodLabels.isEmpty ? nil : { periodLabels[$0] ?? $0 },
+                formatTick: periodLabels.isEmpty ? nil : { periodLabels[$0] == nil ? $0 : $0 + "*" },
+                legend: legend,
+                selection: selection(for: key), rangeStart: rangeStart(for: key))
+        }
     }
     /// Lazy on screen so the cards below the fold are built on scroll; a printed page lays out
     /// every card eagerly, since nothing scrolls to them.
@@ -269,12 +272,11 @@ public struct StatisticsView: View {
                 InsightsLabelToggle(
                     title: strings.t(.statsPageToggleRollingAvg, ["n": "3"]),
                     isOn: Binding(
-                        get: { model.printLocalState.rollingAverage },
-                        set: { model.printLocalState.rollingAverage = $0 }))
+                        get: { model.rollingAverage }, set: { model.rollingAverage = $0 }))
             }
         } content: {
             chart(
-                monthlySeries(model.data(for: "monthly"), average: model.printLocalState.rollingAverage),
+                monthlySeries(model.data(for: "monthly"), average: model.rollingAverage),
                 key: "monthly", bars: true)
         }
     }
@@ -376,8 +378,9 @@ public struct StatisticsView: View {
             StatisticsCategoryDonut(
                 rows: rows, slots: slots,
                 settings: settings, currency: currency, strings: strings,
-                initialSelection: model.printLocalState.selection["categoryPie"],
-                onSelectionChange: { if !isPrinting { model.printLocalState.selection["categoryPie"] = $0 } })
+                // Read only for a print, as in `flowChart`.
+                initialSelection: isPrinting ? model.points["categoryPie"].selection : nil,
+                onSelectionChange: { if !isPrinting { model.points["categoryPie"].selection = $0 } })
         }
     }
     private func categoryTrendCard(rows: [StatisticsCategory], slots: [String: CategoryColorSlots.Slot]) -> some View {
@@ -612,8 +615,7 @@ public struct StatisticsView: View {
                             period: period, name: strings.t(.statsPageTotal))
                     }
                     pivotCell(
-                        model.pivotGrandTotal, ids: [], period: nil,
-                        name: strings.t(.statsPageTotal), toTransactions: true)
+                        model.pivotGrandTotal, ids: [], period: nil, name: strings.t(.statsPageTotal))
                 }.font(.headline)
             }
         }
@@ -672,8 +674,7 @@ public struct StatisticsView: View {
         }
     }
     private func pivotCell(
-        _ value: Decimal, ids: [CategoryID], period: String?, name: String, uncategorised: Bool = false,
-        toTransactions: Bool = false
+        _ value: Decimal, ids: [CategoryID], period: String?, name: String, uncategorised: Bool = false
     ) -> some View {
         Group {
             if isPrinting {
@@ -690,11 +691,8 @@ public struct StatisticsView: View {
                 // link green, so a negative net reads as a loss.
                 Button {
                     shell.navigate(
-                        to: toTransactions
-                            ? .transactions(.init())
-                            : model.pivotDrill(
-                                categoryIds: ids, period: period, label: name, uncategorised: uncategorised
-                            ))
+                        to: model.pivotDrill(
+                            categoryIds: ids, period: period, label: name, uncategorised: uncategorised))
                 } label: {
                     Text(money(value))
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -766,7 +764,7 @@ public struct StatisticsView: View {
             .bodyMaxHeight(700)
             // A double click opens the payee's transactions, as the pivot cells drill into theirs.
             .rowDoubleClicked { row in
-                shell.navigate(to: InsightsRoutes.drill(recipientId: row.recipientId, label: row.name))
+                shell.navigate(to: model.recipientDrill(row.recipientId, label: row.name))
             }
         }
     }
@@ -850,8 +848,9 @@ public struct StatisticsView: View {
                 let rows = recipientBars(snapshot)
                 InsightRankedChart(
                     rows: rows, settings: settings, currency: currency, strings: strings,
-                    initialSelection: model.printLocalState.selection["topRecipients"],
-                    onSelectionChange: { if !isPrinting { model.printLocalState.selection["topRecipients"] = $0 } })
+                    // Read only for a print, as in `flowChart`.
+                    initialSelection: isPrinting ? model.points["topRecipients"].selection : nil,
+                    onSelectionChange: { if !isPrinting { model.points["topRecipients"].selection = $0 } })
             }
         }
     }
@@ -1011,9 +1010,13 @@ public struct StatisticsView: View {
                     net: Text(money(year.net)).fontWeight(.medium)
                         .foregroundStyle(MoneyTone(year.net).color(theme, neutral: theme.foreground)),
                     count: yearlyCount(year), header: false)
-                .background(
-                    !isPrinting && model.printLocalState.selection["yearlyComparison"] == String(year.year)
-                        ? theme.primary.opacity(0.10) : Color.clear)
+                .background {
+                    // The chart's hovered year, read in a scope of its own.
+                    ObservationScope {
+                        !isPrinting && model.points["yearlyComparison"].selection == String(year.year)
+                            ? theme.primary.opacity(0.10) : Color.clear
+                    }
+                }
                 Divider().opacity(0.5)
             }
         }
@@ -1041,8 +1044,7 @@ public struct StatisticsView: View {
         Picker(
             strings.t(.statisticsYearPeriod),
             selection: Binding(
-                get: { model.printLocalState.yearToDate },
-                set: { model.printLocalState.yearToDate = $0 })
+                get: { model.yearToDate }, set: { model.yearToDate = $0 })
         ) {
             Text(strings.t(.statisticsFullYears)).tag(false)
             Text(yearToDateLabel(month: month)).tag(true)
@@ -1117,7 +1119,7 @@ public struct StatisticsView: View {
                             model.flowYear = value
                             Task { await model.loadFlow() }
                         }),
-                    options: flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
+                    options: model.flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
                     accessibilityLabel: strings.t(.statisticsSelectYear)
                 ).frame(width: 110)
             }
@@ -1182,22 +1184,17 @@ public struct StatisticsView: View {
             flow: flow, settings: settings, currency: currency, strings: strings,
             // Read only for a print: on screen the chart owns its hover, and reading
             // it here would redraw the whole page on every pointer move.
-            initialNode: isPrinting ? model.printLocalState.selection["flowNode"] : nil,
-            initialLink: isPrinting ? model.printLocalState.selection["flowLink"] : nil,
+            initialNode: isPrinting ? model.points["flowNode"].selection : nil,
+            initialLink: isPrinting ? model.points["flowLink"].selection : nil,
             onHoverChange: { node, link in
                 if !isPrinting {
-                    model.printLocalState.selection["flowNode"] = node
-                    model.printLocalState.selection["flowLink"] = link
+                    model.points["flowNode"].selection = node
+                    model.points["flowLink"].selection = link
                 }
             }
         )
     }
 
-    private var flowYears: [Int] {
-        Array(
-            Set((model.filtered?.years.map(\.year) ?? []) + [Calendar.current.component(.year, from: Date())])
-        ).sorted(by: >)
-    }
     @ViewBuilder private func yearPicker(_ binding: Binding<Int?>, width: CGFloat = 140) -> some View {
         if isPrinting {
             Text(binding.wrappedValue.map(String.init) ?? strings.t(.statsPageAllYears))
@@ -1214,9 +1211,8 @@ public struct StatisticsView: View {
     /// The select's tag for "All years": a year is never 0, and the bound year is nil for it.
     private static let allYearsTag = 0
     private var yearOptions: [VisionSelectOption<Int>] {
-        let years = (model.unfiltered?.years.map(\.year) ?? []).sorted(by: >)
         var options = [VisionSelectOption(value: Self.allYearsTag, title: strings.t(.statsPageAllYears))]
-        options += years.map { VisionSelectOption(value: $0, title: String($0)) }
+        options += model.offeredYears.map { VisionSelectOption(value: $0, title: String($0)) }
         return options
     }
     @ViewBuilder private func horizontalContent<Content: View>(@ViewBuilder content: () -> Content) -> some View {

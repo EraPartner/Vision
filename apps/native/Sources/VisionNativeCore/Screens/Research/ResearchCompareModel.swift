@@ -102,7 +102,7 @@ public final class ResearchCompareModel {
         }
         // Amounts in different currencies cannot be ranked by their raw numbers (Astra report 1,
         // finding 58): they keep the chosen order until every symbol shares one currency.
-        if metric.format == ResearchCompareMetric.moneyFormat, !moneyComparable { return state.symbols }
+        if metric.isAmount, !amountsComparable(metric) { return state.symbols }
         return state.symbols.enumerated().sorted { a, b in
             let left = fundamentals[a.element]?.data?.fundamentals[key]?.decimalValue
             let right = fundamentals[b.element]?.data?.fundamentals[key]?.decimalValue
@@ -115,16 +115,20 @@ public final class ResearchCompareModel {
             }
         }.map(\.element)
     }
-    /// The currency of a symbol's prices, from its chart; nil until the chart is read.
-    public func priceCurrency(_ symbol: String) -> String? {
-        guard let text = charts[symbol]?.data.currency else { return nil }
-        let code = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return code.isEmpty ? nil : code
+    /// The currency of a symbol's amount: a company total is in the currency of its accounts, the rest
+    /// in the share's, for which the chart stands in when the fundamentals name none.
+    public func currency(_ symbol: String, of metric: ResearchCompareMetric) -> String? {
+        if let code = fundamentals[symbol]?.data?.currency(of: metric.id), !code.isEmpty { return code }
+        guard let text = charts[symbol]?.data.currency?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty
+        else { return nil }
+        return ResearchMoney.code(text)?.rawValue ?? text
     }
-    /// Whether the compared symbols' amounts share one known currency.
-    public var moneyComparable: Bool {
-        let codes = state.symbols.map(priceCurrency)
-        return Set(codes).count == 1 && !codes.contains(nil)
+    /// Whether the compared symbols' values of an amount share one known currency.
+    func amountsComparable(_ metric: ResearchCompareMetric) -> Bool {
+        let codes = state.symbols.filter { fundamentals[$0]?.data?.fundamentals[metric.id]?.decimalValue != nil }
+            .map { currency($0, of: metric) }
+        return Set(codes).count <= 1 && !codes.contains(nil)
     }
     public func addSymbol(_ raw: String) -> Destination.Compare {
         let next = state.adding(raw)

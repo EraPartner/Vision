@@ -34,6 +34,8 @@ actor FakePlannedEditingService: PlannedEditingService {
     func setPatterns(_ answer: Result<[PlannedRecurringPattern], APIError>) { patternAnswer = answer }
     func setCandidates(_ list: [OpenAPI.Transaction]) { candidateAnswer = list }
     func setSetting(_ answer: Result<OpenAPI.Setting, APIError>) { settingAnswer = answer }
+    private var candidatesFail = false
+    func failCandidates(_ fail: Bool) { candidatesFail = fail }
     func holdCandidates(_ gate: CallGate?) { candidateGate = gate }
     func holdPatterns(_ gate: CallGate?) { patternGate = gate }
     func holdSuggestions(_ gate: CallGate?) { suggestionGate = gate }
@@ -95,6 +97,7 @@ actor FakePlannedEditingService: PlannedEditingService {
     func linkCandidates(_ query: PlannedLinkQuery) async throws -> [OpenAPI.Transaction] {
         candidateQueries.append(query)
         if let candidateGate { await candidateGate.wait() }
+        if candidatesFail { throw APIError.network("Synthetic candidate failure") }
         return candidateAnswer
     }
 
@@ -132,6 +135,8 @@ actor FakePickerService: PickerDataService {
         categoryList = categories
         tagList = tags
     }
+
+    func setRecipients(_ list: [OpenAPI.Recipient]) { recipientList = list }
 
     func recipients(search: String?, limit: Int) async throws -> [OpenAPI.Recipient] {
         recipientSearches.append(search)

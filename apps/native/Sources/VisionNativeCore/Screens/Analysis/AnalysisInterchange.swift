@@ -41,7 +41,7 @@ public enum AnalysisInterchange {
             guard workbook.rows.count <= 1000, workbook.columns.count <= 32 else {
                 throw AnalysisInterchangeError("Workbook attachment exceeds 1,000 rows or 32 columns")
             }
-            let digest = SHA256.hash(data: file.data).map { String(format: "%02x", $0) }.joined()
+            let digest = FixedText.hex(SHA256.hash(data: file.data))
             return try AnalysisAttachment(
                 raw: workbookScenarioAttachment(
                     workbook, id: makeWorkbookID(), fileName: file.name, importedAt: importedAt, sha256: digest))
@@ -106,7 +106,7 @@ public enum AnalysisInterchange {
                     inferType(body.map { $0.indices.contains(index) ? $0[index] : "" })
                 ))
         }
-        let sha256 = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        let sha256 = FixedText.hex(SHA256.hash(data: Data(text.utf8)))
         let rows: [TaxValue] = body.map { record in
             var row: [String: TaxValue] = [:]
             for (index, column) in columns.enumerated() {
@@ -151,6 +151,25 @@ public enum AnalysisInterchange {
             return String(normalized.prefix(64))
         }
         return "column_\(index + 1)"
+    }
+
+    /// The scenario ids of a workbook's columns. A run accepts only a lowercase letter followed by
+    /// lowercase letters, digits and `_`, so `account.institution` becomes `account_institution`; an
+    /// id that fits stays as it is, and two columns never share one.
+    static func workbookColumnIDs(_ columns: [String]) -> [String] {
+        let fitting = columns.filter { $0.range(of: "^[a-z][a-z0-9_]{0,63}$", options: .regularExpression) != nil }
+        var taken = Set(fitting)
+        return columns.enumerated().map { index, column in
+            if fitting.contains(column) { return column }
+            let base = columnID(column, index: index)
+            var id = base
+            var number = 2
+            while !taken.insert(id).inserted {
+                id = base.prefix(60) + "_\(number)"
+                number += 1
+            }
+            return id
+        }
     }
 
     private static func inferType(_ values: [String]) -> String {
@@ -213,10 +232,13 @@ public enum AnalysisInterchange {
             guard parts.count <= 2 else { return false }
             return parts.enumerated().allSatisfy { offset, part in
                 let digits = offset == 0 && part.hasPrefix("-") ? part.dropFirst() : part
+                // A run refuses a leading zero in a number: a column of codes such as 007 is text.
+                if offset == 0, digits.count > 1, digits.hasPrefix("0") { return false }
                 return !digits.isEmpty && digits.unicodeScalars.allSatisfy { $0.value >= 0x30 && $0.value <= 0x39 }
             }
         }
-        let columns: [TaxValue] = imported.columns.map { column in
+        let ids = workbookColumnIDs(imported.columns)
+        let columns: [TaxValue] = zip(imported.columns, ids).map { column, id in
             let values = imported.rows.compactMap { row -> WorkbookCell? in
                 guard let cell = row[column], cell != .null else { return nil }
                 return cell
@@ -238,18 +260,21 @@ public enum AnalysisInterchange {
             } else {
                 type = "string"
             }
-            return .object(["id": .string(column), "label": .string(column), "type": .string(type)])
+            return .object([
+                "id": .string(id), "label": .string(column.isEmpty ? id : column), "type": .string(type),
+            ])
         }
         let rows: [TaxValue] = imported.rows.map { row in
-            .object(
-                row.mapValues { (cell: WorkbookCell) -> TaxValue in
-                    switch cell {
-                    case .null: return .null
-                    case .bool(let flag): return .bool(flag)
-                    case .number(let number): return JSNumber.decimal(number).map(TaxValue.number) ?? .null
-                    case .string(let value): return .string(value)
-                    }
-                })
+            var cells: [String: TaxValue] = [:]
+            for (column, id) in zip(imported.columns, ids) {
+                switch row[column] {
+                case nil, .null?: cells[id] = .null
+                case .bool(let flag)?: cells[id] = .bool(flag)
+                case .number(let number)?: cells[id] = JSNumber.decimal(number).map(TaxValue.number) ?? .null
+                case .string(let value)?: cells[id] = .string(value)
+                }
+            }
+            return .object(cells)
         }
         return .object([
             "id": .string(id), "fileName": .string(fileName), "importedAt": .string(importedAt),
@@ -339,7 +364,8 @@ public enum AnalysisInterchange {
         let windowLabel: String
         if window?["kind"]?.stringValue == "truncated" {
             windowLabel = "truncated:\(window?["reason"]?.coercedText() ?? "undefined")"
-        } else if window?["hasMore"]?.boolValue == true {
+        } else if window?["hasMore"]?.boolValue == true || (window?["offset"]?.doubleValue ?? 0) > 0 {
+            // The last page is one page too: the pages before it are not in the file.
             windowLabel =
                 "page:\(window?["offset"]?.coercedText() ?? "undefined"):\(window?["returnedRows"]?.coercedText() ?? "undefined")"
         } else {

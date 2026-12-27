@@ -39,6 +39,22 @@ public struct SettingsWriteError: Error, Equatable, LocalizedError, Sendable {
     }
 
     public var errorDescription: String? { message }
+
+    /// Waits for the write before in the same key's queue. Its failure stops the queue until a
+    /// reload (ADR-173): the stored value is unknown or another's. Only a write that certainly
+    /// stored nothing lets the next one through: the database was closed for a backup, or the
+    /// value was refused as invalid before anything was written.
+    static func follow<Value: Sendable>(_ previous: Task<Value, any Error>?) async throws {
+        do {
+            _ = try await previous?.value
+        } catch APIError.backendUnavailable {
+            // lint:allow discarded-error the caller of that write got the error
+        } catch DomainError.validation {
+            // lint:allow discarded-error the caller of that write got the error
+        } catch APIError.client(let refusal) where refusal.code == .validationError {
+            // lint:allow discarded-error the caller of that write got the error
+        }
+    }
 }
 
 /// `readSettingsResponse`: the API wraps values as `{ ok, data: { key, value, expected } }`
@@ -87,12 +103,13 @@ public actor SettingsWriter {
     }
 
     /// A rejected or unacknowledged write poisons this key's queue until app reload,
-    /// matching Electron: a later edit cannot silently retry unknown durable state.
+    /// matching Electron: a later edit cannot silently retry unknown durable state. A write
+    /// the closed database never received does not (`SettingsWriteError.follow`).
     public func save(_ key: SettingKey, value: JSONValue, baseURL: URL) async throws -> JSONValue {
         try await awaitPermission()
         let previous = pending[key]
         let task = Task {
-            _ = try await previous?.value
+            try await SettingsWriteError.follow(previous)
             return try await self.write(key, value: value, baseURL: baseURL)
         }
         pending[key] = task

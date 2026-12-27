@@ -43,19 +43,23 @@ struct AnalysisResultPivot: View {
                     accessibilityLabel: strings.t(.analysisExtPivotFilterField), expands: true)
                 ForEach(Array(config.filters.enumerated()), id: \.offset) { index, filter in
                     HStack {
-                        TextField(
-                            fieldLabel(filter.fieldId),
-                            text: Binding(
-                                get: {
-                                    filter.value == .null || filter.value == nil
-                                        ? "" : AnalysisPresentation.rawText(filter.value)
-                                },
-                                set: { text in
-                                    guard model.pivotConfig.filters.indices.contains(index) else { return }
-                                    model.pivotConfig.filters[index].value =
-                                        dataset.fields.first { $0.id == filter.fieldId }?.type == "boolean"
-                                        ? .bool(text == "true") : .string(text)
-                                }))
+                        let value = Binding(
+                            get: {
+                                filter.value == .null || filter.value == nil
+                                    ? "" : AnalysisPresentation.rawText(filter.value)
+                            },
+                            set: { (text: String) in
+                                guard model.pivotConfig.filters.indices.contains(index) else { return }
+                                model.pivotConfig.filters[index].value =
+                                    dataset.fields.first { $0.id == filter.fieldId }?.type == "boolean"
+                                    ? .bool(text == "true") : .string(text)
+                            })
+                        if model.isNumberFilter(filter) {
+                            AnalysisNumberField(
+                                title: fieldLabel(filter.fieldId), value: value, format: shell.settings.numberFormat)
+                        } else {
+                            TextField(fieldLabel(filter.fieldId), text: value)
+                        }
                         Button(strings.t(.analysisExtRemove)) { model.pivotConfig.filters.remove(at: index) }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     }

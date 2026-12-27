@@ -462,6 +462,11 @@ public struct PortfolioImportBatch: Decodable, Equatable, Sendable, Identifiable
         self.rowsError = rowsError
         self.customConfig = customConfig
     }
+
+    /// The badge of the status, the same words as in the bank import history.
+    public var statusKey: String { "importHistory.status.\(status.rawValue)" }
+    /// Resume review: only a parked batch.
+    public var canResumeReview: Bool { status == .awaitingReview }
     public var canRollback: Bool { [.complete, .completeWithErrors].contains(status) }
     public init(from decoder: any Decoder) throws {
         let value = try TaxValue(from: decoder)

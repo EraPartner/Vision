@@ -119,7 +119,12 @@ public struct AnalysisInterchangeView: View {
                         }.fontWeight(.medium)
                         ForEach(Array(attachment.rows.prefix(5).enumerated()), id: \.offset) { _, row in
                             GridRow {
-                                ForEach(attachment.columns) { Text(verbatim: AnalysisPresentation.rawText(row[$0.id])) }
+                                ForEach(attachment.columns) { column in
+                                    Text(
+                                        verbatim: AnalysisPresentation.format(
+                                            value: row[column.id], type: column.type, id: column.id,
+                                            numberFormat: shell.settings.numberFormat.rawValue, mode: .raw))
+                                }
                             }
                         }
                     }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 8)

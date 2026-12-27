@@ -9,6 +9,8 @@ import Observation
 public final class PlannedLinkModel: Identifiable {
     /// The query-key debounce of the dialog.
     public static let debounce: Duration = .milliseconds(250)
+    /// The dialog asks for this many of the newest transactions.
+    public nonisolated static let candidateLimit = 50
 
     public let payment: PlannedPayment
     public nonisolated var id: PlannedTransactionID { payment.id }
@@ -20,12 +22,17 @@ public final class PlannedLinkModel: Identifiable {
     public private(set) var toleranceInput = "5"
     /// The last answer; it stays while a newer request runs (`keepPreviousData`).
     public private(set) var candidates: [OpenAPI.Transaction] = []
+    /// The last request failed: there is no list to choose from.
+    public private(set) var loadError: String?
+    /// The list is full, so an older match can be missing from it.
+    public var isLimited: Bool { candidates.count >= Self.candidateLimit }
     /// No answer yet (`isLoading`).
     public private(set) var isLoading = true
     public private(set) var selectedTransactionId: TransactionID?
     /// Link and mark as paid is running.
     public internal(set) var isExecuting = false
 
+    @ObservationIgnored private let numberFormat: NumberFormat
     @ObservationIgnored private let service: any PlannedEditingService
     @ObservationIgnored private let pickers: any PickerDataService
     @ObservationIgnored private var inFlight: (key: PlannedLinkQuery, task: Task<Void, Never>)?
@@ -34,9 +41,11 @@ public final class PlannedLinkModel: Identifiable {
     @ObservationIgnored private var clusterResolved = false
 
     public init(
-        payment: PlannedPayment, service: any PlannedEditingService, pickers: any PickerDataService, calendar: Calendar
+        payment: PlannedPayment, service: any PlannedEditingService, pickers: any PickerDataService, calendar: Calendar,
+        numberFormat: NumberFormat = NativeAppSettings.defaults.numberFormat
     ) {
         self.payment = payment
+        self.numberFormat = numberFormat
         self.service = service
         self.pickers = pickers
         var filters = PlannedLinkQuery()
@@ -87,11 +96,19 @@ public final class PlannedLinkModel: Identifiable {
         let query = filters
         let service = service
         let task = Task { [weak self] in
-            let answer = try? await service.linkCandidates(query)
+            let answer: Result<[OpenAPI.Transaction], any Error>
+            do { answer = .success(try await service.linkCandidates(query)) } catch { answer = .failure(error) }
             guard let self, self.filters.requestKey == key else { return }
-            if let answer {
-                self.candidates = answer
+            switch answer {
+            case .success(let rows):
+                self.candidates = rows
                 self.loadedKey = key
+                self.loadError = nil
+            case .failure(let error):
+                // The rows of the earlier filters do not answer these.
+                self.candidates = []
+                self.loadedKey = nil
+                self.loadError = error.localizedDescription
             }
             self.isLoading = false
         }
@@ -157,12 +174,19 @@ public final class PlannedLinkModel: Identifiable {
                 let matches =
                     (transaction.memo ?? "").lowercased().contains(query)
                     || (transaction.recipientName ?? "").lowercased().contains(query)
-                    || VisionFormat.plain(transaction.amount).contains(query)
+                    || amountMatches(transaction.amount, query: query)
                 if !matches { return false }
             }
             if filters.matchAmount && abs(abs(transaction.amount) - planned) > tolerance { return false }
             return true
         }
+    }
+
+    /// The amount as the row shows it, as a plain number, or the same number typed another way.
+    private func amountMatches(_ amount: Decimal, query: String) -> Bool {
+        if VisionFormat.plain(amount).contains(query) { return true }
+        if VisionFormat.decimal(abs(amount), fractionDigits: 2, locale: numberFormat.locale).contains(query) { return true }
+        return LocaleNumber.parse(query, format: numberFormat).map { abs($0) == abs(amount) } ?? false
     }
 
     public func select(_ transactionId: TransactionID?) {

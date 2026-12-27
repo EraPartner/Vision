@@ -5,6 +5,7 @@
     "spouseProfessionalIncome": 1.5,
     "householdGrossIncome": 1.5,
     "employeeSocialSecurity": 1.5,
+    "selfEmployedContributions": 1.5,
     "specialSocialSecurityContribution": 1.5,
     "personalExemptionAmount": 1.5,
     "netIncomeAfterSS": 1.5,

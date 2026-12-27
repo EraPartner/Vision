@@ -43,11 +43,11 @@ enum CashflowForecast {
         var all: [String] = []
         var future: [String] = []
         for day in 1...daysInMonth {
-            let iso = String(format: "%04d-%02d-%02d", year, month, day)
+            let iso = FixedText.day(year, month, day)
             all.append(iso)
             if day > todayDay { future.append(iso) }
         }
-        return (all, future, todayDay, daysInMonth, String(format: "%04d-%02d", year, month))
+        return (all, future, todayDay, daysInMonth, FixedText.month(year, month))
     }
 
     /// `now()` in milliseconds through the database's wall clock (the frozen clock of a
@@ -432,8 +432,10 @@ enum CashflowForecast {
             inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
         let backtest = try ForecastBacktest.walkForward(
             history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
-        for result in backtest {
-            try recordAccuracy(session, methodId: result.id, asOfMonth: yyyymm, result: result)
+        try session.transaction {
+            for result in backtest {
+                try recordAccuracy(session, methodId: result.id, asOfMonth: yyyymm, result: result)
+            }
         }
 
         var payload = WireObject()

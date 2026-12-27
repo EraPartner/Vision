@@ -68,6 +68,12 @@ struct TransactionsTableCard: View {
     }
 
     private var card: some View {
+        cardContent
+            // A match on a later page is found (A17-3).
+            .task(id: model.columnFilters) { await model.fillNarrowed() }
+    }
+
+    private var cardContent: some View {
         AdminCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // VirtualDataTable's `actions`: a `CardHeader` row (`justify-end`, `flex-wrap
@@ -80,12 +86,16 @@ struct TransactionsTableCard: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
                 }
-                if toolbarInline && !inlineFits {
-                    TransactionsToolbar(model: model, strings: strings)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
+                // Scopes of their own: both read the search text, so a typed character draws them
+                // and not the table under them.
+                ObservationScope {
+                    if toolbarInline && !inlineFits {
+                        TransactionsToolbar(model: model, strings: strings)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                    }
                 }
-                searchBar
+                ObservationScope { searchBar }
                     .zIndex(1)
                 if !model.columnFilters.isEmpty { chips }
                 // The web table keeps its columns' widths and scrolls sideways inside the card when
@@ -561,8 +571,8 @@ struct TransactionRowView: View, Equatable {
     let isEditing: Bool
     let checked: Bool
     var focusedRow: FocusState<TransactionID?>.Binding
-    @State private var hovered = false
-    @FocusState private var editFocused: Bool
+    /// Whether the pointer is over the row. Only the Edit button reads it.
+    @State private var pointer = HoverFlag()
     @Environment(\.visionTheme) private var theme
 
     /// What a row draws from its inputs. The model and shell are the same for every row of a
@@ -631,7 +641,9 @@ struct TransactionRowView: View, Equatable {
         .rowHoverBand()
         .contentShape(Rectangle())
         .opacity(row.isActive ? 1 : 0.74)
-        .onHover { hovered = $0 }
+        .onHover { inside in
+            if pointer.inside != inside { pointer.inside = inside }
+        }
         .onTapGesture(count: 2) {
             guard !isEditing else { return }
             model.startEditing(row)
@@ -907,17 +919,10 @@ struct TransactionRowView: View, Equatable {
                 .accessibilityLabel("\(strings.t(.ariaCancel)): \(label)")
             }
         } else {
-            Button {
-                model.startEditing(row)
-            } label: {
-                Image(systemName: "pencil")
-            }
-            .buttonStyle(.vision(.ghost, size: .iconXs))
-            .focused($editFocused)
-            .foregroundStyle(theme.secondaryLabel)
-            .opacity(hovered || editFocused || isSelected || focusedRow.wrappedValue == row.id ? 1 : 0.48)
-            .visionTooltip("\(strings.t(.ariaEdit)): \(label)")
-            .accessibilityLabel("\(strings.t(.ariaEdit)): \(label)")
+            TransactionEditButton(
+                rowId: row.id, label: "\(strings.t(.ariaEdit)): \(label)", isSelected: isSelected, pointer: pointer,
+                focusedRow: focusedRow
+            ) { model.startEditing(row) }
         }
     }
 
@@ -982,6 +987,31 @@ struct TransactionRowView: View, Equatable {
         } label: {
             Label(strings.t(.contextMenuDelete), systemImage: "trash")
         }
+    }
+}
+
+/// A row's pencil, which strengthens under the pointer and with the focus. Both are read here, so a
+/// pointer moving over the rows, or the arrow keys, redraw this button and not the cells of the row.
+private struct TransactionEditButton: View {
+    let rowId: TransactionID
+    let label: String
+    let isSelected: Bool
+    let pointer: HoverFlag
+    var focusedRow: FocusState<TransactionID?>.Binding
+    let edit: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        Button(action: edit) {
+            Image(systemName: "pencil")
+        }
+        .buttonStyle(.vision(.ghost, size: .iconXs))
+        .focused($focused)
+        .foregroundStyle(theme.secondaryLabel)
+        .opacity(pointer.inside || focused || isSelected || focusedRow.wrappedValue == rowId ? 1 : 0.48)
+        .visionTooltip(label)
+        .accessibilityLabel(label)
     }
 }
 

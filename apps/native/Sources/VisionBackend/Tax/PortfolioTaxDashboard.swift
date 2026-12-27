@@ -8,7 +8,7 @@ import VisionNativeCore
 enum PortfolioTaxDashboard {
     /// `MaybeConvertFn`: the amount in the dashboard currency, `nil` when no rate is known.
     typealias Convert = (Double, String?) -> Double?
-    private typealias Converted = (Double, String?) -> Double
+    typealias Converted = (Double, String?) -> Double
 
     /// `UnconvertedFigures`.
     private final class Missing {
@@ -90,8 +90,10 @@ enum PortfolioTaxDashboard {
             try PrecisionDecimal(amount).times(PrecisionDecimal(parameters.rate)), try PrecisionDecimal(parameters.cap * euro))
     }
 
-    /// `recordedSellTob(inv, txn, taxTable, convert, cgtActive)`.
-    private static func recordedSellExchangeTax(
+    /// `recordedSellTob(inv, txn, taxTable, convert, cgtActive)`: the exchange tax in the taxes
+    /// recorded on a sale. `investment` holds the asset class and the `etfStructure` chosen for
+    /// it; the tax report splits a sale by the same rule.
+    static func recordedSellExchangeTax(
         _ investment: WireObject, _ transaction: WireObject, _ table: BelgianTaxTable, _ convert: Converted,
         gainsTaxActive: Bool, euro: Double
     ) throws -> Double {
@@ -147,6 +149,8 @@ enum PortfolioTaxDashboard {
             missing.figures.formUnion(["estimates", "dividend", "totals"])
             euro = 1
         }
+        // The income tax is a euro amount too; without a rate it is left out, not shown 1:1.
+        let incomeTax = convert(totalPIT, "EUR") ?? 0
         let adjustments = adjustments?.objectValue ?? WireObject()
         let classifications = classifications?.objectValue ?? WireObject()
         let yearText = NumberText.text(year)
@@ -359,8 +363,10 @@ enum PortfolioTaxDashboard {
             }
         }
         let convertAccount = converter("estimates.tacrEstimate")
+        // A property or a savings account is not in a securities account.
         let accountValue = try sum(
-            summaries.map { convertAccount(Self.number($0["currentValue"]), $0.text("currency")) })
+            summaries.filter { !untaxed.contains($0.text("assetClass") ?? "") }
+                .map { convertAccount(Self.number($0["currentValue"]), $0.text("currency")) })
         let accountTax =
             accountValue.lt(try PrecisionDecimal(table.securitiesAccountTaxThreshold * euro))
             ? 0 : accountValue.times(try PrecisionDecimal(table.securitiesAccountTaxRate)).toNumber
@@ -433,7 +439,7 @@ enum PortfolioTaxDashboard {
                     ("totalRealizedGain", number(totalRealizedGain)),
                     ("totalUnrealizedGain", number(totalUnrealizedGain)),
                     ("effectiveTaxRate", number(totalRealizedGain > 0 ? (totalTaxes / totalRealizedGain) * 100 : 0)),
-                    ("totalPIT", number(totalPIT)), ("portfolioTaxesPlusPIT", number(totalPIT + totalTaxes)),
+                    ("totalPIT", number(incomeTax)), ("portfolioTaxesPlusPIT", number(incomeTax + totalTaxes)),
                 ])
             ),
             (

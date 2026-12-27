@@ -169,7 +169,7 @@ struct FinancialInspector: View {
             Divider()
             if let id = row.accountId { accountLink(id, name: row.bank) }
             if let peer = row.transferPeerId {
-                link(strings.t(.inspectionPeer), .transactions(.init(selection: peer)))
+                link(strings.t(.inspectionPeer), TransactionsModel.destination(peer))
             }
             LinkedPlannedPayments(shell: shell, transactionID: row.id)
             worthLink
@@ -181,7 +181,7 @@ struct FinancialInspector: View {
             Divider()
             if let id = payment.wire.accountId { accountLink(id, name: payment.wire.bankAccount) }
             if let id = payment.executedTransactionId {
-                link(strings.t(.inspectionExecution), .transactions(.init(selection: id)))
+                link(strings.t(.inspectionExecution), TransactionsModel.destination(id, label: payment.name))
             } else if let id = payment.wire.accountId {
                 link(strings.t(.navTransactions), .transactions(.init(filters: Self.filters(id))))
             }

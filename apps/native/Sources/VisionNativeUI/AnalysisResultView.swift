@@ -54,6 +54,7 @@ public struct AnalysisResultView: View {
                         AnalysisResultTable(
                             result: result, datasets: model.datasets, shell: shell,
                             onSort: model.mode == .visual ? { id in Task { await model.sort(by: id) } } : nil,
+                            sortable: model.sortableColumns,
                             sort: model.mode == .visual ? model.plan.orderBy.first : nil,
                             onDrill: model.mode == .visual && !model.queryOutdated
                                 ? { row in Task { await model.drill(row: row) } } : nil)
@@ -67,11 +68,11 @@ public struct AnalysisResultView: View {
                             .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             Button(strings.t(.analysisPrevious)) {
-                                Task { _ = await model.run(offset: max(0, model.offset - model.plan.limit)) }
+                                Task { await model.turnPage(forward: false) }
                             }
                             .disabled(model.offset == 0 || model.activeRequest != nil)
                             Button(strings.t(.analysisNext)) {
-                                Task { _ = await model.run(offset: model.offset + model.plan.limit) }
+                                Task { await model.turnPage(forward: true) }
                             }
                             .disabled(
                                 result.window.kind != .page || result.window.hasMore != true

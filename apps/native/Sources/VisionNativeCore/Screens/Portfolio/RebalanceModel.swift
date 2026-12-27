@@ -25,6 +25,8 @@ public final class RebalanceModel {
     public var deletingPlan: RebalancePlan?
     public private(set) var currency = PortfolioCurrency.eur
     public private(set) var numberFormat: NumberFormat = .eu
+    /// The currency the typed cap and reserve floor are in; `nil` before the first load.
+    @ObservationIgnored private var draftCurrency: CurrencyCode?
     public var availableCash: Decimal { inputs?.availableCash ?? 0 }
     public var showEditor: Bool { draft.preset == nil }
     public var hasValidRows: Bool { !RebalanceForm.weights(draft.rows, format: numberFormat).isEmpty }
@@ -93,7 +95,29 @@ public final class RebalanceModel {
         async let inputs: Void = loadInputs(force: force)
         async let plans: Void = loadPlans(force: force)
         _ = await (inputs, plans)
+        await convertDraftAmounts()
         hydratePlan()
+    }
+    /// The typed cap and reserve floor carry no currency of their own: after a change of the
+    /// screen's currency they are converted, or emptied when a stored rate is missing.
+    private func convertDraftAmounts() async {
+        let target = currency
+        guard let from = draftCurrency, from != target else {
+            draftCurrency = target
+            return
+        }
+        if ratesToEur[from] == nil || ratesToEur[target] == nil {
+            let rates = (try? await service.ratesToEur()) ?? [:]
+            guard draftCurrency == from, currency == target else { return }
+            ratesToEur = rates
+        }
+        draftCurrency = target
+        func converted(_ text: String) -> String {
+            guard let amount = LocaleNumber.parse(text, format: numberFormat), !amount.isZero else { return text }
+            return LocaleNumber.editable(self.converted(amount, from: from), format: numberFormat)
+        }
+        if draft.capEnabled { updateDraft { $0.cap = converted($0.cap) } }
+        setReserveFloor(converted(reserveFloor))
     }
     public func setReserveFloor(_ value: String) {
         guard reserveFloor != value else { return }
@@ -246,9 +270,9 @@ public final class RebalanceModel {
         let held = heldCap
         let cap =
             held?.amount
-            ?? (draft.capEnabled ? RebalanceForm.cap(draft.cap, available: availableCash, format: numberFormat) : nil)
+            ?? (draft.capEnabled ? RebalanceForm.enteredCap(draft.cap, format: numberFormat) : nil)
         let plan = RebalancePlan(
-            id: id, name: name, targetWeights: weights, cashCap: cap, cashCapCurrency: held?.currency ?? currency,
+            id: id, name: name, targetWeights: weights, cashCap: cap, cashCapCurrency: held?.currency ?? draftCurrency ?? currency,
             preserving: previous?.storedValue)
         let next = previous == nil ? plans + [plan] : plans.map { $0.id == id ? plan : $0 }
         cancelPlansRead()
@@ -418,8 +442,11 @@ public final class RebalanceModel {
     func displayedCap(of plan: RebalancePlan) -> Decimal? {
         guard let cap = plan.cashCap else { return nil }
         guard let saved = plan.cashCapCurrency, saved != currency else { return cap }
-        guard let from = ratesToEur[saved], let to = ratesToEur[currency], to > 0 else { return nil }
-        var converted = cap * from / to
+        return converted(cap, from: saved)
+    }
+    private func converted(_ amount: Decimal, from source: CurrencyCode) -> Decimal? {
+        guard let from = ratesToEur[source], let to = ratesToEur[currency], to > 0 else { return nil }
+        var converted = amount * from / to
         var rounded = Decimal()
         NSDecimalRound(&rounded, &converted, 2, .plain)
         return rounded

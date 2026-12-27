@@ -30,6 +30,8 @@ struct BelgianTaxCalculation: Sendable {
     let spouseProfessionalIncome: Double
     let householdGrossIncome: Double
     let employeeSocialSecurity: Double
+    /// Only the wire form and the breakdown show it.
+    let selfEmployedContributions: Double
     let specialSocialSecurityContribution: Double
     let personalExemptionAmount: Double
     let netIncomeAfterSS: Double
@@ -103,19 +105,12 @@ struct BelgianTaxCalculation: Sendable {
         }
         let householdGross = gross + spouseIncome + lineNetAmounts
         let employeeSS = TaxMath.sum(all, \.employeeSocialSecurity)
-        let netAfterSS = gross - employeeSS
+        let contributions = TaxMath.sum(all, \.socialContributionsPaid)
+        let netAfterSS = gross - employeeSS - contributions
         let expenses = TaxMath.sum(all, \.professionalExpenses)
         let otherDeductions = TaxMath.sum(all, \.alimonyDeduction)
         let unionDues = TaxMath.sum(all, \.unionDuesApplied)
-        let lineTaxable = lines.map { partner -> Double in
-            let netAmount = TaxMath.sum(
-                partner.activities.filter { $0.kind == .netProfessionalAmount }, \.netProfessionalIncome)
-            return netAmount > 0
-                ? TaxMath.clampAtZero(
-                    partner.netProfessionalIncome - netAmount + partner.otherTaxableIncome - partner.alimonyDeduction)
-                : partner.taxableIncomeBeforeQuotient
-        }
-        let taxableIncome = TaxMath.sum(lineTaxable) { $0 }
+        let taxableIncome = TaxMath.sum(lines, \.taxableIncomeBeforeQuotient)
         let bracketTax = all.reduce(BracketTax()) { $0 + $1.bracketTax }
         let exemptionBenefit = TaxMath.sum(all, \.exemptionBenefit)
         let appliedCredits = TaxMath.sum(all, \.reductionsApplied)
@@ -128,11 +123,12 @@ struct BelgianTaxCalculation: Sendable {
         let specialSS = result.csss.total
         let propertyTax = result.propertyTaxEstimate
         let totalPIT = Self.totalPIT(result)
-        let burden = totalPIT + employeeSS + specialSS + propertyTax
+        let burden = totalPIT + employeeSS + contributions + specialSS + propertyTax
         let effectiveRate = householdGross > 0 ? (burden / householdGross) * 100 : 0
         var marginalRate = table.brackets[0].rate * 100
-        for taxable in lineTaxable {
-            marginalRate = TaxMath.max(marginalRate, PersonalIncomeTax.marginalRate(taxable, table.brackets))
+        for partner in lines {
+            marginalRate = TaxMath.max(
+                marginalRate, PersonalIncomeTax.marginalRate(partner.taxableIncomeBeforeQuotient, table.brackets))
         }
         let netTakeHome = householdGross - burden
         let quotientTransfer = result.quotient.applied ? result.quotient.transfer : 0
@@ -150,6 +146,7 @@ struct BelgianTaxCalculation: Sendable {
         if spouseIncome > 0 { breakdown.append(Self.row("Spouse professional income", spouseIncome)) }
         if lineNetAmounts > 0 { breakdown.append(Self.row("Net professional amount", lineNetAmounts)) }
         breakdown.append(Self.row("Employee Social Security", -employeeSS, rate: table.employeeSSRate * 100))
+        if contributions > 0 { breakdown.append(Self.row("Self-employed social contributions", -contributions)) }
         breakdown.append(Self.row("Net after Social Security", netAfterSS))
         breakdown.append(Self.row("Professional Expenses Deduction", -expenses))
         if household.partners.contains(where: { TaxMath.isNonZero($0.alimonyPaid) }) {
@@ -195,6 +192,7 @@ struct BelgianTaxCalculation: Sendable {
         self.spouseProfessionalIncome = spouseIncome
         self.householdGrossIncome = householdGross
         self.employeeSocialSecurity = employeeSS
+        self.selfEmployedContributions = contributions
         self.specialSocialSecurityContribution = specialSS
         self.personalExemptionAmount = TaxMath.sum(lines) { $0.exemption.ownTotal }
         self.netIncomeAfterSS = netAfterSS
@@ -283,6 +281,10 @@ struct BelgianTaxCalculation: Sendable {
             ("grossIncome", number(grossIncome)), ("spouseProfessionalIncome", number(spouseProfessionalIncome)),
             ("householdGrossIncome", number(householdGrossIncome)),
             ("employeeSocialSecurity", number(employeeSocialSecurity)),
+            (
+                "selfEmployedContributions",
+                selfEmployedContributions > 0 ? number(selfEmployedContributions) : nil
+            ),
             ("specialSocialSecurityContribution", number(specialSocialSecurityContribution)),
             ("personalExemptionAmount", number(personalExemptionAmount)),
             ("netIncomeAfterSS", number(netIncomeAfterSS)),

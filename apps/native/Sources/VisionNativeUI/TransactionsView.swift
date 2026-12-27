@@ -57,11 +57,16 @@ public struct TransactionsView: View {
         .task { await model.loadAllAccounts() }
         .task { await model.refreshNeedsCategoryCount() }
         .task { await model.loadColumnVisibility() }
-        // `useDebounce(search, SEARCH_DEBOUNCE_MS)`.
-        .task(id: model.searchText) {
-            try? await Task.sleep(for: PickerDataModel.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await model.commitSearch()
+        // `useDebounce(search, SEARCH_DEBOUNCE_MS)`, in a scope of its own: a typed character
+        // restarts the wait and does not run the page.
+        .background {
+            ObservationScope {
+                Color.clear.task(id: model.searchText) {
+                    try? await Task.sleep(for: PickerDataModel.searchDebounce)
+                    guard !Task.isCancelled else { return }
+                    await model.commitSearch()
+                }
+            }
         }
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {

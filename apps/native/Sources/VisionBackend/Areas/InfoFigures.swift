@@ -195,9 +195,14 @@ enum InfoFiguresArea {
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
-    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
+    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary. A
+    /// holding without a quote or an exchange rate has no value or return: it is left out.
     static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) throws -> [PortfolioPerformanceBreakdown] {
-        try live.summaries.map { summary in
+        try breakdown(live.summaries.filter { !$0.valuationUnavailable })
+    }
+
+    static func breakdown(_ summaries: [PortfolioSummaryResponse.Summary]) throws -> [PortfolioPerformanceBreakdown] {
+        try summaries.map { summary in
             PortfolioPerformanceBreakdown(
                 id: summary.identity.id, name: summary.identity.name, symbol: summary.identity.symbol,
                 assetClass: .init(rawValue: summary.assetClass),

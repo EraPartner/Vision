@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quit = QuitSequence()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // What a crash or a forced quit left behind.
+        TransactionAttachmentsModel.removePreviewCopies()
         shell.start()
         // Off unless the VisionPerfRun default is set: one UserDefaults read.
         PerfRun.startIfRequested(shell: shell)

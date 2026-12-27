@@ -534,11 +534,13 @@ enum PortfolioSummaryResponse {
             currentPrice: round(conv(decimal(nativeCurrentPrice))), totalSellProceeds: round(cv.totalSellProceeds),
             avgCostBasis: avgCost, fullyAssigned: partitioned.fullyAssigned, oversold: core.oversold,
             contributions: contributions)
-        /// Marks the holding as not valued: the totals leave it out.
-        func leaveOut() {
+        /// Marks the holding as not valued: the totals leave it out, and its figures are 0,
+        /// also for the readers of this struct (report, rebalancing, forecast, tax).
+        func leaveOut(_ figures: [WritableKeyPath<Summary, Double>]) {
             out.valuationUnavailable = true
             out.exactCurrentValue = .zero
             out.unrealizedGainPercent = nil
+            for figure in figures { out[keyPath: figure] = 0 }
             // Its account rows carry no figures either, so broker subtotals and the summary's
             // account totals leave it out too, while its accounts stay listed.
             out.contributions = contributions.map {
@@ -554,13 +556,13 @@ enum PortfolioSummaryResponse {
         if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
             rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
         {
-            leaveOut()
+            leaveOut(Summary.quotedFigures)
             out.nativeCurrentValue = nil
         }
         // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
         // every converted figure is left out, and the holding says why. Swift only.
         if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
-            leaveOut()
+            leaveOut(Summary.convertedFigures)
             out.usedFallbackRate = false
             out.rateUnavailable = true
         }

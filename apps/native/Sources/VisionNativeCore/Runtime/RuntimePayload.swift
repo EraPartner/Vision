@@ -253,7 +253,7 @@ public enum RuntimePayload {
     ) throws -> (entries: Int, mode: RuntimeVerificationMode) {
         let root = PathUtilities.normalize(runtimeRoot)
         let manifestBytes = try readManifestBytes(root, fileSystem: fileSystem)
-        let manifestSha256 = SHA256.hash(data: manifestBytes).map { String(format: "%02x", $0) }.joined()
+        let manifestSha256 = FixedText.hex(SHA256.hash(data: manifestBytes))
         let manifest = try parseManifest(manifestBytes)
 
         let markerData = try? fileSystem.readIfPresent(markerPath)

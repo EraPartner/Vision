@@ -417,9 +417,18 @@ enum RecipientsFixture {
         let kbc = try #require(model.rows?.first)
         model.startEditing(kbc)
         #expect(model.editing == PayeeRowEdit(id: 1, name: "KBC", notes: ""))
-        model.editing?.name = "KBC Bank"
+        #expect(model.editingId == 1)
+        // Without a name the row stays open and says so (A04-13).
+        model.editing?.name = " "
+        await model.saveEditing()
+        #expect(model.editing?.name == " ")
+        #expect(model.notice?.key == "form.nameRequired")
+        #expect(await service.bodies.isEmpty)
+        // The rows watch the id alone, so typing redraws the edited fields only.
+        #expect(!isObserved(reading: { _ = model.editingId }, when: { model.editing?.name = "KBC Bank" }))
         await model.saveEditing()
         #expect(model.editing == nil)
+        #expect(model.editingId == nil)
         #expect(await service.bodies == ["{\"is_active\":true,\"name\":\"KBC Bank\",\"notes\":\"\"}"])
         #expect(model.notice?.key == "recipients.updated")
         model.startEditing(kbc)

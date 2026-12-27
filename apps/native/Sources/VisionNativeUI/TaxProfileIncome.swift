@@ -77,6 +77,11 @@ extension TaxProfileSheet {
                 kind == .netProfessionalAmount
                     ? "tax.household.activity.netIncome" : "tax.profile.field.grossAnnualIncome",
                 path: path + [kind.incomeField])
+            if kind.paysOwnContributions {
+                number(
+                    "tax.household.activity.socialContributions", path: path + ["socialContributionsPaid"],
+                    optional: true, optionalBadge: true)
+            }
             HStack(alignment: .top) {
                 date("tax.household.activity.startDate", path: path + ["startDate"], optionalBadge: true)
                 date("tax.household.activity.endDate", path: path + ["endDate"], optionalBadge: true)

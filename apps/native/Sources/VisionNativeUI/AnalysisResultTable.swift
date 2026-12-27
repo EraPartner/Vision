@@ -8,6 +8,8 @@ struct AnalysisResultTable: View {
     /// Nil where the result cannot be re-sorted (SQL results, source-row drill-downs): the
     /// headers are then plain text instead of sort buttons that do nothing.
     var onSort: ((String) -> Void)? = nil
+    /// The columns the query can sort by.
+    var sortable: Set<String> = []
     /// The result's current order, for the header arrow.
     var sort: AnalysisOrder? = nil
     var onDrill: ((AnalysisRow) -> Void)? = nil
@@ -48,8 +50,10 @@ struct AnalysisResultTable: View {
                                         maxWidth: 300, alignment: .leading
                                     )
                                     .help(
-                                        AnalysisPresentation.rawText(
-                                            row[column.id] == .null ? .string("") : row[column.id])
+                                        AnalysisPresentation.format(
+                                            value: row[column.id] == .null ? .string("") : row[column.id],
+                                            type: column.type, id: column.id,
+                                            numberFormat: shell.settings.numberFormat.rawValue, mode: .raw)
                                     )
                                     .padding(.vertical, 9)
                                     .gridColumnAlignment(
@@ -90,7 +94,7 @@ struct AnalysisResultTable: View {
     }
     @ViewBuilder private func header(_ column: AnalysisColumn) -> some View {
         let active = sort?.id == column.id ? sort : nil
-        if let onSort {
+        if let onSort, sortable.contains(column.id) {
             Button {
                 onSort(column.id)
             } label: {

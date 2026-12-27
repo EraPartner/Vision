@@ -2,7 +2,7 @@
 title: Feature - AI Chat
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-24
 updated: 2026-11-03
 last_modified: 2026-11-03
 tags:
@@ -81,7 +81,8 @@ related_code:
 - Graceful offline handling when Ollama is unreachable.
 - Quick or detailed EN/NL investigations across Budgeting, Portfolio, and Research.
 - Structured facts, deterministic calculations, interpretations, gaps, conflicts, and evidence.
-- Local documents plus separately enabled public-provider or public-web research.
+- Local documents plus separately enabled public-provider research. The Swift app has no public web
+  search and says so.
 - Three concise privacy summaries show the local model boundary, research behavior, and local
   retention; expanded details explain the selected research and depth profiles.
 - A visible delete action removes the recoverable investigation.
@@ -111,7 +112,7 @@ keyboard-accessible disclosure retains the full model, research, and depth expla
 
 The primary footer groups investigation lifecycle actions.
 
-The optional investigation date range uses the shared themed date picker. Each bound can be cleared independently; selected dates are submitted as date-only `YYYY-MM-DD` values.
+The optional investigation date range uses the shared themed date picker. Each bound can be cleared independently; without an end the period runs to today, without a start from the first booking. selected dates are submitted as date-only `YYYY-MM-DD` values.
 
 ## Investigation resource profile
 
@@ -241,6 +242,14 @@ Tools are declared with JSON Schema params. Backend validates args before dispat
 - `getYearOverYearComparison(year, prevYear?)` — category-level spending YoY with pct change
 - `getUncategorisedTransactions(limit?)` — transactions missing a category assignment
 
+In the Swift app these tools count money as Statistics does. Each amount is converted at the stored
+rate of its own day into the display currency, and totals leave out transfers between own accounts,
+opening balances and balance corrections unless the setting `includeTransfers` counts them. A row
+stored in another currency also shows `originalAmount` and `originalCurrency`. Amounts without a
+stored rate are in no total; `meta.unconvertedCount` and `meta.unconvertedCurrencies` say so, also
+for the balance and cash-flow tools. The lists set `meta.truncated` when there are more rows than
+they return, and `getUncategorisedTransactions` returns the count of all of them as `meta.total`.
+
 ### Portfolio (6 tools)
 
 - `getPortfolioHoldings(assetClass?)` — canonical current holdings, including non-unit assets, in the configured reporting currency
@@ -249,6 +258,10 @@ Tools are declared with JSON Schema params. Backend validates args before dispat
 - `getAssetAllocation()` — canonical current-value allocation by asset class
 - `getUnrealizedGains(assetClass?)` — canonical unrealized gain against the remaining open-position basis after partial sales
 - `getBestWorstPerformers(from, to, topN?, assetClass?)` — compatibility-named ranking by `netIncome`, not price performance
+
+In the Swift app a holding without a price or an exchange rate stays in `getPortfolioHoldings` with
+`marketValue: null` and `valuationUnavailable: true`. The current-value tools name such holdings in
+`meta.unavailableHoldings`.
 
 ### Planned / Recurring (4 tools)
 
@@ -272,8 +285,8 @@ amount and currency, stays out of the totals, and is counted in `meta.unconverte
 
 - `getBankBalances()` — current balance per account + total net position
 - `getSpendingPace(period?: "monthly" | "yearly")` — current-month vs 6-month average, projected total; when yearly, multiplies 6-month average and projected total by 12
-- `getRecipientInsights(limit?, recipientId?)` — when recipientId is omitted, recipients ranked by frequency; when provided, filters to just that one recipient's stats (freq, totalSpend, totalIncome, avgSpend, lastDate)
-- `getRecurringDetected(minOccurrences?)` — auto-detected recurring patterns from transaction history (different from user-created planned transactions); minOccurrences default 3 (min 2, max 20); returns recipient, pattern, consistency%, occurrences, averageAmount, predictedNext, confidence, isAlreadyPlanned
+- `getRecipientInsights(limit?, recipientId?)` — when recipientId is omitted, recipients ranked by frequency; when provided, filters to just that one recipient's stats (freq, totalSpend, totalIncome, avgSpend, lastDate). In the Swift app a recipient counts with its aliases and `avgSpend` divides by the payments only
+- `getRecurringDetected(minOccurrences?)` — auto-detected recurring patterns from transaction history (different from user-created planned transactions); minOccurrences default 3 (min 3, max 20); returns recipient, direction (`income` or `expense`), pattern, consistency%, occurrences, averageAmount, predictedNext, confidence, isAlreadyPlanned
 - `getWatchlist(assetClass?)` — watchlist investments filtered by asset class
 - `getCategories(search?)` — all categories with IDs for LLM to resolve name→ID
 
@@ -338,7 +351,8 @@ amount and currency, stays out of the totals, and is counted in `meta.unconverte
 - **Conversation switch does not abort prior stream** — when user clicks a new conversation in the list, the sidebar updates `selectedId` via `setSelectedId` (which updates URL), but the prior conversation's stream **keeps running in the background**. The new conversation's message list renders clean because `useSendChatMessage(selectedId)` is keyed to the new `selectedId`.
 - **Ollama unreachable** — `GET /api/ai/status` returns `{ok: false}`; frontend shows one `OllamaStatusBanner` with a localized setup hint and guide link, without repeating the failure in the page header or exposing the raw connection error as primary UI copy; a fresh chat hides the unavailable composer and question starters. Existing transcript remains readable, and an active stream retains its cancellation control. Loading and ready states still appear in the header.
 - **Model not pulled** — Ollama returns 404 on chat request; surface "Model not installed. Run `ollama pull <model>` or pick another." in the banner.
-- **Context window overflow** — the service first applies the message-count ceiling, then admits history newest-first under an approximate character budget after reserving the system prompt and current user request. The newest history item is shortened instead of dropped when only part fits. Ollama receives the configured `num_ctx` for both streaming and non-streaming calls.
+- **Context window overflow** — the service first applies the message-count ceiling, then admits history newest-first under an approximate character budget after reserving the system prompt and current user request. The newest history item is shortened instead of dropped when only part fits. Ollama receives the configured `num_ctx` for both streaming and non-streaming calls. In the Swift app a turn whose tool results outgrow the window drops its oldest earlier turns and then shortens the longest results, so the question stays in the request.
+- **Cut or empty answer** — an answer that ends at the length limit gets a line that says so; an empty answer fails the turn, so Retry works. Both in the Swift app.
 - **LLM picks an unknown tool name** — dispatcher returns a structured error back to the LLM as a `tool` message; LLM retries or apologizes.
 - **LLM emits invalid args** — `ToolValidationError` returned as a `tool` error `{code: 'VALIDATION_ERROR', field, message}` naming the field and the received value; LLM retries with corrected args (up to 2 retries before giving up).
 - **Tool failure shown in the transcript** — `ToolResultCard` never renders the backend's raw
@@ -348,7 +362,7 @@ amount and currency, stays out of the totals, and is counted in `meta.unconverte
 - **User aborts mid-stream** — clicking "Stop" calls `cancel()` on the store, which aborts the fetch via stored controller; server-side `res.on('close')` stops provider work and does not persist an incomplete assistant row. The client retains any partial preview, labels the turn stopped, and offers Retry. Cancellation does not produce an error toast.
 - **Connection drops mid-stream** — the store retains the partial preview, labels it interrupted, shows the normal localized error toast, and offers Retry with the original request body.
 - **Hung-open connection** — a client watchdog aborts after 120 seconds without a data-bearing Server-Sent Events (SSE) frame. Every parsed data frame, including an unrecognized forward-compatible event, resets the inactivity window. The draft is labeled timed out and can be retried.
-- **Retry semantics** — `retryLastTurn: true` requires an existing conversation. Model turns are serialized per conversation, so a retry submitted while the original request is finishing waits and then re-reads persisted history. The service finds the latest persisted user row, rebuilds model context from before that turn, and does not append or re-emit the user row. If an assistant response exists by then, it rejects the retry with `TURN_ALREADY_COMPLETE`; the frontend refreshes the transcript and retires the frozen draft so the completed persisted answer is shown.
+- **Retry semantics** — `retryLastTurn: true` requires an existing conversation. Model turns are serialized per conversation, so a retry submitted while the original request is finishing waits and then re-reads persisted history. The service finds the latest persisted user row, rebuilds model context from before that turn, and does not append or re-emit the user row. If an assistant response exists by then, it rejects the retry with `TURN_ALREADY_COMPLETE`; the frontend refreshes the transcript and retires the frozen draft so the completed persisted answer is shown. The Swift backend deletes the tool results of the incomplete attempt. A stopped turn also ends the Apple helper, and one answer of that model takes at most `OLLAMA_REQUEST_TIMEOUT_MS`.
 - **Late completion after cancel or retry** — a per-conversation generation counter ignores events and promise rejection from an older request, so stale work cannot overwrite the newer stream state.
 - **Rate limit tripped** — 429 with `Retry-After`; composer shows cooldown hint.
 - **Long tool result** — query output remains capped to 500 rows. Before model replay, an oversized result keeps its `ok`, `meta`, and `error` envelope and replaces `data` with truncation metadata plus a bounded preview. The full result remains persisted for the application and audit trail.

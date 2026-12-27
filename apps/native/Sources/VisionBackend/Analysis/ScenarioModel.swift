@@ -194,6 +194,7 @@ enum ScenarioModel {
         let number = value.numberValue
         let text = value.stringValue
         if type == "string", let text { return "string:\(text)" }  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
+        if type == "currency", let text { return "currency:\(text)" }  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
         if type == "boolean", let flag = value.boolValue { return "boolean:\(flag)" }  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
         if type == "date", let text {  // lint:allow string-literal-compare the TypeScript schema's own value-type spellings
             guard isISODate(text) else {
@@ -409,8 +410,10 @@ enum ScenarioModel {
         return (attachments, joins)
     }
 
-    /// `compatibleTypes`: the same type, or an integer input for a decimal result.
+    /// `compatibleTypes`: the same type, or an integer input for a decimal result. An input has no
+    /// currency type, so the codes of a file are text (Swift only).
     private static func compatible(_ resultType: String, _ inputType: String?) -> Bool {
         resultType == inputType || (resultType == "decimal" && inputType == "integer")  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
+            || (resultType == "currency" && inputType == "string")  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
     }
 }

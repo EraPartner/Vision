@@ -72,6 +72,8 @@ private struct VisionTooltipRequest {
     let edge: Edge
     /// The anchor view is made when the pointer enters, so it is read when the tooltip opens.
     let anchor: VisionTooltipAnchorBox
+    /// Opened by keyboard focus: Escape then closes the bubble and nothing else.
+    let isFromFocus: Bool
 }
 
 /// Shows tooltips in a borderless, mouse-transparent child panel of the anchor's window, with the
@@ -87,6 +89,8 @@ final class VisionTooltipPresenter {
     private let skipDelay: Duration = .milliseconds(300)
     /// `sideOffset` of `TooltipContent`.
     private let sideOffset: CGFloat = 6
+    /// `kVK_Escape`.
+    private static let escapeKeyCode: UInt16 = 53
 
     private var pending: VisionTooltipRequest?
     private var owner: ObjectIdentifier?
@@ -154,9 +158,11 @@ final class VisionTooltipPresenter {
         self.panel = panel
         monitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
-        ) { [weak self] event in
+        ) { [weak self, isFromFocus = request.isFromFocus] event in
             self?.leaveCurrent()
-            return event
+            // The bubble is on screen, so this Escape is for it and not for the dialog around it.
+            let isEscape = event.type == .keyDown && event.keyCode == Self.escapeKeyCode
+            return isFromFocus && isEscape ? nil : event
         }
     }
 
@@ -254,7 +260,8 @@ private struct VisionTooltipModifier: ViewModifier {
     /// The pointer is over the view. The anchor is an AppKit view, and 70-odd controls carry a
     /// tooltip (one in every ledger row), so it exists only while its control is hovered.
     @State private var hovering = false
-    /// Shown for keyboard focus, as Radix's trigger opens on focus too; Escape or blur hides it.
+    /// Shown for keyboard focus, as Radix's trigger opens on focus too; blur hides it, and the presenter's
+    /// key monitor on Escape.
     @State private var focusShown = false
     @FocusState private var focused: Bool
 
@@ -272,18 +279,14 @@ private struct VisionTooltipModifier: ViewModifier {
                     Task { @MainActor in
                         guard focusShown else { return }
                         VisionTooltipPresenter.shared.enter(
-                            VisionTooltipRequest(text: text, locale: locale, theme: theme, edge: edge, anchor: anchor),
+                            VisionTooltipRequest(
+                                text: text, locale: locale, theme: theme, edge: edge, anchor: anchor,
+                                isFromFocus: true),
                             owner: owner)
                     }
                 } else if !hovering {
                     VisionTooltipPresenter.shared.leave(owner: owner)
                 }
-            }
-            .onKeyPress(.escape) {
-                guard focusShown else { return .ignored }
-                focusShown = false
-                VisionTooltipPresenter.shared.leave(owner: ObjectIdentifier(anchor))
-                return .handled
             }
             .onHover { inside in
                 let owner = ObjectIdentifier(anchor)
@@ -291,7 +294,8 @@ private struct VisionTooltipModifier: ViewModifier {
                 if hovering != show { hovering = show }
                 if show {
                     VisionTooltipPresenter.shared.enter(
-                        VisionTooltipRequest(text: text, locale: locale, theme: theme, edge: edge, anchor: anchor),
+                        VisionTooltipRequest(
+                            text: text, locale: locale, theme: theme, edge: edge, anchor: anchor, isFromFocus: false),
                         owner: owner)
                 } else if !focusShown {
                     VisionTooltipPresenter.shared.leave(owner: owner)

@@ -95,8 +95,15 @@ public enum NativeReportForm {
         return from.range(of: pattern, options: .regularExpression) != nil
             && to.range(of: pattern, options: .regularExpression) != nil && from <= to
     }
+    /// The Gregorian calendar in the time zone of `zone`: reports take Gregorian years and days
+    /// whatever calendar the Mac uses.
+    public static func gregorian(_ zone: Calendar = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone.timeZone
+        return calendar
+    }
     public static func day(_ date: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = gregorian(calendar).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 }

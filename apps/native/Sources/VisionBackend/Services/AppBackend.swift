@@ -43,8 +43,8 @@ public extension InProcessBackend {
             market = MarketLookupService(fetcher: network.fetcher(for: .marketData), database: database)
             research = ResearchStack(database: database, fetcher: network.fetcher(for: .marketData), keys: keys)
             ai = AiChatStack(fetcher: network.ollama)
-            chat = AiChatService(database: database, stack: ai, research: research)
-            investigations = AiInvestigationService(database: database, stack: ai, research: research)
+            chat = AiChatService(database: database, stack: ai, research: research, market: market)
+            investigations = AiInvestigationService(database: database, stack: ai, research: research, market: market)
         }
     }
 }

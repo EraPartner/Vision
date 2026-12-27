@@ -59,7 +59,7 @@ import VisionNativeCore
         func dashboard(_ overview: WireObject, _ pivot: WireObject) throws -> WireValue {
             try BelgianTaxDashboard.build(
                 overview: overview, months: [], pivot: pivot, investments: [], convert: { amount, _ in amount },
-                currency: "EUR", monthlyUnconverted: (count: 0, currencies: []))
+                currency: "EUR", monthlyUnconverted: (count: 0, currencies: []), endDate: "2025-12-31")
         }
         let without = try overview("[]")
         #expect(try !BelgianTaxDashboard.readsPivot(overview: without))
@@ -245,7 +245,7 @@ import VisionNativeCore
                 #expect(light.count { $0.toolResult != nil } == all.suffix(window).count { $0.toolResult != nil })
                 func prompt(_ history: [AiChatRepository.Message]) -> [AiChatPrompts.Message] {
                     AiChatPrompts.buildChatMessages(
-                        toolNames: [], history: history, userInput: "next", maxHistoryMessages: window, historyStep: 8)
+                        toolNames: [], today: "2026-06-15", history: history, userInput: "next", maxHistoryMessages: window, historyStep: 8)
                 }
                 #expect(prompt(light) == prompt(all))
             }

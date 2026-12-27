@@ -73,7 +73,10 @@
                 let row = try #require(matching(pages, exact: "tax.pit.row.\(bracket)").first)
                 let document = rendered[pageContaining(row, in: pages) - 1]
                 #expect(document.string?.contains(strings.t("tax.pit.row.bracket\(bracket)")) == true)
-                #expect(document.string?.contains(strings.t("tax.pit.bracketRange\(bracket)")) == true)
+                let range = try #require(
+                    presentation.snapshot.overview.calculation.bracketRange(
+                        bracket, locale: presentation.snapshot.settings.numberFormat.locale))
+                #expect(document.string?.contains(range) == true)
             }
             #expect(presentation.snapshot.localState.pitExpanded)
         }

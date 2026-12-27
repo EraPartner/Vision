@@ -171,4 +171,90 @@ import VisionNativeCore
         }
         #expect(try await Payees.balance(database) == 500)
     }
+
+    // MARK: - A01-12
+
+    /// Everything stored of the transactions and their tags.
+    static func stored(_ database: BackendDatabase) async throws -> [SQLRow] {
+        try await database.run { session in
+            try session.rows("SELECT * FROM transactions ORDER BY id")
+                + session.rows("SELECT * FROM transaction_tags ORDER BY transaction_id, tag_id")
+        }
+    }
+
+    /// Two bank rows of one day: 4900 is the bank's balance after both.
+    static let bankDay = [
+        Seed.account(1), Seed.account(2),
+        Payees.transaction(1, "2026-12-01", "5000", balance: "5000", sequence: 1),
+        Payees.transaction(2, "2026-12-10", "-40", balance: "4960", sequence: 2),
+        Payees.transaction(3, "2026-12-10", "-60", balance: "4900", sequence: 3),
+        Payees.transaction(4, "2026-12-11", "-7", active: false), Payees.transaction(5, "2026-12-11", "7", account: 2),
+        "INSERT INTO tags (id, slug, is_active) VALUES (1, 'food', 1), (2, 'old', 0)",
+        "INSERT INTO transaction_tags (transaction_id, tag_id) VALUES (2, 1), (2, 2)",
+        "UPDATE transactions SET source_record_hash = '\(String(repeating: "a", count: 64))' WHERE id = 2",
+    ]
+
+    /// Undo of a sent delete puts the stored row back, so the account keeps the bank's balance.
+    @Test(arguments: [1, 2, 3, 4])
+    func undoOfADeletedBankRowKeepsTheBalance(id: Int) async throws {
+        let database = try Seed.database(Self.bankDay, today: "2026-12-15")
+        let before = try await Self.stored(database)
+        #expect(try await Payees.balance(database) == 4900)
+        let restore = try await Payees.transactions(database).deleteTransaction(id: TransactionID(rawValue: id))
+        #expect(try await Self.stored(database) != before)
+        try await restore()
+        #expect(try await Payees.balance(database) == 4900)
+        #expect(try await Self.stored(database) == before)
+    }
+
+    /// A deleted leg comes back linked to the other one, before and after the reconcile released
+    /// that one. Its account closed in between, it stays away.
+    @Test(arguments: [false, true])
+    func undoLinksATransferAgain(reconciled: Bool) async throws {
+        let transfer = "UPDATE transactions SET is_active = 1, is_transfer = 1, transfer_source = 'manual', transfer_peer_id = "
+        let database = try Seed.database(
+            Self.bankDay + [transfer + "5 WHERE id = 4", transfer + "4 WHERE id = 5"], today: "2026-12-15")
+        let links = "SELECT id || ':' || is_transfer || ':' || transfer_source || ':' || transfer_peer_id AS v"
+            + " FROM transactions WHERE id > 3 ORDER BY id"
+        let service = Payees.transactions(database)
+        let restore = try await service.deleteTransaction(id: TransactionID(rawValue: 4))
+        if reconciled { try await database.run { session in _ = try TransferReconciliation.reconcile(session) } }
+        try await restore()
+        try await database.run { session in _ = try TransferReconciliation.reconcile(session) }
+        #expect(try await Payees.texts(database, links) == ["4:1:manual:5", "5:1:manual:4"])
+        let late = try await service.deleteTransaction(id: TransactionID(rawValue: 4))
+        try await database.run { session in
+            _ = try session.write("UPDATE accounts SET is_active = 0, closed_at = now() WHERE id = 1")
+        }
+        await #expect(throws: DomainError.validation("Reopen the account before changing its ledger balance")) {
+            try await late()
+        }
+        #expect(try await Payees.texts(database, "SELECT CAST(id AS TEXT) AS v FROM transactions ORDER BY id") == ["1", "2", "3", "5"])
+    }
+
+    // MARK: - A01-9
+
+    /// A photo from an iPhone and a TIFF scan are kept as attachments, whatever the case of the
+    /// extension.
+    @Test(arguments: [
+        ("IMG_0412.HEIC", Data([0, 0, 0, 24]) + Data("ftypheic".utf8), "image/heic"),
+        ("photo.heif", Data([0, 0, 0, 24]) + Data("ftypmif1".utf8), "image/heic"),
+        ("scan.tif", Data([0x49, 0x49, 0x2a, 0, 8]), "image/tiff"), ("scan.tiff", Data([0x4d, 0x4d, 0, 0x2a, 0]), "image/tiff"),
+    ])
+    func aPhotoFromAnIPhoneIsKept(name: String, data: Data, type: String) async throws {
+        typealias R4 = AstraReport4BackendTests
+        let live = try R4.Live([R4.recipients, R4.account(1), R4.transaction(id: 900, date: "2026-01-05", amount: "-25")])
+        let service = Payees.transactions(live.database)
+        let id = TransactionID(rawValue: 900)
+        let stored = try await service.uploadAttachment(
+            transactionId: id, file: AttachmentUpload(name: name, contentType: type, data: data))
+        #expect(try await service.attachments(transactionId: id).map(\.mimeType) == [type])
+        #expect(try await service.downloadAttachment(id: stored.id) == data)
+        await #expect(
+            throws: DomainError.validation("File extension .png does not match content (\(type)).")
+        ) {
+            _ = try await service.uploadAttachment(
+                transactionId: id, file: AttachmentUpload(name: "photo.png", contentType: "image/png", data: data))
+        }
+    }
 }

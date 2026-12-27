@@ -603,6 +603,41 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         try await writeState(set: ["lastRollback": .object(rollback)], remove: ["pendingDatabaseSwitch"])
         restoreSwitchOwnedThisLaunch = false
         startupRestoreRecovery = nil
+        await pruneFailedCopies(of: live, keeping: preservedFailed) {
+            // The database that is in use again must be sound before an older copy goes.
+            _ = try await self.verifyDatabaseFile(self.layout.database)
+        }
+    }
+
+    /// The copies failed or interrupted restores left beside `live`: the newest one stays, named
+    /// in the log, and the older ones go once `check` finds the data in use sound. Cleanup only:
+    /// a failure removes nothing and is logged.
+    private func pruneFailedCopies(
+        of live: String, keeping kept: String? = nil, check: () async throws -> Void = {}
+    ) async {
+        let parent = PathUtilities.dirname(live)
+        let base = PathUtilities.basename(live)
+        do {
+            var copies: [(nonce: Substring, path: String)] = []
+            for name in try fileSystem.contentsOfDirectory(parent) {
+                let path = PathUtilities.join(parent, name)
+                // The nonce begins with the time in milliseconds.
+                guard
+                    let prefix = ["failed", "restore", "staging"].map({ "\(base).\($0)-" })
+                        .first(where: { name.hasPrefix($0) }),
+                    path != stagingRestoreDirectory, fileSystem.info(path)?.kind == .directory
+                else { continue }
+                copies.append((name.dropFirst(prefix.count), path))
+            }
+            guard let newest = kept ?? copies.max(by: { $0.nonce < $1.nonce })?.path else { return }
+            DiagnosticLog.shared.failure("restore", diagnostic: "the copy of a failed restore is kept at \(newest)")
+            let older = copies.filter { $0.path != newest }
+            guard !older.isEmpty, fileSystem.exists(live) else { return }
+            try await check()
+            for copy in older { try fileSystem.remove(copy.path) }
+        } catch {
+            DiagnosticLog.shared.failure("restore cleanup", error)
+        }
     }
 
     /// `prunePreviousDatabaseGenerations`: keeps the newest previous generations.
@@ -644,6 +679,7 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         } catch {
             DiagnosticLog.shared.failure("restore cleanup", error)
         }
+        await pruneFailedCopies(of: layout.databaseDirectory)
     }
 
     // MARK: - Attachments
@@ -698,12 +734,14 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         let nonce = switchNonce()
         _ = try await runBlocking { try DirectorySwitch.rollback(pending, nonce: nonce) }
         try await writeState(set: [:], remove: ["pendingAttachmentSwitch"])
+        await pruneFailedCopies(of: layout.attachments)
     }
 
     /// `finalizeAttachmentSwitch`: removes the previous tree.
     public func finalizeAttachmentSwitch(_ token: DirectorySwitchToken) async throws {
         _ = try await runBlocking { try DirectorySwitch.finalize(token) }
         try await writeState(set: [:], remove: ["pendingAttachmentSwitch"])
+        await pruneFailedCopies(of: layout.attachments)
     }
 
     /// The persisted `pendingAttachmentSwitch`, validated like `recoverInterruptedRestore`:

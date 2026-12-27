@@ -20,9 +20,20 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
         }
     }
 
+    /// The window's days. All time ends with this month, as its monthly totals do: a transaction
+    /// known ahead for a later month is in neither.
+    private static func period(
+        _ session: BackendSession, _ query: StatisticsQuery
+    ) throws -> (startDate: String?, endDate: String?) {
+        let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+        guard endDate == nil else { return (startDate, endDate) }
+        let nextMonth = try CalendarDays.firstOfMonth(session.today(), monthOffset: 1)
+        return (startDate, try CalendarDays.adding(-1, to: nextMonth))
+    }
+
     public func statisticsCategories(_ query: StatisticsQuery) async throws -> StatisticsCategoryPivot {
         try await read { session in
-            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let (startDate, endDate) = try Self.period(session, query)
             return try AggregationsArea.categoryPivotData(
                 session, target: query.currency.rawValue,
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
@@ -33,7 +44,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func statisticsRecipients(_ query: StatisticsQuery) async throws -> StatisticsRecipientInsights {
         try await read { session in
-            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let (startDate, endDate) = try Self.period(session, query)
             return try AggregationsArea.recipientInsightsData(
                 session, target: query.currency.rawValue,
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
@@ -44,7 +55,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func statisticsRecipientYears(_ query: StatisticsQuery) async throws -> StatisticsRecipientYears {
         try await read { session in
-            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let (startDate, endDate) = try Self.period(session, query)
             return try AggregationsArea.recipientByYear(
                 session, target: query.currency.rawValue,
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
@@ -100,6 +111,16 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     public func deleteSavedChart(id: SavedChartID) async throws {
         try await call { session in
             _ = try SavedChartsArea.delete(session, id: id.rawValue)
+        }
+    }
+
+    public func customCategoryPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws
+        -> StatisticsCategoryPivot
+    {
+        try await call { session in
+            try AggregationsArea.categoryPivotData(
+                session, target: currency.rawValue, excludedCategoryIds: [], excludedRecipientIds: [],
+                startDate: draft.dateRangeStart, endDate: draft.dateRangeEnd, caches: caches).value
         }
     }
 

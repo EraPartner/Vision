@@ -1090,7 +1090,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "failed",
+          "state": "queued",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -1143,53 +1143,17 @@
             },
             "schemaVersion": 1
           },
-          "checkpoint": {
-            "providerResult": {
-              "depth": "quick",
-              "facts": [],
-              "status": "abstained",
-              "summary": "There is not enough verified evidence to answer this question.",
-              "evidence": [],
-              "language": "en",
-              "conflicts": [],
-              "assumptions": [],
-              "calculations": [],
-              "schemaVersion": 1,
-              "interpretations": [],
-              "analysisReference": null,
-              "missingInformation": [
-                "A valid structured model response is unavailable."
-              ]
-            }
-          },
-          "result": {
-            "depth": "quick",
-            "facts": [],
-            "status": "abstained",
-            "summary": "There is not enough verified evidence to answer this question.",
-            "evidence": [],
-            "language": "en",
-            "conflicts": [],
-            "assumptions": [],
-            "calculations": [],
-            "schemaVersion": 1,
-            "interpretations": [],
-            "analysisReference": null,
-            "missingInformation": [
-              "A valid structured model response is unavailable."
-            ]
-          },
-          "error": {
-            "code": "SYNTHESIS_FAILED",
-            "message": "the model was offline"
-          },
+          "checkpoint": {},
+          "result": null,
+          "error": null,
           "cancelRequestedAt": null,
           "startedAt": "2025-03-04T09:00:05.000Z",
-          "completedAt": "2025-03-04T09:00:06.000Z",
+          "completedAt": null,
           "createdAt": "2025-03-04T09:00:00.000Z",
-          "updatedAt": "2025-03-04T09:00:06.000Z"
+          "updatedAt": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A13-5 of the 2026-12 bug sweep: a resumed job is queued again and its screen waits for the new answer; Bun answers the old one, which the screen then keeps."
     },
     {
       "operationId": "getAiInvestigation",
@@ -1463,7 +1427,7 @@
           },
           "checkpoint": {
             "providerResult": {
-              "depth": "quick",
+              "depth": "detailed",
               "facts": [],
               "status": "complete",
               "summary": "Groceries spending stayed within the usual range.",
@@ -1489,7 +1453,7 @@
             }
           },
           "result": {
-            "depth": "quick",
+            "depth": "detailed",
             "facts": [],
             "status": "complete",
             "summary": "Groceries spending stayed within the usual range.",
@@ -1557,7 +1521,8 @@
             }
           ]
         }
-      }
+      },
+      "swift_divergence": "A13-16 of the 2026-12 bug sweep: the answer carries the depth that was asked for, not the one the model wrote."
     },
     {
       "operationId": "resumeAiInvestigation",

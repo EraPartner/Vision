@@ -125,6 +125,25 @@ public enum ResearchReadKey {
     }
 }
 public enum ResearchSearchSource: String, Sendable { case research, market }
+/// Whether a position is in the quoted instrument: it is priced from that Yahoo symbol, has it as
+/// its own ticker, or is the coin of a `BTC-USD` pair.
+enum ResearchHeldSymbol: Int, Sendable {
+    case priceSource, ticker, coin
+
+    static func match(_ quoted: String, symbol: String?, provider: OpenAPI.PriceProvider?, source: String?)
+        -> Self?
+    {
+        let quoted = quoted.uppercased()
+        let ticker = symbol?.uppercased()
+        let source = provider == .yahoo ? source?.uppercased() : nil
+        if source == quoted { return .priceSource }
+        if ticker == quoted { return .ticker }
+        guard quoted.hasSuffix("-USD") else { return nil }
+        let coin = String(quoted.dropLast(4))
+        return ticker == coin || source == coin ? .coin : nil
+    }
+}
+
 @MainActor @Observable public final class ResearchSearchModel {
     public var searchText = "" { didSet { if searchText != oldValue { queueSearch() } } }
     public var isOnline = true {

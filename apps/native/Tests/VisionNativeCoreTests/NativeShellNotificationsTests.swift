@@ -57,7 +57,7 @@ struct NativeShellNotificationsTests {
         #expect(model.shouldShow && model.readError != nil && model.notice == nil)
     }
 
-    @Test func fxDismissalTTLIsOnlyEvaluatedWhenTheShellLoadsAndStorageFailureKeepsSessionDismissal() async {
+    @Test func fxDismissalLastsAnHourAndStorageFailureKeepsSessionDismissal() async {
         let clock = BannerClock()
         let storage = BannerStorage()
         storage.values[.fxDismissedAt] = String(clock.date.timeIntervalSince1970 * 1000 - 3_599_999)
@@ -71,7 +71,7 @@ struct NativeShellNotificationsTests {
         #expect(!boundaryShell.dismissed)
         clock.advance(3_600)
         await model.load(force: true)
-        #expect(model.dismissed && storage.reads.count == 2)
+        #expect(!model.dismissed && storage.reads.count == 2)
         let nextShell = ShellFXStatusModel(service: BannerService(), storage: storage.callbacks, now: { clock.date })
         await nextShell.load()
         #expect(!nextShell.dismissed && nextShell.shouldShow)

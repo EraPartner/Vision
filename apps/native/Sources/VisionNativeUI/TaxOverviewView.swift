@@ -50,7 +50,7 @@ public struct TaxOverviewView: View {
                         Text(failure.detail).font(.visionFootnote)
                     }
                     .foregroundStyle(theme.destructive)
-                } else if let error = screens.actions.error ?? screens.exportError ?? screens.profileOpenError
+                } else if let error = screens.actions.error ?? screens.exportError ?? screens.liveYearError ?? screens.profileOpenError
                     ?? screens.profile.error
                 {
                     Text(error).foregroundStyle(theme.destructive)
@@ -167,6 +167,13 @@ public struct TaxOverviewView: View {
         // `tax.fxUnavailable`: amounts without a stored rate are left out, not converted 1:1 (#308).
         if let currencies = data?.unconvertedCurrencies, !currencies.isEmpty {
             Text(strings.t(.taxFxUnavailable, ["currencies": currencies.map(\.rawValue).joined(separator: ", ")]))
+                .font(.visionFootnote)
+                .foregroundStyle(theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // From 1 January until the new amounts are in the app, and for a year before the first table.
+        if let data, let table = data.tableYear {
+            Text(strings.t(.taxYearlyApproximatedNote, ["year": String(data.year), "table": String(table)]))
                 .font(.visionFootnote)
                 .foregroundStyle(theme.warning)
                 .fixedSize(horizontal: false, vertical: true)

@@ -2,7 +2,7 @@
 title: Native macOS Runtime Guide
 type: guide
 status: active
-date: 2026-12-09
+date: 2026-12-24
 tags:
   [guide, native-runtime, macos, electron, sqlite, backup, restore, demo, transition]
 description: Build, operate, diagnose, back up, and restore Vision's bundled native macOS runtime and its SQLite database.
@@ -70,10 +70,12 @@ Each runtime keeps its database and its runtime files under its own application-
 | `<userData>/database/vision.sqlite3-wal`, `-shm` | SQLite's write-ahead log and shared-memory files |
 | `<userData>/database/pre-migration-backups/` | `VACUUM INTO` copies the backend writes before it migrates a database that holds data; the newest three are kept |
 | `<userData>/database.previous-*` | Earlier database directories kept after a committed restore; the newest three are kept |
+| `<userData>/database.failed-*`, `native/<runtime id>/attachments.failed-*` | What a failed restore had put in place. Vision Native keeps the newest of each and removes older ones once the database in use passes its check |
 | `<userData>/native/<runtime id>/runtime.env` | Provider API keys and other runtime settings, mode `0600` |
 | `<userData>/native/<runtime id>/runtime-state.json` | Runtime state, including the journal of an unfinished database switch |
 | `<userData>/native/<runtime id>/attachments/` | Receipt attachments, the backend's `ATTACHMENTS_DIR` |
-| `<userData>/native/<runtime id>/logs/backend.log` | Backend log |
+| `<userData>/native/<runtime id>/logs/backend.log` | Backend log of the Electron app |
+| `<userData>/logs/main.log` | Log of the Vision Native app, the file Open logs shows |
 | `<userData>/native/<runtime id>/cache/` | Runtime cache |
 
 The runtime id is `vision`, `vision_demo` or `vision_dev`. The whole `database/` directory is one

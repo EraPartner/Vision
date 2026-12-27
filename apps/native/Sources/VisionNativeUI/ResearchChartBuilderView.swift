@@ -233,15 +233,17 @@ public struct ResearchChartBuilderView: View {
             let label =
                 indicator.type.label + "(" + String(indicator.period)
                 + ")"
-            marks.append(.init(id: indicator.id, label: label, kind: .line, axis: .left, color: color))
+            // On the scale of the series it is computed from.
+            let axis = model.state.series.first { $0.id == indicator.seriesId }?.axis ?? .left
+            marks.append(.init(id: indicator.id, label: label, kind: .line, axis: axis, color: color))
             if indicator.type == .bollinger {
                 marks.append(
                     .init(
-                        id: indicator.id + "_u", label: label + " ↑", kind: .line, axis: .left, color: color,
+                        id: indicator.id + "_u", label: label + " ↑", kind: .line, axis: axis, color: color,
                         dashed: true, width: 1))
                 marks.append(
                     .init(
-                        id: indicator.id + "_l", label: label + " ↓", kind: .line, axis: .left, color: color,
+                        id: indicator.id + "_l", label: label + " ↓", kind: .line, axis: axis, color: color,
                         dashed: true, width: 1))
             }
         }

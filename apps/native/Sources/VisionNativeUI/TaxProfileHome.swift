@@ -83,12 +83,7 @@ extension TaxProfileSheet {
             field("tax.profile.field.regionLabel") {
                 ForEach(TaxRegion.allCases, id: \.self) { region in
                     Button {
-                        model.edit {
-                            $0.set(["region"], .string(region.rawValue))
-                            $0.set(
-                                ["communalSurchargePercent"],
-                                .number(region == .wallonia ? Decimal.literal("7.5") : 7))
-                        }
+                        model.edit { $0.setRegion(region) }
                     } label: {
                         HStack(alignment: .top, spacing: 10) {
                             Image(
@@ -102,9 +97,8 @@ extension TaxProfileSheet {
                                     strings.t(
                                         "tax.profile.region.defaultSurcharge",
                                         [
-                                            "pct": region == .wallonia
-                                                ? LocaleNumber.editable(
-                                                    Decimal(string: "7.5"), format: settings.numberFormat) : "7"
+                                            "pct": LocaleNumber.editable(
+                                                TaxProfileDraft.defaultSurcharge(region), format: settings.numberFormat)
                                         ])
                                 )
                                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)

@@ -25,6 +25,7 @@ public enum PlannedFormField: String, CaseIterable, Sendable {
     case loanPrincipal = "pp-loan-principal"
     case loanRate = "pp-loan-rate"
     case loanTerm = "pp-loan-term"
+    case loanPaymentDay = "pp-loan-payment-day"
     case customDays = "pp-custom-days"
     case maxOccurrences = "pp-max-occurrences"
     case notes = "pp-notes"
@@ -235,11 +236,13 @@ public final class PlannedPaymentFormModel: Identifiable {
         case .loanPrincipal:
             guard isLoan else { return nil }
             if loanPrincipal.isEmpty { return "validation.required" }
-            return LocaleNumber.parse(loanPrincipal, format: numberFormat) == nil ? Self.numberInvalid : nil
+            guard let principal = LocaleNumber.parse(loanPrincipal, format: numberFormat) else { return Self.numberInvalid }
+            return principal > 0 ? nil : "owesPage.recordDialog.invalidAmount"
         case .loanRate:
             guard isLoan else { return nil }
             if loanRate.isEmpty { return "validation.required" }
-            return Self.rate(loanRate, format: numberFormat) == nil ? Self.numberInvalid : nil
+            guard let rate = Self.rate(loanRate, format: numberFormat) else { return Self.numberInvalid }
+            return rate >= 0 && rate <= 100 ? nil : "plannedForm.loanRateInvalid"
         case .loanTerm:
             guard isLoan else { return nil }
             if loanTermMonths.isEmpty { return "validation.required" }
@@ -247,6 +250,11 @@ public final class PlannedPaymentFormModel: Identifiable {
                 return "plannedForm.loanTermInvalid"
             }
             return nil
+        case .loanPaymentDay:
+            // Empty takes the due date's day.
+            guard isLoan, !loanPaymentDay.isEmpty else { return nil }
+            let day = JSInteger.parse(loanPaymentDay) ?? 0
+            return (1...31).contains(day) ? nil : "plannedForm.loanPaymentDayInvalid"
         case .customDays:
             guard !isLoan, isRecurring, frequency == .custom else { return nil }
             guard let days = Int(customDays), days >= 1 else { return "plannedForm.customDaysInvalid" }

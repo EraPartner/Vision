@@ -2,7 +2,7 @@
 title: Statistics Feature
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-25
 updated: 2026-12-23
 last_modified: 2026-12-23
 tags:
@@ -66,6 +66,9 @@ pivot table's year selector and the year-over-year views cover the whole ledger
 months (the latest 24 calendar months, including the current partial month) is encoded as
 `?window=24m`; the default omits the parameter, and a legacy `?window=all` link still opens All
 time.
+
+In the Swift app All time ends with the current month in every table: a transaction dated in a later
+month is in neither the monthly totals nor the category and payee tables.
 
 Next to it, a ••• menu ("More actions") holds **Export PDF…** (the `ExportDialog`, rendered with
 `trigger={null}` and controlled open state; offered only once there is data) and **Customize…**
@@ -358,7 +361,7 @@ The most complex widget (titled "Categories by month" in the UI since the ADR-18
 
 ### Saved Charts Integration
 
-Users can create custom category charts via the Saved Charts feature. These render as additional `CustomCategoryChart` components below the built-in widgets, each with its own per-graph exclusion toggle.
+Users can create custom category charts via the Saved Charts feature. These render as additional `CustomCategoryChart` components below the built-in widgets, each with its own per-graph exclusion toggle. In the Swift app they ignore the window and the exclusions of the page.
 
 ## Performance Considerations
 

@@ -26,8 +26,10 @@ struct AIInvestigationView: View {
                 OllamaStatusLine(status: status, checking: checking, strings: strings)
                 if let name = model.job?.raw["model"]?.stringValue, !name.isEmpty {
                     LabeledContent(strings.t(.aiChatModel), value: name).font(.visionFootnote)
-                } else if let status, status.ok, !status.defaultModel.isEmpty, model.job == nil || model.canCancel {
-                    LabeledContent(strings.t(.settingsAiChatDefaultModel), value: status.defaultModel).font(.visionFootnote)
+                } else if let name = model.selectedModel ?? status.flatMap({ $0.ok && !$0.defaultModel.isEmpty ? $0.defaultModel : nil }),
+                    model.job == nil || model.canCancel
+                {
+                    LabeledContent(strings.t(.settingsAiChatDefaultModel), value: name).font(.visionFootnote)
                 }
                 if case .unknown = model.researchMode {
                     Label(strings.t(.researchMappingStatusUnavailable), systemImage: "questionmark.circle")
@@ -105,10 +107,11 @@ struct AIInvestigationView: View {
                 }
                 VisionSegmentedControl(
                     selection: field(\.researchMode),
-                    values: [AIResearchMode.localOnly, .publicProviders, .publicWeb],
+                    values: [AIResearchMode.localOnly, .publicProviders],
                     title: { strings.t(Self.researchModeKey($0)) }
                 )
                 .visionAccessibilityLabel(strings.t(.aiResearchResearchMode))
+                Text(strings.t(.aiResearchPublicWebUnavailable)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }.padding(.top, 12)
         } label: {
             // `flex flex-wrap items-baseline gap-x-2`: title and summary share one line.
@@ -164,7 +167,7 @@ struct AIInvestigationView: View {
             Task { await model.run() }
         } label: {
             HStack(spacing: 8) {
-                if model.busy { ProgressView().controlSize(.small) }
+                if model.busy || model.isInvestigating { ProgressView().controlSize(.small) }
                 Text(strings.t(.aiResearchRun))
             }
         }.buttonStyle(.visionPrimary).disabled(model.runDisabled)

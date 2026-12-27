@@ -270,25 +270,57 @@ enum RecordedIncomeAttribution {
 
     private static let netAmountKind = WireValue.string(HouseholdActivityKind.netProfessionalAmount.rawValue)
 
+    private static func grossActivity(_ activities: [WireObject]) -> Int? {
+        activities.firstIndex { $0["kind"] != netAmountKind }
+    }
+
+    /// `activities` with `amount` as their whole income, spread as the entered income is: a second
+    /// job or a side business is part of the recorded income, not on top of it. Without entered
+    /// amounts the first gross activity receives all of it; nil when there is none.
+    private static func activities(_ activities: [WireObject], income amount: Double) -> [WireObject]? {
+        func field(_ index: Int) -> String {
+            activities[index]["kind"] == netAmountKind ? "netProfessionalIncome" : "grossIncome"
+        }
+        guard let main = grossActivity(activities) else { return nil }
+        let entered = activities.indices.map { TaxMath.max(HouseholdMigration.finite(activities[$0][field($0)]), 0) }
+        let total = TaxMath.sum(entered) { $0 }
+        var next = activities
+        var rest = amount
+        for index in activities.indices where index != main {
+            let share = total > 0 ? cents(amount * entered[index] / total) : 0
+            next[index][field(index)] = .number(share)
+            rest -= share
+        }
+        next[main]["grossIncome"] = .number(activities.count > 1 ? cents(rest) : amount)
+        return next
+    }
+
+    /// `household` with `amount` as the whole income of partner `id`; nil when that partner has no
+    /// activity with a gross figure.
+    private static func household(_ household: WireObject, partner id: String, income amount: Double) -> WireObject? {
+        var partners = household.objects("partners")
+        guard let index = partners.firstIndex(where: { $0["id"] == .string(id) }),
+            let spread = activities(partners[index].objects("activities"), income: TaxMath.max(0, amount))
+        else { return nil }
+        partners[index]["activities"] = .array(spread.map(WireValue.object))
+        var next = household
+        next["partners"] = .array(partners.map(WireValue.object))
+        return next
+    }
+
+    /// `household` with the whole recorded income on partner A. A partner without a gross activity
+    /// gets one, as the version 1 profile had.
+    static func household(_ household: WireObject, partnerA amount: Double) throws -> WireObject {
+        try self.household(household, partner: "A", income: amount)
+            ?? HouseholdMigration.apply(
+                patch: WireObject([("grossAnnualIncome", .number(TaxMath.max(0, amount)))]), to: household,
+                jointFiling: HouseholdTaxSettings.filesJointly)
+    }
+
     /// `householdWithRecordedIncome(household, total, partnerB)`.
     static func household(_ household: WireObject, total: Double, partnerB: Double) throws -> WireObject? {
-        func grossActivity(_ partner: WireObject) -> Int? {
-            partner.objects("activities").firstIndex { $0["kind"] != netAmountKind }
-        }
-        guard let stored = household.objects("partners").first(where: { $0["id"] == .string("B") }),
-            grossActivity(stored) != nil
-        else { return nil }
-        var next = try HouseholdMigration.apply(
-            patch: WireObject([("grossAnnualIncome", .number(TaxMath.max(0, cents(total - partnerB))))]), to: household,
-            jointFiling: nil)
-        var partners = next.objects("partners")
-        if let index = partners.firstIndex(where: { $0["id"] == .string("B") }), let at = grossActivity(partners[index]) {
-            var activities = partners[index].objects("activities")
-            activities[at]["grossIncome"] = .number(TaxMath.max(0, partnerB))
-            partners[index]["activities"] = .array(activities.map(WireValue.object))
-            next["partners"] = .array(partners.map(WireValue.object))
-        }
-        return next
+        guard let next = self.household(household, partner: "B", income: partnerB) else { return nil }
+        return try self.household(next, partnerA: cents(total - partnerB))
     }
 
     /// `householdForRecordedIncome(household, total, byOwner)`.

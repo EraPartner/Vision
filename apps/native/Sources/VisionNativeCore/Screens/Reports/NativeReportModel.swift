@@ -29,7 +29,7 @@ import Observation
         self.service = service
         self.callbacks = callbacks
         self.now = now
-        self.calendar = calendar
+        self.calendar = NativeReportForm.gregorian(calendar)
     }
     public var currentYear: Int { calendar.component(.year, from: now()) }
     public var maxYear: Int { currentYear + 1 }

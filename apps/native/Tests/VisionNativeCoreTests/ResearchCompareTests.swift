@@ -146,6 +146,25 @@ struct ResearchCompareTests {
         #expect(model.sortedFundamentalsSymbols == ["MSFT", "AAPL", "NODATA"])
         #expect(model.state.sort == nil)
     }
+    /// A24-2: TSM trades in dollars and reports in Taiwanese dollars; Samsung earns won per share.
+    @Test func amountsInTwoCurrenciesKeepTheChosenOrder() async throws {
+        func sorted(_ symbols: [String], by metric: String) async -> ([String], ResearchCompareModel) {
+            let model = compareModel(CompareTransport())
+            await model.load(
+                route: DestinationURL.Link(
+                    path: "/research/compare", query: symbols.map { .init(name: "symbol", value: $0) }))
+            _ = model.toggleSort(metric)
+            return (model.sortedFundamentalsSymbols, model)
+        }
+        let (revenue, model) = await sorted(["AAPL", "TSM"], by: "revenue")
+        #expect(revenue == ["AAPL", "TSM"])
+        let metric = try #require(ResearchCompareMetric.all.first { $0.id == "revenue" })
+        #expect(model.currency("TSM", of: metric) == "TWD" && model.currency("AAPL", of: metric) == "USD")
+        #expect(await sorted(["AAPL", "005930.KS"], by: "eps").0 == ["AAPL", "005930.KS"])
+        // In one currency the numbers are ranked.
+        #expect(await sorted(["MSFT", "AAPL"], by: "revenue").0 == ["AAPL", "MSFT"])
+        #expect(await sorted(["AAPL", "TSM"], by: "eps").0 == ["TSM", "AAPL"])
+    }
     private func compareModel(_ transport: CompareTransport) -> ResearchCompareModel {
         ResearchCompareModel(
             service: PresentationStubService(
@@ -255,7 +274,13 @@ private actor CompareTransport: APITransport {
                 ? .null
                 : .object([
                     "symbol": .string(symbol),
-                    "fundamentals": .object(["pe": symbol == "NODATA" ? .null : .number(symbol == "AAPL" ? 10 : 20)]),
+                    "fundamentals": .object([
+                        "pe": symbol == "NODATA" ? .null : .number(symbol == "AAPL" ? 10 : 20),
+                        "revenue": .number(symbol == "TSM" ? 2900 : symbol == "AAPL" ? 390 : 245),
+                        "eps": .number(symbol == "005930.KS" ? 4950 : symbol == "AAPL" ? 6 : 12),
+                        "currency": .string(symbol == "005930.KS" ? "KRW" : "USD"),
+                        "financialCurrency": .string(symbol == "TSM" ? "TWD" : "USD"),
+                    ]),
                     "scorecard": .object([
                         "score": .null, "grade": .string("unknown"), "evaluated": .number(0), "counts": .object([:]),
                         "flags": .array([]),

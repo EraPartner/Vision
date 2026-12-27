@@ -450,7 +450,7 @@ public struct PlannedPaymentsView: View {
         let weekday = LanguageLocale.shortWeekday(bucket.date, language: strings.language, calendar: model.calendar)
         let selected = selectedDay == bucket.date
         let date = VisionFormat.appDate(bucket.date, format: settings.dateFormat, timeZone: model.calendar.timeZone)
-        let count = dueCountLabel(bucket.items.count)
+        let count = dueCountLabel(bucket.dueCount)
         // An empty day has nothing to expand: no chevron, and a click does nothing, while the
         // tile stays focusable so the arrow keys still walk the week.
         let expandable = !bucket.items.isEmpty
@@ -604,6 +604,7 @@ public struct PlannedPaymentsView: View {
         }
         // `PlannedPaymentsTable` keeps `VirtualDataTable`'s default `maxHeight` (600).
         .bodyMaxHeight(600)
+        .onChange(of: TableValueDisplay(settings), initial: true) { _, display in model.tableDisplay = display }
     }
 
     @ViewBuilder
@@ -762,7 +763,7 @@ public struct PlannedPaymentsView: View {
             }
         } else {
             Button(strings.t(.plannedPageExecuteButton)) {
-                model.openLinkDialog(for: payment)
+                model.openLinkDialog(for: payment, numberFormat: settings.numberFormat)
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)

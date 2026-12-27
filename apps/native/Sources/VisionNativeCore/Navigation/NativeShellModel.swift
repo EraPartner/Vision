@@ -258,6 +258,7 @@ public final class NativeShellModel {
         }
         onboarding?.didMutateImports = { [weak self] in await self?.bankImportDidMutate() }
         imports.didMutateData = { [weak self] in await self?.bankImportDidMutate() }
+        imports.didEndImport = { [weak self] in self?.nativeIntentReadinessDidChange() }
         transactions.attach(self)
         accounts.attach(self)
         categories.attach(self)
@@ -542,6 +543,25 @@ public final class NativeShellModel {
         enqueueNativeIntent(.openCSV(file))
     }
 
+    /// Names the files a Finder or Dock open did not bring to the import card: those after the
+    /// first, and those that are no readable CSV file.
+    public func reportUnopenedFiles(opened: String?, waiting: [String], refused: [String]) {
+        if let opened, !waiting.isEmpty {
+            notices.publish(
+                .init(
+                    id: 0, kind: .info, key: "importPage.toast.oneFile",
+                    variables: ["file": opened, "others": waiting.joined(separator: ", ")]),
+                source: UUID())
+        }
+        if !refused.isEmpty {
+            notices.publish(
+                .init(
+                    id: 0, kind: .error, key: "importPage.toast.cannotOpen",
+                    variables: ["files": refused.joined(separator: ", ")]),
+                source: UUID())
+        }
+    }
+
     /// ⌘N, the dock menu's New transaction and the `N` shortcut: the Add transaction sheet
     /// opens on the native `/transactions` screen, at once when it is already shown, otherwise
     /// once the shell arrives there. Returns `false` when this graph has been replaced.
@@ -640,7 +660,9 @@ public final class NativeShellModel {
         guard readiness.isReady, nativeIntents.isCurrent(nativeIntentLease), let nativeIntentConsumer,
             detail == .native(nativeIntentConsumer), !isPresentingNativeOverlay
         else { return }
-        if nativeIntentConsumer == .importExport, !imports.isImporting,
+        if nativeIntentConsumer == .importExport, imports.isImporting {
+            nativeIntents.holdCSV(for: nativeIntentLease)
+        } else if nativeIntentConsumer == .importExport,
             let file = nativeIntents.consumeCSV(for: nativeIntentLease, consumerReady: true)
         {
             imports.chooseFile(file)
@@ -860,12 +882,15 @@ public final class NativeShellModel {
     /// ⌘[ and ⌘]: Back and Forward through the section history.
     private static let historyKeys: [String: Int] = ["[": -1, "]": 1]
 
-    /// A key press on a native screen. Returns `false` when the key is not a shortcut.
+    /// A key press on a native screen. Returns `false` when the key is not a shortcut. While a
+    /// dialog is open, the shortcuts that leave the page do nothing: they would drop what was
+    /// typed in it.
     public func handleKey(
         _ key: String, command: Bool = false, control: Bool = false, option: Bool = false, shift: Bool = false,
-        typing: Bool = false, now: Date = Date()
+        typing: Bool = false, dialogOpen: Bool = VisionModalRegistry.shared.isOpen, now: Date = Date()
     ) -> Bool {
         guard !isReloadingGraph else { return true }
+        if dialogOpen, Self.historyKeys[key] != nil || (!command && !control) { return false }
         if command, !control, !option, !shift, let delta = Self.historyKeys[key] {
             if delta < 0 { sectionBack() } else { goForward() }
             return true

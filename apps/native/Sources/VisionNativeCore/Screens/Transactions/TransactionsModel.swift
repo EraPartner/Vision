@@ -32,11 +32,22 @@ public struct TransactionRowEditor: Equatable, Sendable {
         patch.comment = .some(row.comment)
         return patch
     }
+
+    /// Adds what was typed and differs from the row to a pick that saves from the same row;
+    /// `false` while the amount does not parse (A17-2).
+    func addChanges(from row: TransactionRow, format: NumberFormat, to patch: inout TransactionPatch) -> Bool {
+        guard let typed = self.patch(for: row, format: format) else { return false }
+        if typed.transactionDate != row.day { patch.transactionDate = typed.transactionDate }
+        if amountText != LocaleNumber.editable(row.amount, format: format), typed.amount != row.amount {
+            patch.amount = typed.amount
+        }
+        return true
+    }
 }
 
 /// The action button of the screen's notice.
 public enum TransactionNoticeAction: Equatable, Sendable {
-    /// `undoNotice`'s Undo of a delete (also ⌘Z): recreates the row.
+    /// `undoNotice`'s Undo of a delete (also ⌘Z): puts the row back.
     case undoDelete(TransactionRow)
     /// The load-more failure's Retry.
     case retryLoadMore
@@ -123,8 +134,15 @@ public final class TransactionsModel {
     public private(set) var search = ""
     /// View › Show excluded (`showAll`, component state).
     public private(set) var showAll = false
-    /// The client column filters over the loaded rows.
-    public var columnFilters = ServerColumnFilters()
+    /// The client column filters over the loaded rows. A checked row that a filter hides is
+    /// unchecked, so a bulk action touches only rows the table shows (A17-5).
+    public var columnFilters = ServerColumnFilters() {
+        didSet {
+            guard columnFilters != oldValue, !columnFilters.isEmpty, !selection.isEmpty else { return }
+            selection.leaveFilterMode()
+            selection.keep(only: Set(visibleRows.map(\.id)))
+        }
+    }
     public private(set) var columnVisibility = TransactionColumnVisibility()
     /// `useNeedsCategoryCount`.
     public private(set) var needsCategoryCount: Int?
@@ -228,6 +246,8 @@ public final class TransactionsModel {
     /// Deletes held for the Undo window: the row left the list, the server still has it, and
     /// each task sends the DELETE once the window ends or a flush asks for it.
     @ObservationIgnored private var deferredDeletes: [TransactionID: DeferredDelete] = [:]
+    /// The deletes sent to the server, each with what its Undo runs.
+    @ObservationIgnored private var sentDeletes: [TransactionID: Task<TransactionRestore, any Error>] = [:]
     /// How long a delete waits for Undo before it reaches the server; tests shorten it.
     @ObservationIgnored public var deleteDelay: Duration = TransactionsModel.undoDuration
     @ObservationIgnored private var listVersion = 0
@@ -280,6 +300,12 @@ public final class TransactionsModel {
     var strings: any Localizing { shell?.strings ?? DictionaryStrings(language: .en, table: [:]) }
     var settings: NativeAppSettings { shell?.settings ?? .defaults }
 
+    /// How the table writes its values, for the column filters.
+    private var valueDisplay: TableValueDisplay {
+        TableValueDisplay(
+            settings, trueLabel: strings.t(.txPageStatusActive), falseLabel: strings.t(.txPageStatusInactive))
+    }
+
     /// The fallbacks for a missing category or payee in the current language.
     public var labels: TransactionLabels { TransactionLabels(strings: strings) }
 
@@ -296,6 +322,19 @@ public final class TransactionsModel {
 
     /// The filters of the destination the screen shows.
     public var filters: TransactionFilters { state?.filters ?? TransactionFilters() }
+
+    /// The list holds excluded rows: View › Show excluded, or a link to one transaction, which
+    /// must show it either way (A17-4).
+    var listsExcluded: Bool { showAll || filters.transactionId != nil }
+
+    /// One transaction, wherever it stands in the list: a filter on its id, with its inspector
+    /// open. A selection alone finds only a row of the first page.
+    public nonisolated static func destination(_ id: TransactionID, label: String? = nil) -> Destination {
+        var filters = TransactionFilters()
+        filters.transactionId = id
+        filters.filterLabel = label
+        return .transactions(.init(filters: filters, selection: id))
+    }
 
     /// The destination's sort.
     public var sort: LocalTableSort? { state?.sort }
@@ -335,7 +374,7 @@ public final class TransactionsModel {
     private func currentQuery() -> TransactionListQuery {
         let pageSize = settings.defaultPageSize > 0 ? settings.defaultPageSize : 50
         return TransactionListQuery(
-            filters: filters, search: search, sort: sort, includeExcluded: showAll, pageSize: pageSize)
+            filters: filters, search: search, sort: sort, includeExcluded: listsExcluded, pageSize: pageSize)
     }
 
     /// A filter control's change: the new filter set is pushed like `setSearchParams`; the
@@ -524,6 +563,7 @@ public final class TransactionsModel {
         inFlight = (next, task)
         await task.value
         if inFlight?.task == task { inFlight = nil }
+        await fillNarrowed()
     }
 
     /// The selection survives a sort or page-size change, not a filter, search or Show
@@ -606,8 +646,17 @@ public final class TransactionsModel {
     /// `loadMore`: the next page after the loaded rows; a page answering an older query is
     /// dropped. A failure notices `txPage.loadMoreFailed` with Retry.
     public func loadMore() async {
-        guard let query, rows != nil, !isFetchingMore, hasMore, inFlight == nil, error == nil else { return }
+        await loadMore(pageSize: nil)
+    }
+
+    private func loadMore(pageSize: Int?) async {
+        guard rows != nil, !isFetchingMore, hasMore, inFlight == nil else { return }
+        let deletes = !deferredDeletes.isEmpty
         await flushDeferredDeletes()
+        // Read after the wait: the list may answer another query by now (A17-9).
+        guard let query, rows != nil, !isFetchingMore, hasMore, inFlight == nil, error == nil else { return }
+        var paged = query
+        if let pageSize { paged.pageSize = max(pageSize, query.pageSize) }
         isFetchingMore = true
         let mine = listVersion
         do {
@@ -616,7 +665,7 @@ public final class TransactionsModel {
             repeat {
                 let edited = editedSincePage
                 let offset = max(0, loadedOffset - edited.count)
-                let page = try await service.transactionPage(query, offset: offset)
+                let page = try await service.transactionPage(paged, offset: offset)
                 guard mine == listVersion else { return }
                 // Append in place: a new array per page would copy every loaded row.
                 let existing = Set((rows ?? []).map(\.id))
@@ -639,8 +688,28 @@ public final class TransactionsModel {
                 await self?.loadMore()
             }
         }
-        if mine == listVersion { isFetchingMore = false }
+        if mine == listVersion {
+            isFetchingMore = false
+            if deletes { await refreshRunningBalances() }
+        }
     }
+
+    /// While a column filter hides rows, further pages load until enough rows match or none are
+    /// left, so a match on a later page is found (A17-3, as `OwesModel.fillNarrowedRecent`).
+    /// `shown` rows were there before and are not enough: scrolling asked for more.
+    public func fillNarrowed(past shown: Int = 0) async {
+        while !columnFilters.isEmpty, !Task.isCancelled, rows != nil, hasMore,
+            visibleRows.count < max(Self.narrowedFillTarget, shown + 1)
+        {
+            let offset = loadedOffset
+            await loadMore(pageSize: Self.narrowedPageSize)
+            if loadedOffset == offset { return }
+        }
+    }
+    /// About a screenful of rows.
+    static let narrowedFillTarget = 25
+    /// The filter reads many rows to find a few, so its pages are larger than a scrolled one.
+    static let narrowedPageSize = 1000
 
     /// A row was drawn: within the threshold of the end, the next page loads.
     public func rowAppeared(_ id: TransactionID) async {
@@ -655,6 +724,7 @@ public final class TransactionsModel {
             rowIndex: offset, shownCount: shown.count, threshold: threshold, hasMore: hasMore)
         {
             await loadMore()
+            await fillNarrowed(past: shown.count)
         }
     }
 
@@ -715,16 +785,17 @@ public final class TransactionsModel {
         let loaded = rows ?? []
         guard !columnFilters.isEmpty else { return loaded }
         let labels = labels
+        let display = valueDisplay
         // Every row drawn, the footer and the header box ask for these rows; filtering a few
         // thousand of them each time made scrolling and hovering cost a pass over the list.
         if let cache = visibleCache, cache.filters == columnFilters, cache.labels == labels,
-            cache.revision == rowsRevision
+            cache.display == display, cache.revision == rowsRevision
         {
             return cache.result
         }
-        let result = columnFilters.apply(loaded) { row, key in row.rawValue(key, labels: labels) }
+        let result = columnFilters.apply(loaded, display: display) { row, key in row.rawValue(key, labels: labels) }
         visibleCache = VisibleRowsCache(
-            revision: rowsRevision, filters: columnFilters, labels: labels, result: result)
+            revision: rowsRevision, filters: columnFilters, labels: labels, display: display, result: result)
         visibleRowsBuilds += 1
         return result
     }
@@ -732,7 +803,7 @@ public final class TransactionsModel {
     /// The distinct values the column filter lists.
     public func filterValues(_ column: TransactionColumn) -> [String] {
         let labels = labels
-        return LocalTableQuery.uniqueValues(rows ?? [], key: column.rawValue) { row, key in
+        return LocalTableQuery.uniqueValues(rows ?? [], key: column.rawValue, display: valueDisplay) { row, key in
             row.rawValue(key, labels: labels)
         }
     }
@@ -822,16 +893,26 @@ public final class TransactionsModel {
     }
 
     private func persistColumns() {
-        let value = columnVisibility.written(into: visibilitySetting)
-        visibilitySetting = value
+        let columns = columnVisibility
         let previous = visibilitySaves
         let service = service
         visibilitySaves = Task { [weak self] in
             await previous?.value
             guard let self, let expected = self.visibilityBaseline else { return }
             do {
-                let saved = try await service.saveSetting(
-                    key: TransactionColumnVisibility.settingKey, value: value, expected: expected)
+                let change = { (value: inout InsightWidgetVisibility) in
+                    value = InsightWidgetVisibility(columns.written(into: value.json))
+                }
+                var value = InsightWidgetVisibility(self.visibilitySetting)
+                change(&value)
+                let saved = try await InsightWidgetVisibility.save(
+                    value, change: change, expected: expected,
+                    read: { try await service.setting(key: TransactionColumnVisibility.settingKey) },
+                    write: {
+                        try await service.saveSetting(
+                            key: TransactionColumnVisibility.settingKey, value: $0, expected: $1)
+                    })
+                self.visibilitySetting = saved.value
                 self.visibilityBaseline = .object(["exists": .bool(true), "value": saved.value])
             } catch {
                 // The choice stays for this visit; the next visit reads the stored one.
@@ -1027,30 +1108,52 @@ public final class TransactionsModel {
     // MARK: Row actions
 
     /// `handleSelectCategory`: the row shows the category at once, then the server's answer;
-    /// a failure puts the old category back. `nil` clears it.
+    /// a failure puts the old category back. `nil` clears it. A date or amount typed in the
+    /// same row is saved along.
     public func selectCategory(_ row: TransactionRow, categoryId: CategoryID?) async {
-        if rowEditor?.id == row.id { rowEditor = nil }
         var patch = TransactionPatch()
+        let typed = takeEditor(of: row, into: &patch)
         patch.categoryId = .some(categoryId)
         let name = categoryId == nil ? labels.uncategorized : categoryId.flatMap { pickers.categoryName($0) }
-        _ = await update(row.id, patch: patch) { edited in
+        let saved = await update(row.id, patch: patch) { edited in
             edited.categoryId = categoryId
             edited.categoryName = name
         }
+        if !saved { reopen(typed) }
         await refreshAfterCategoryChange()
     }
 
     /// `handleSelectRecipient`, the same for the payee.
     public func selectRecipient(_ row: TransactionRow, recipientId: RecipientID?) async {
-        if rowEditor?.id == row.id { rowEditor = nil }
         var patch = TransactionPatch()
+        let typed = takeEditor(of: row, into: &patch)
         patch.recipientId = .some(recipientId)
         let name = recipientId == nil ? labels.unknown : recipientId.flatMap { pickers.recipientName($0) }
-        _ = await update(row.id, patch: patch) { edited in
+        let saved = await update(row.id, patch: patch) { edited in
             edited.recipientId = recipientId
             edited.recipientName = name
         }
+        if !saved { reopen(typed) }
         if inspector?.id == row.id { await inspector?.load(recipientId: recipientId) }
+        // The payee's default category counts as the row's (A01-7).
+        await refreshNeedsCategoryCount()
+    }
+
+    /// A pick in the row being edited saves at once: what was typed joins its PATCH and the
+    /// editor closes. An amount that does not parse keeps the editor open, so nothing typed is
+    /// lost. Returns the editor that closed.
+    private func takeEditor(of row: TransactionRow, into patch: inout TransactionPatch) -> TransactionRowEditor? {
+        guard let editor = rowEditor, editor.id == row.id else { return nil }
+        guard editor.addChanges(from: self.row(row.id) ?? row, format: settings.numberFormat, to: &patch) else {
+            return nil
+        }
+        rowEditor = nil
+        return editor
+    }
+
+    /// The save failed: the typed text comes back, unless another row is being edited by now.
+    private func reopen(_ editor: TransactionRowEditor?) {
+        if let editor, rowEditor == nil, row(editor.id) != nil { rowEditor = editor }
     }
 
     /// Exclude from totals / Include in totals and the Status toggle.
@@ -1059,6 +1162,7 @@ public final class TransactionsModel {
         var patch = TransactionPatch()
         patch.isActive = !row.isActive
         _ = await update(row.id, patch: patch) { edited in edited.isActive = !row.isActive }
+        await refreshNeedsCategoryCount()
     }
 
     /// The PATCH every edit goes through: `optimistic` changes the loaded row first and is
@@ -1082,7 +1186,7 @@ public final class TransactionsModel {
             if let index = rows?.firstIndex(where: { $0.id == id }), var merged = rows?[index] {
                 merged.merge(wire)
                 rows?[index] = merged
-                if !showAll && !merged.isActive { removeRow(id) }
+                if !listsExcluded && !merged.isActive { removeRow(id) }
             }
             if inspector?.id == id, let updated = row(id) { inspector?.tagSlugs = updated.tags.map(\.slug) }
             post(.success, "transactions.updated")
@@ -1225,10 +1329,16 @@ public final class TransactionsModel {
         guard let held = deferredDeletes.removeValue(forKey: id) else { return }
         deletePending = true
         defer { deletePending = false }
+        let service = service
+        let request = Task { try await service.deleteTransaction(id: id) }  // lint:allow fire-and-forget-task awaited below, and by the undo
+        sentDeletes[id] = request
         do {
-            try await service.deleteTransaction(id: id)
+            _ = try await request.value
             await refreshNeedsCategoryCount()
+            // A flush is cancelled work: the read or the page after it brings the balances.
+            if !Task.isCancelled { await refreshRunningBalances() }
         } catch {
+            sentDeletes[id] = nil
             putBack(held)
             post(.error, "transactions.deleteFailedTitle", detail: errorText(error))
         }
@@ -1266,10 +1376,12 @@ public final class TransactionsModel {
             post(.success, "transactions.restored")
             return
         }
-        // Already sent (a read or quit flushed it): recreate what the row carried.
-        guard let body = row.restoreBody else { return }
+        // Already sent (a read or quit flushed it): the server puts it back.
+        guard let request = sentDeletes.removeValue(forKey: row.id) else { return }
+        // lint:allow discarded-error a delete that failed put the row back and said so itself
+        guard let restore = try? await request.value else { return }
         do {
-            _ = try await service.createTransaction(body)
+            try await restore()
             post(.success, "transactions.restored")
             await reload()
             await refreshNeedsCategoryCount()
@@ -1413,7 +1525,7 @@ public final class TransactionsModel {
         guard exportingFormat == nil else { return }
         exportingFormat = format
         defer { exportingFormat = nil }
-        let query = TransactionExportQuery(filters: filters, search: search, includeExcluded: showAll)
+        let query = TransactionExportQuery(filters: filters, search: search, includeExcluded: listsExcluded)
         do {
             let data = try await service.exportFilteredTransactions(format, query: query)
             if try await save(data, query.fileName(format, today: today)) {
@@ -1430,6 +1542,7 @@ public final class TransactionsModel {
 
     /// Add transaction (`new=1`, ⌘N, the header button): the kept form, or a fresh one.
     public func requestAdd() {
+        if addForm?.isOutdated == true { addForm = nil }
         if addForm == nil {
             let days = calendar
             let clock = now
@@ -1537,5 +1650,6 @@ private struct VisibleRowsCache {
     let revision: Int
     let filters: ServerColumnFilters
     let labels: TransactionLabels
+    let display: TableValueDisplay
     let result: [TransactionRow]
 }

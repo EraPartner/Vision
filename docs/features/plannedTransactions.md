@@ -2,7 +2,7 @@
 title: Planned Transactions
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-25
 updated: 2026-12-23
 tags: [feature, planned, recurring, bills, loans, phase-3, phase-12, calculations, immutability, error-handling, toast, atomic-patch, virtual-data-table, i18n-toasts, upcoming-payments-hook, occurrence-key-dismissal, june-2026, auto-link, planned-match, exchange-rates, fx]
 aliases: [planned-payments, scheduled-payments, recurring-payments, bills, subscriptions, loan-amortization]
@@ -783,6 +783,9 @@ and are lifted verbatim from the "Due this week" tile they replaced:
   `Date` — never `new Date(str)`, which is UTC midnight and shifts the calendar
   day east of UTC;
 - the window is `0 <= differenceInDays(due, today) <= 7`, i.e. eight columns.
+
+The Swift app draws the due occurrences that the server's window total adds up: a weekly payment due
+today stands on both of its days, and an executed payment stays visible but is not in the due count.
 
 The same parser backs `PlannedDueBadge`, so table badges and the next-seven-days
 strip agree on missing, invalid, ISO-timestamp, and local-calendar date handling.

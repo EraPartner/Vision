@@ -28,52 +28,16 @@ struct ResearchMarketChartView: View {
         // The web AreaChart's value domain: the closes plus 8 %, niced, never zero-based.
         let domain = ChartAxisTicks.fittedDomain(plot.closes)
         VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                ForEach(plot.marks, id: \.offset) { mark in
-                    AreaMark(
-                        x: .value("Time", mark.time),
-                        yStart: .value("Price", domain.lowerBound),
-                        yEnd: .value("Price", mark.close)
-                    )
-                    .foregroundStyle(ChartFill.areaGradient(color))
-                    .interpolationMethod(.monotone)
-                    LineMark(
-                        x: .value("Time", mark.time),
-                        y: .value("Price", mark.close)
-                    )
-                    .foregroundStyle(color)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.monotone)
-                }
-                if scrub.range == nil, let selected, plot.times.indices.contains(selected) {
-                    RuleMark(x: .value("Time", plot.times[selected])).foregroundStyle(
-                        theme.secondaryLabel.opacity(0.6))
-                }
-            }
-            .chartXAxis {
-                // AreaChart's bottom axis: `numTicks={Math.max(2, Math.floor(innerWidth / 90))}`.
-                // d3 `scaleTime().ticks(n)` dates: `.automatic(desiredCount:)` picked coarser steps.
-                AxisMarks(
-                    values: plot.times.first.flatMap { first in
-                        plot.times.last.map { last in
-                            TimeAxisTicks.values(from: first, to: last, count: max(2, Int(chartWidth / 90)))
-                        }
-                    } ?? []
-                ) { value in
-                    AxisTick()
-                    AxisValueLabel {
-                        if let date = value.as(Date.self) {
-                            Text(tick(date)).font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                }
-            }
-            .visionChartYAxis(domain: domain) { amount in
-                amount.formatted(
-                    .number.locale(shell.settings.numberFormat.locale).precision(.fractionLength(0...2)))
-            }
+            SteadyChart(key: plotKey) { marks(plot, domain: domain) }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in
+                    if scrub.range == nil, let selected, plot.times.indices.contains(selected),
+                        let frame = proxy.plotFrame.map({ geometry[$0] }),
+                        let x = proxy.position(forX: plot.times[selected])
+                    {
+                        ChartPlotRule(x: frame.minX + x, plot: frame, color: theme.secondaryLabel.opacity(0.6))
+                    }
                     ChartRangeCompareLayer(
                         scrub: $scrub, plot: proxy.plotFrame.map { geometry[$0] } ?? .zero,
                         view: ChartScrubView(scrub, count: plot.times.count, series: plot.scrubSeries()),
@@ -188,6 +152,71 @@ struct ResearchMarketChartView: View {
             }
         }
     }
+    /// `numTicks={Math.max(2, Math.floor(innerWidth / 90))}` of the web AreaChart's bottom axis.
+    private var dateTickCount: Int { max(2, Int(chartWidth / 90)) }
+
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let points: [ResearchChartPoint]
+        let currency: String?
+        let range: String
+        let positive: Bool
+        let dateTickCount: Int
+        let language: NativeLanguage
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            points: data.points, currency: data.currency, range: range, positive: positive, dateTickCount: dateTickCount,
+            language: shell.strings.language, look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(_ plot: ChartLinePlot, domain: ClosedRange<Double>) -> some View {
+        Chart {
+            ForEach(plot.marks, id: \.offset) { mark in
+                AreaMark(
+                    x: .value("Time", mark.time),
+                    yStart: .value("Price", domain.lowerBound),
+                    yEnd: .value("Price", mark.close)
+                )
+                .foregroundStyle(ChartFill.areaGradient(color))
+                .interpolationMethod(.monotone)
+                LineMark(
+                    x: .value("Time", mark.time),
+                    y: .value("Price", mark.close)
+                )
+                .foregroundStyle(color)
+                .lineStyle(StrokeStyle(lineWidth: 2))
+                .interpolationMethod(.monotone)
+            }
+        }
+        .chartXAxis {
+            // d3 `scaleTime().ticks(n)` dates: `.automatic(desiredCount:)` picked coarser steps.
+            AxisMarks(
+                values: plot.times.first.flatMap { first in
+                    plot.times.last.map { last in
+                        TimeAxisTicks.values(from: first, to: last, count: dateTickCount)
+                    }
+                } ?? []
+            ) { value in
+                AxisTick()
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(tick(date)).font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: domain) { amount in
+            // In whole pounds for a share quoted in pence, as the heading and the tooltip.
+            (amount / axisUnit).formatted(
+                .number.locale(shell.settings.numberFormat.locale).precision(.fractionLength(0...axisDigits(domain))))
+        }
+    }
+
     private func tick(_ date: Date) -> String {
         let locale = LanguageLocale.locale(shell.strings.language)
         let template = range == "1d" ? "jm" : ["1y", "5y", "max"].contains(range) ? "MMMyy" : "dMMM"
@@ -208,6 +237,13 @@ struct ResearchMarketChartView: View {
         let date = ResearchMarketDisplay.date(data.points[index].time)
         return VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current) + " "
             + VisionFormat.time(date, locale: shell.settings.numberFormat.locale, timeZone: .current)
+    }
+    private var axisUnit: Double { data.currency.flatMap { ResearchMoney.minorUnits[$0] } == nil ? 1 : 100 }
+    /// Two decimals, and more for a price that moves by less than a cent.
+    private func axisDigits(_ domain: ClosedRange<Double>) -> Int {
+        let span = (domain.upperBound - domain.lowerBound) / axisUnit
+        guard span > 0, span < 0.1 else { return 2 }
+        return min(10, Int((-log10(span)).rounded(.up)) + 1)
     }
     private func money(_ value: Decimal) -> String {
         ResearchMarketDisplay.money(value, currency: data.currency ?? "USD", shell: shell, digits: 2)
