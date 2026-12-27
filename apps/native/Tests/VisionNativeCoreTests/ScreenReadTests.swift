@@ -5,7 +5,7 @@ import Testing
 @testable import VisionNativeCore
 
 /// The one rule about when a screen's answer is still fresh.
-@Suite(.timeLimit(hangGuard(minutes: 1))) @MainActor struct ScreenReadTests {
+@Suite(.timeLimit(hangGuard(minutes: 3))) @MainActor struct ScreenReadTests {
     /// A database with one number in it. A read takes the number and then waits for its turn to answer.
     @MainActor private final class Source {
         var stored = 1

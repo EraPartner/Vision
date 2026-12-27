@@ -3,8 +3,10 @@ import Testing
 
 @testable import VisionNativeCore
 
-/// A restore as the window lives through it, with the real `BackupService` and real files.
-@Suite(.timeLimit(hangGuard(minutes: 1))) @MainActor struct RestoreCoordinatorTests {
+/// A restore as the window lives through it, with the real `BackupService` and real files. Every
+/// step waits for a pool thread again, so under the ThreadSanitizer these tests end among the last
+/// ones, up to 18 minutes after they start: the limit is longer than that.
+@Suite(.timeLimit(hangGuard(minutes: 3))) @MainActor struct RestoreCoordinatorTests {
     /// Records what the window was asked, and what the data was at that moment.
     private final class Window: RestorableScreens {
         let runtime: FakeBackupRuntime
@@ -67,11 +69,10 @@ import Testing
 
     /// A backup of a Dutch interface, and a window over an English one.
     private func fixture(
-        passphrase: String? = nil, settings: Settings = Settings(completed: .bool(false)),
+        settings: Settings = Settings(completed: .bool(false)),
         save: @escaping @Sendable (Data, URL) throws -> Void = { _, _ in }
     ) async throws -> Fixture {
-        let backups = try BackupServiceFixture(
-            environment: passphrase.map { ["VISION_BACKUP_PASSPHRASE": $0] } ?? [:])
+        let backups = try BackupServiceFixture()
         let localState: JSONValue = .object([
             "keys": .object(["vision.language": .string("nl"), "vision.onboarding.draft.v1": .string("{}")])
         ])
@@ -110,16 +111,16 @@ import Testing
     }
 
     @Test func aWrongPassphraseNeverReachesTheScreens() async throws {
-        let fixture = try await fixture(passphrase: "env secret")
+        let fixture = try await fixture()
         defer { fixture.backups.remove() }
         await #expect(throws: BackupPassphrase.invalid) {
             try await fixture.coordinator.restore(
-                path: fixture.file, passphrase: "not it", localState: fixture.storage, endsOnboarding: false)
+                path: BackupFixture.path(), passphrase: "not it", localState: fixture.storage, endsOnboarding: false)
         }
         #expect(fixture.window.events.isEmpty)
         // The next try is a new restore.
         try await fixture.coordinator.restore(
-            path: fixture.file, passphrase: "env secret", localState: fixture.storage, endsOnboarding: false)
+            path: fixture.file, passphrase: nil, localState: fixture.storage, endsOnboarding: false)
         #expect(fixture.window.events.last == "settings.restore.success")
     }
 
