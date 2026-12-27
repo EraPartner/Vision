@@ -5,12 +5,15 @@ enum TaxYearPresentation {
     static func metadata(_ overview: OpenAPI.BelgianTaxOverview) -> TaxValue {
         (try? TaxValue(encoding: overview.metadata)) ?? .object([:])
     }
+    static let filed = "filed"
+    static let live = "live"
+    static let estimate = "estimate"
     static func status(_ overview: OpenAPI.BelgianTaxOverview) -> String {
         // TaxFilingMasthead: the current profile year also shows its filed status.
-        if metadata(overview)["filing"]?.objectValue != nil { return "filed" }
-        guard overview.isHistorical else { return "live" }
+        if metadata(overview)["filing"]?.objectValue != nil { return filed }
+        guard overview.isHistorical else { return live }
         if overview.calculationSource == .frozen { return "frozen" }
-        return overview.hasSnapshot ? "snapshot" : "estimate"
+        return overview.hasSnapshot ? "snapshot" : estimate
     }
     static func partner(_ id: String, overview: OpenAPI.BelgianTaxOverview, strings: any Localizing) -> String {
         if let name = overview.household.partners.first(where: { $0.id.rawValue == id })?.displayName,
@@ -164,7 +167,7 @@ struct TaxMastheadView: View {
             }
             VisionBadge(
                 text: strings.t("tax.masthead.status." + status),
-                tone: status == "filed" ? .warning : status == "live" ? .primary : .secondary,
+                tone: status == TaxYearPresentation.filed ? .warning : status == TaxYearPresentation.live ? .primary : .secondary,
                 symbol: Self.statusSymbol(status))
         }
     }
@@ -340,10 +343,15 @@ struct TaxHistorySheet: View {
         }
         return lines
     }
+    private enum HouseholdField: String {
+        case partners, relationship, dependents, home, region, communalSurchargePercent, taxIncomeCategoryIds
+        case profileConfigured
+    }
+
     private func householdSection(_ key: String, _ value: TaxValue) -> String {
         let strings = shell.strings
-        switch key {
-        case "partners":
+        switch HouseholdField(rawValue: key) {
+        case .partners:
             return (value.arrayValue ?? []).map { partner in
                 let activities = partner["activities"]?.arrayValue ?? []
                 let gross = activities.reduce(Decimal.zero) { total, activity in
@@ -359,30 +367,30 @@ struct TaxHistorySheet: View {
                         "count": String(activities.count), "gross": money(gross),
                     ])
             }.joined(separator: "; ")
-        case "relationship":
+        case .relationship:
             return strings.t(
                 "tax.history.household.eventsSummary", ["count": String(value["events"]?.arrayValue?.count ?? 0)])
-        case "dependents":
+        case .dependents:
             return strings.t(
                 "tax.history.household.dependentsSummary",
                 [
                     "children": VisionFormat.plain(value["children"]?.decimalValue ?? 0),
                     "others": VisionFormat.plain(value["otherPersons"]?.decimalValue ?? 0),
                 ])
-        case "home":
+        case .home:
             return strings.t(
                 "tax.history.household.homeSummary",
                 [
                     "cadastral": money(value["cadastralIncome"]?.decimalValue ?? 0),
                     "interest": money(value["mortgageInterestPaid"]?.decimalValue ?? 0),
                 ])
-        case "region": return strings.t("tax.profile.region." + (value.stringValue ?? "") + ".label")
-        case "communalSurchargePercent":
+        case .region: return strings.t("tax.profile.region." + (value.stringValue ?? "") + ".label")
+        case .communalSurchargePercent:
             return VisionFormat.percent(value.decimalValue ?? 0, locale: shell.settings.numberFormat.locale)
-        case "taxIncomeCategoryIds":
+        case .taxIncomeCategoryIds:
             return strings.t(.taxHistoryHouseholdCategoriesSummary, ["count": String(value.arrayValue?.count ?? 0)])
-        case "profileConfigured": return strings.t(value.boolValue == true ? "common.yes" : "common.no")
-        default: return describe(value)
+        case .profileConfigured: return strings.t(value.boolValue == true ? "common.yes" : "common.no")
+        case nil: return describe(value)
         }
     }
     private func money(_ value: Decimal) -> String {

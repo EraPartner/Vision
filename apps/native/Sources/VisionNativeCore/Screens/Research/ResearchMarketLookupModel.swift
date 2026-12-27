@@ -20,7 +20,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
     }
     public var range: ResearchRangeOption {
         ResearchRangeOption.lookup.first { $0.range == lookup.range } ?? ResearchRangeOption.lookup.first {
-            $0.range == "1mo"
+            $0.range == "1mo"  // lint:allow string-literal-compare the provider's name of the first range
         }!
     }
     public var tab: ResearchLookupTab { lookup.tab }

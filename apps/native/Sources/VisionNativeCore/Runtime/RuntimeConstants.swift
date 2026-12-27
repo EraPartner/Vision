@@ -81,7 +81,7 @@ public enum PathUtilities: Sendable {
         var stack: [String] = []
         for component in path.split(separator: "/", omittingEmptySubsequences: true) {
             if component == "." { continue }
-            if component == ".." {
+            if component == ".." {  // lint:allow string-literal-compare the parent folder's name
                 if let last = stack.last, last != ".." {
                     stack.removeLast()
                 } else if !absolute {

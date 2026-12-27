@@ -208,6 +208,7 @@ private struct PortfolioImportPreviewGroupView: View {
                             Text(verbatim: "\(BalancePrivacy.amount(amount)) \(row.currency ?? "")")
                                 .foregroundStyle(theme.secondaryLabel)
                         }
+                        // lint:allow string-literal-compare the staged row's status, as the import writes it
                         if row.status == "error", let error = row.errorMessage {
                             Text(verbatim: error).foregroundStyle(theme.destructive)
                         }

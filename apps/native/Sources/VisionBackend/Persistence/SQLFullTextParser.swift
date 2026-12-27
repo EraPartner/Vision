@@ -802,8 +802,10 @@ public enum SQLFullText: Sendable {
             case .tags:
                 let end = min(tokenStart + top.len, chars.count)
                 let token = String(String.UnicodeScalarView(chars[tokenStart..<end])).lowercased()
+                // lint:allow string-literal-compare HTML tags the text parser skips
                 if token == "</script" || token == "</style" {
                     ignore = false
+                // lint:allow string-literal-compare HTML tags the text parser skips
                 } else if token == "<script" || token == "<style" {
                     ignore = true
                 }

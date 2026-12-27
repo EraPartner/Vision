@@ -126,6 +126,7 @@ struct ResearchMarketMappingSheet: View {
                                 Text(
                                     (issue["provider"]?.stringValue ?? "") + " · "
                                         + strings.t(
+                                            // lint:allow string-literal-compare the kind of difference, as the check answers it
                                             issue["type"]?.stringValue == "currency_mismatch"
                                                 ? "research.mapping.currencyMismatch" : "research.mapping.priceOutlier")
                                 ).foregroundStyle(theme.warning)
@@ -157,15 +158,22 @@ struct ResearchMarketMappingSheet: View {
         return strings.t(
             quote["skipped"] == nil ? .researchMappingStatusUnavailable : .researchMappingStatusSkipped)
     }
+    private enum MappingStatus: String {
+        case auto, confirmed, skipped, unavailable, error, failed
+    }
+
     private func status(_ value: String) -> String {
-        switch value {
-        case "auto", "confirmed", "skipped", "unavailable": value
-        case "error", "failed": "error"
-        default: "none"
+        switch MappingStatus(rawValue: value) {
+        case .auto, .confirmed, .skipped, .unavailable: value
+        case .error, .failed: "error"
+        case nil: "none"
         }
     }
     private func statusTone(_ value: String) -> Color {
-        value == "confirmed"
-            ? theme.success : ["error", "failed"].contains(value) ? theme.destructive : theme.secondaryLabel
+        switch MappingStatus(rawValue: value) {
+        case .confirmed: theme.success
+        case .error, .failed: theme.destructive
+        case .auto, .skipped, .unavailable, nil: theme.secondaryLabel
+        }
     }
 }

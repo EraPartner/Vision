@@ -271,6 +271,7 @@ public struct RecipientsView: View, Sendable {
         // (Dutch "Bewerken" touched "Gebruikelijke rekening"), so it starts at its leading edge.
         let leading = all.map { column in
             var column = column
+            // lint:allow string-literal-compare the key of the actions column
             if column.key == "actions" { column.alignment = .leading }
             return column
         }

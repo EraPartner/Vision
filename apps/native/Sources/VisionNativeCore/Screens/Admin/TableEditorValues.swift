@@ -43,6 +43,7 @@ public enum TableCellValue: Sendable {
 
     /// `udtName === "bool" || dataType === "boolean"`.
     public static func isBoolean(_ column: OpenAPI.DbEditorColumn) -> Bool {
+        // lint:allow string-literal-compare the column type names of the database editor
         column.udtName == "bool" || column.dataType == "boolean"
     }
 

@@ -145,6 +145,7 @@ private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.
 let deadDeclarationRule = "dead-declaration"
 let unusedAllowRule = "unused-allow"
 let switchDefaultRule = "switch-default"
+let stringCompareRule = "string-literal-compare"
 
 /// The rules, in the order the TypeScript lint listed them (the baseline's order).
 public let lintRules: [LintRule] = {
@@ -158,6 +159,9 @@ public let lintRules: [LintRule] = {
     let rawCurrency = Pattern(#"\b[a-z]\w*[cC]urrency\w*\??\s*:\s*(?:Int|String)\b"#)
     let equalsLiteral = Pattern(#"==\s*""#)
     let caseLiteral = Pattern(#"\bcase\s+""#)
+    let taskStart = #"\bTask(?:\.detached)?\s*(?:<[^{]*>\s*)?(?:\([^{]*\)\s*)?\{"#
+    let droppedTask = Pattern(#"(?<!-> )(?<!: )(?<!= )(?<!return )(?<!await )(?<!\()"# + taskStart)
+    let discardedTask = Pattern(#"\b_\s*=\s*"# + taskStart)
     let isolationClaim = Pattern(#"\bassumeIsolated\b"#)
     let unknownDefault = Pattern(#"@unknown\s+default\s*:"#)
     let labelDefault = Pattern(#"[,()]\s*default\s*:"#)
@@ -210,8 +214,10 @@ public let lintRules: [LintRule] = {
         ) { code, file in
             !file.contains(apiLayer) && rawCurrency.test(code)
         },
+        // A misspelled word compiles and never matches; an enum case does not compile. One character
+        // (`"/"`, `"\n"`) is what a scanner looks for, which has no name: `WordLiterals` leaves it out.
         rule(
-            "string-literal-compare", .ratchet, #"== "literal" and case "literal""#, needles: ["==", "case"]
+            stringCompareRule, .ratchet, #"== "literal" and case "literal""#, needles: ["==", "case"]
         ) { code, _ in
             equalsLiteral.test(code) || caseLiteral.test(code)
         },
@@ -239,13 +245,15 @@ public let lintRules: [LintRule] = {
         rule(
             "assume-isolated", .strict, "assumeIsolated outside test targets", needles: ["assumeIsolated"]
         ) { code, _ in isolationClaim.test(code) },
-        simple(
+        // Nobody can cancel or await a task whose handle is dropped, and an error it throws is lost.
+        // `Task {`, `Task(priority: x) {`, `Task<A, B> {` and `Task.detached(…) {`, but not one that
+        // is stored, returned, passed on or awaited, and not a declaration that ends in a task type
+        // (`-> Task<A, B> {`). `_ = Task {` drops it too.
+        rule(
             "fire-and-forget-task", .ratchet,
-            "Task {} and Task.detached {} sites (explicit @Sendable captures and a cancellation path required)",
-            needles: ["Task"],
-            // `Task {`, `Task(priority: x) {`, `Task<A, B> {` and `Task.detached(…) {`, but not a
-            // declaration that ends in a task type (`-> Task<A, B> {`).
-            #"(?<!-> )(?<!: )\bTask(?:\.detached)?\s*(?:<[^{]*>\s*)?(?:\([^{]*\)\s*)?\{"#),
+            "a Task whose handle is dropped (keep the handle, use .task, or ViewTask.start for a view's event)",
+            needles: ["Task"]
+        ) { code, _ in droppedTask.test(code) || discardedTask.test(code) },
         simple(
             "raw-lock", .ratchet, "NSLock / DispatchSemaphore (use Mutex, which the compiler checks)",
             needles: ["Lock", "lock", "Semaphore", "mutex"],

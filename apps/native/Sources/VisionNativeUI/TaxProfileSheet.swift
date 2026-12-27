@@ -167,8 +167,7 @@ struct TaxProfileSheet: View {
                 if let bounds, let numeric = value, !bounds.contains(numeric) { value = nil }
                 if let minimum = clampMinimum, let numeric = value { value = max(minimum, numeric) }
                 model.edit {
-                    $0.set(path, value.map(TaxValue.number))
-                    if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                    $0.setField(path, value.map(TaxValue.number))
                 }
             }
             // The other partner's amount is another field: one with the cursor in it keeps its text.
@@ -182,8 +181,7 @@ struct TaxProfileSheet: View {
                 get: { draft.get(path)?.boolValue ?? fallback },
                 set: { value in
                     model.edit {
-                        $0.set(path, .bool(value))
-                        if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                        $0.setField(path, .bool(value))
                     }
                 })
         ).toggleStyle(.visionSwitch)
@@ -198,8 +196,7 @@ struct TaxProfileSheet: View {
                     get: { draft.get(path)?.stringValue ?? fallback },
                     set: { value in
                         model.edit {
-                            $0.set(path, value.isEmpty ? nil : .string(value))
-                            if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
+                            $0.setField(path, value.isEmpty ? nil : .string(value))
                         }
                     }),
                 options: choiceOptions(values: values, prefix: prefix, suffix: suffix, fallback: fallback, labels: labels),

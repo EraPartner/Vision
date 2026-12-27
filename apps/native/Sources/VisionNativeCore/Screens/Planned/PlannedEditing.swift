@@ -343,6 +343,7 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
         return PlannedTrackBody(
             plannedDate: predictedNext, accountId: accountId, recipientId: recipientId, memo: memo,
             amount: direction == .income ? magnitude : -magnitude, currency: currency, categoryId: categoryId,
+            // lint:allow string-literal-compare the pattern the detector gives an odd interval
             recurrencePattern: detectedPattern == "custom" ? "every \(intervalDays) days" : detectedPattern)
     }
 }

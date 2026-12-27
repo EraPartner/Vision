@@ -279,12 +279,13 @@ public enum ResearchMarketActionStep: String, Sendable {
             var body: [String: TaxValue] = [
                 "type": .string(trade.type), "date": .string(trade.date), "amount": .number(amount),
                 "currency": .string(holding.currency.rawValue),
-                "dividend_amount_convention": .string(trade.type == "dividend" ? trade.dividendConvention : "unknown"),
+                "dividend_amount_convention": .string(trade.type == OpenAPI.PortfolioTxnType.dividend.rawValue ? trade.dividendConvention : "unknown"),
                 "is_recurring": .bool(trade.isRecurring),
             ]
             if let units { body["units"] = .number(units) }
             if let price { body["price_per_unit"] = .number(price) }
             for (key, text) in [("fees", trade.fees), ("taxes", trade.taxes), ("fx_rate_to_eur", trade.fx)] {
+                // lint:allow string-literal-compare a field of the request body
                 if let value = try optionalNumber(text, positiveOnly: key == "fx_rate_to_eur") {
                     body[key] = .number(value)
                 }

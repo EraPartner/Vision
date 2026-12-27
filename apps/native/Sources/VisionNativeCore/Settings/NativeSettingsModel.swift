@@ -88,17 +88,20 @@ public final class NativeSettingsModel: Sendable {
     }
     public func dashboardString(_ key: String, fallback: String) -> String {
         let raw = dashboardRaw?[key]?.stringValue
+        // lint:allow string-literal-compare the setting's own key
         if key == "exclusionScope", let raw, !["everywhere", "dashboard", "statistics"].contains(raw) {
             return fallback
         }
         return raw ?? fallback
     }
     public func dashboardBool(_ key: String, fallback: Bool) -> Bool { dashboardRaw?[key]?.boolValue ?? fallback }
+    /// The colour mode that follows the clock.
+    public static let scheduledMode = "schedule"
     public func themeString(_ key: String, fallback: String) -> String {
         let raw = themeRaw?[key]?.stringValue
         let options =
-            key == "mode"
-            ? ["light", "dark", "system", "schedule"] : ["default", "dracula", "solarized", "nord", "high-contrast"]
+            key == "mode"  // lint:allow string-literal-compare the setting's own key
+            ? ["light", "dark", "system", Self.scheduledMode] : ["default", "dracula", "solarized", "nord", "high-contrast"]
         return raw.map { options.contains($0) ? $0 : fallback } ?? fallback
     }
     public func themeBool(_ key: String, fallback: Bool) -> Bool { themeRaw?[key]?.boolValue ?? fallback }

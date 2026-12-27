@@ -82,7 +82,7 @@ public struct NetWorthView: View, Sendable {
         .overlay(alignment: .bottom) { NoticeBanner(notice: refreshNotice, strings: strings, clear: model.clearNotice) }
     }
     private var refreshNotice: ScreenNotice? {
-        guard let notice = model.notice, notice.key == "portfolio.refreshedPrices",
+        guard let notice = model.notice, notice.key == NativeTextKey.portfolioRefreshedPrices.rawValue,
             let result = model.priceRefreshResult, result.staleCount > 0
         else { return model.notice }
         return ScreenNotice(

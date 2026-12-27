@@ -1410,7 +1410,9 @@ extension OpenAPI {
         public init(from decoder: any Decoder) throws {
             let probe = try decoder.container(keyedBy: TagKey.self)
             switch try probe.decode(String.self, forKey: .tag) {
+            // lint:allow string-literal-compare a discriminator value of the API
             case "analysis-threshold": self = .analysisThreshold(try AnalysisThresholdVariant(from: decoder))
+            // lint:allow string-literal-compare a discriminator value of the API
             case "dossier-evidence": self = .dossierEvidence(try DossierEvidenceVariant(from: decoder))
             default: self = .unknown(try JSONValue(from: decoder))
             }
@@ -1940,7 +1942,9 @@ extension OpenAPI {
         public init(from decoder: any Decoder) throws {
             let probe = try decoder.container(keyedBy: TagKey.self)
             switch try probe.decode(String.self, forKey: .tag) {
+            // lint:allow string-literal-compare a discriminator value of the API
             case "visual": self = .visual(try VisualVariant(from: decoder))
+            // lint:allow string-literal-compare a discriminator value of the API
             case "sql": self = .sql(try SqlVariant(from: decoder))
             default: self = .unknown(try JSONValue(from: decoder))
             }
@@ -6384,7 +6388,9 @@ extension OpenAPI {
         public init(from decoder: any Decoder) throws {
             let probe = try decoder.container(keyedBy: TagKey.self)
             switch try probe.decode(String.self, forKey: .tag) {
+            // lint:allow string-literal-compare a discriminator value of the API
             case "subscription_new", "subscription_price_change": self = .subscriptionNewOrSubscriptionPriceChange(try SubscriptionNewOrSubscriptionPriceChangeVariant(from: decoder))
+            // lint:allow string-literal-compare a discriminator value of the API
             case "category_outlier": self = .categoryOutlier(try CategoryOutlierVariant(from: decoder))
             default: self = .unknown(try JSONValue(from: decoder))
             }

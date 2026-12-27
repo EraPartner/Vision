@@ -30,7 +30,7 @@ public enum SQLText: Sendable {
     static func likeLiteral(_ text: String) -> String {
         var out = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if scalar == "%" || scalar == "_" || scalar == "\\" { out.append("\\") }  // lint:allow string-literal-compare characters of a pattern
+            if scalar == "%" || scalar == "_" || scalar == "\\" { out.append("\\") }
             out.append(scalar)
         }
         return String(out)
@@ -443,6 +443,7 @@ public enum SQLText: Sendable {
                 guard let end = chars[(i + 2)...].firstIndex(of: ":"), end + 1 < chars.count, chars[end + 1] == "]"
                 else { throw regexError(pattern, "invalid character class") }
                 var name = String(String.UnicodeScalarView(chars[(i + 2)..<end]))
+                // lint:allow string-literal-compare POSIX class names
                 if ci && (name == "upper" || name == "lower") { name = "alpha" }
                 guard let body = posixClasses[name] else {
                     throw regexError(pattern, "invalid character class \(name)")

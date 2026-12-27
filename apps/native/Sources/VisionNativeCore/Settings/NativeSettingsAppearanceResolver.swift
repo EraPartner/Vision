@@ -19,6 +19,10 @@ public enum NativeSettingsAppearanceResolver: Sendable {
         if isBuiltIn == true { return false }
         return physicalPixelCount > 6_000_000
     }
+    private enum Mode: String {
+        case light, dark, system
+    }
+
     public static func resolve(
         theme: TaxValue?, settings: NativeAppSettings, date: Date = Date(), calendar: Calendar = PlannedDates.local,
         systemIsDark: Bool, physicalPixelCount: Double, isBuiltInDisplay: Bool? = nil, sessionTierOverride: VisualEffects? = nil,
@@ -29,11 +33,11 @@ public enum NativeSettingsAppearanceResolver: Sendable {
             theme?["schedule"] == nil || theme?["schedule"] == .null
             ? NativeSettingsDefaults.theme["schedule"] : theme?["schedule"]
         let appearance: ThemeAppearance?
-        switch mode {
-        case "light": appearance = .light
-        case "dark": appearance = .dark
-        case "system": appearance = systemIsDark ? .dark : .light
-        default: appearance = scheduledAppearance(schedule, date: date, calendar: calendar)
+        switch Mode(rawValue: mode) {
+        case .light: appearance = .light
+        case .dark: appearance = .dark
+        case .system: appearance = systemIsDark ? .dark : .light
+        case nil: appearance = scheduledAppearance(schedule, date: date, calendar: calendar)
         }
         let variant = theme?["variant"]?.stringValue.flatMap(ThemeVariant.init(rawValue:)) ?? .default
         let large = isLargeDisplay(physicalPixelCount: physicalPixelCount, isBuiltIn: isBuiltInDisplay)
@@ -78,8 +82,9 @@ public enum NativeSettingsAppearanceResolver: Sendable {
                 of: "\\A[+-]?(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|Infinity)\\z",
                 options: .regularExpression) != nil
         else { return .nan }
+        // lint:allow string-literal-compare a JavaScript number literal
         if value == "Infinity" || value == "+Infinity" { return .infinity }
-        if value == "-Infinity" { return -.infinity }
+        if value == "-Infinity" { return -.infinity }  // lint:allow string-literal-compare a JavaScript number literal
         return Double(value) ?? .nan
     }
     private static func radixNumber(_ value: String, radix: Int) -> Double {

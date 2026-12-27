@@ -21,6 +21,7 @@ struct AnalysisAssumptionsView: View {
             get: { model.draft.assumptions[index]["unit"]?[key]?.stringValue ?? fallback },
             set: {
                 var unit = model.draft.assumptions[index]["unit"] ?? .object([:])
+                // lint:allow string-literal-compare a field of the unit document
                 unit[key] = .string(key == "currency" ? String($0.uppercased().prefix(3)) : $0)
                 model.draft.assumptions[index]["unit"] = unit
             })
@@ -82,10 +83,11 @@ struct AnalysisScenariosView: View {
                 Text(t("scenarioPrerequisites")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             AnalysisWorkbenchPicker(
-                key: "scenarioTask", value: $model.scenarioTask, choices: ["compare", "explore", "seek"], shell: shell,
+                key: "scenarioTask", value: $model.scenarioTask,
+                choices: AnalysisWorkbenchModel.ScenarioTask.allCases.map(\.rawValue), shell: shell,
                 clearable: false, segmented: true)
             Text(t("scenarioHelp." + model.scenarioTask)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
-            if model.scenarioTask == "compare" { comparison } else { exploration }
+            if model.scenarioTask == AnalysisWorkbenchModel.ScenarioTask.compare.rawValue { comparison } else { exploration }
         }
     }
     private var comparison: some View {
@@ -147,7 +149,7 @@ struct AnalysisScenariosView: View {
                 key: "variable", value: $model.variableId,
                 choices: model.draft.assumptions.compactMap { $0["id"]?.stringValue }, shell: shell,
                 labels: { model.fieldLabel($0, strings: shell.strings) })
-            if model.scenarioTask == "explore" {
+            if model.scenarioTask == AnalysisWorkbenchModel.ScenarioTask.explore.rawValue {
                 AnalysisWorkbenchTextField(key: "grid", value: $model.grid, shell: shell)
                 AnalysisWorkbenchPicker(
                     key: "variable2", value: $model.variable2Id,

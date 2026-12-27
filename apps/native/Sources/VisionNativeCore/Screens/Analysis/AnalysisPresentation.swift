@@ -74,7 +74,8 @@ public enum AnalysisPresentation: Sendable {
         // Group the integer as text, avoiding both binary floating point and Decimal's digit limit.
         let whole = String(pieces[0].drop(while: { $0 == "0" }))
         let digits = Array(whole.isEmpty ? "0" : whole)
-        let groupSeparator = numberFormat == "eu" ? "." : numberFormat == "ch" ? "’" : ","
+        let format = NumberFormat(rawValue: numberFormat)
+        let groupSeparator = format == .eu ? "." : format == .ch ? "’" : ","
         var groups: [String] = []
         var end = digits.count
         var size = 3
@@ -82,9 +83,9 @@ public enum AnalysisPresentation: Sendable {
             let begin = max(0, end - size)
             groups.append(String(digits[begin..<end]))
             end = begin
-            if numberFormat == "in" { size = 2 }
+            if format == .in { size = 2 }
         }
-        let fraction = pieces.count > 1 ? (numberFormat == "eu" ? "," : ".") + pieces[1] : ""
+        let fraction = pieces.count > 1 ? (format == .eu ? "," : ".") + pieces[1] : ""
         return (negative ? "-" : "") + groups.reversed().joined(separator: groupSeparator) + fraction
     }
     private static func round(_ text: String, places: Int) -> String {

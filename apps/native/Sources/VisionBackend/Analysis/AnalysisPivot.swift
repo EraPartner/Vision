@@ -268,7 +268,7 @@ enum AnalysisPivot {
     private static func matchesPivotRequestId(_ value: String) -> Bool {
         value.count >= 8 && value.count <= 110
             && value.allSatisfy {
-                ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-"  // lint:allow string-literal-compare the TypeScript pivot service's own dataset, filter and measure spellings
+                ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-"
             }
     }
 

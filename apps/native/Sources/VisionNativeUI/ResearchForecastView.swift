@@ -42,6 +42,7 @@ public struct ResearchForecastView: View, Sendable {
                             VisionEmptyState(
                                 symbol: "exclamationmark.triangle",
                                 title: strings.t(
+                                    // lint:allow string-literal-compare the reason as the forecast answers it
                                     forecast.reason == "no_holdings"
                                         ? "research.forecast.noHoldings" : "research.forecast.insufficientHistory")
                             ) {}

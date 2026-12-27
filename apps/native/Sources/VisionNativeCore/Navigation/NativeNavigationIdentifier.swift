@@ -28,7 +28,7 @@ public struct NativeNavigationIdentifier: Sendable {
     private static func coerce(_ text: String) -> Double {
         if text.isEmpty { return 0 }
         if ["Infinity", "+Infinity"].contains(text) { return .infinity }
-        if text == "-Infinity" { return -.infinity }
+        if text == "-Infinity" { return -.infinity }  // lint:allow string-literal-compare a JavaScript number literal
         if text.hasPrefix("0x") || text.hasPrefix("0X") {
             let digits = text.dropFirst(2)
             guard !digits.isEmpty, digits.utf8.allSatisfy({ byte in

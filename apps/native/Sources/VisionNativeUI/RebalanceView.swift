@@ -23,7 +23,7 @@ public struct RebalanceView: View, Sendable {
                 if let projection = model.projection { projectionCard(projection) }
                 if model.showEditor { editorCard }
                 Text(strings.t(.rebalanceNoSellNote)).foregroundStyle(theme.secondaryLabel)
-                if model.errorKey == "rebalance.commitment.invalidFloor" {
+                if model.errorKey == NativeTextKey.rebalanceCommitmentInvalidFloor.rawValue {
                     Text(strings.t(.rebalanceCommitmentInvalidFloor)).foregroundStyle(theme.destructive)
                 }
                 if let error = model.computeError { Text(verbatim: error).foregroundStyle(theme.destructive) }
@@ -37,7 +37,7 @@ public struct RebalanceView: View, Sendable {
             if shell.destination != .rebalance(model.draft) { shell.replace(with: .rebalance(model.draft)) }
         }
         .onChange(of: model.noticeRevision) {
-            if model.errorKey == "rebalance.plan.nameRequired" { focus = "name" }
+            if model.errorKey == NativeTextKey.rebalancePlanNameRequired.rawValue { focus = "name" }
         }
         .overlay(alignment: .bottom) {
             ActionNotice(

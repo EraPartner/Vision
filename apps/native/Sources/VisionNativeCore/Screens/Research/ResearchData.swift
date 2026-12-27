@@ -8,9 +8,15 @@ public struct ResearchMeta: Equatable, Sendable {
     public init(raw: JSONValue? = nil) {
         self.raw = raw
         provider = raw?["provider"]?.stringValue
-        source = raw?["source"]?.stringValue ?? "unavailable"
+        source = raw?["source"]?.stringValue ?? Self.unavailable
         requestId = raw?["requestId"]?.stringValue
     }
+    private static let unavailable = "unavailable"
+    private static let cache = "cache"
+    /// No provider answered.
+    public var isUnavailable: Bool { source == Self.unavailable }
+    /// The answer was stored before; the provider was not asked now.
+    public var isCached: Bool { source == Self.cache }
 }
 public struct ResearchSnapshot<Value: Sendable>: Sendable {
     public let data: Value
@@ -266,6 +272,11 @@ public struct ResearchNewsData: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
+
+/// How much a finding of the scorecard matters.
+public enum ResearchSeverity: String, Sendable { case ok, caution, warn, risk }
+/// The scorecard's grade, best first.
+public enum ResearchGrade: String, Sendable { case strong, healthy, mixed, weak, poor }
 
 public struct ResearchScorecardFlag: Codable, Equatable, Sendable, Identifiable {
     public let raw: TaxValue

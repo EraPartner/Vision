@@ -185,6 +185,11 @@ extension SaxoStatement {
     /// `parseWorkbookRecord(record, bookings, trades)`.
     private static func row(_ record: Record, bookings: [Record], trades: [Record]) throws -> ParsedPortfolioRow {
         let parsed = try row(record, try actionFormat(record, trades))
+        // The labels `PortfolioExchangeAdapters.saxoAction` gives a row.
+        // lint:allow string-literal-compare the type words of the import rows
+        let (isBuy, isSell) = (parsed.typeRaw == "Buy", parsed.typeRaw == "Sell")
+        // lint:allow string-literal-compare the type words of the import rows
+        let (isDeposit, isWithdrawal) = (parsed.typeRaw == "Deposit", parsed.typeRaw == "Withdrawal")
         let kind = UnicodeCase.lowercased(clean(record, "Transactietype"))
         let action = UnicodeCase.lowercased(clean(record, "Acties"))
         guard let accountCurrency = currency(record["Valuta"]), parsed.day != nil else {
@@ -229,7 +234,7 @@ extension SaxoStatement {
             let nativePrice = try magnitude(trade["Prijs"])
             let nativeGross = try magnitude(trade["Verhandelde waarde"])
             guard let units, units != 0, let nativePrice, nativePrice != 0, let nativeGross, nativeGross != 0,
-                parsed.typeRaw == "Buy" || parsed.typeRaw == "Sell"
+                isBuy || isSell
             else { throw invalid("Saxo workbook trade contains invalid execution details") }
             try assertEqual(units, parsed.units, "Saxo workbook trade quantities do not agree")
             try assertEqual(nativePrice, parsed.pricePerUnit, "Saxo workbook trade quoted prices do not agree")
@@ -238,8 +243,8 @@ extension SaxoStatement {
             }
             let principal = try number(entries(.principal)[0]["Boekingsbedrag"])
             let costs = entries(.fee) + entries(.tax)
-            guard !(parsed.typeRaw == "Buy" && nonNegative(principal)),
-                !(parsed.typeRaw == "Sell" && nonPositive(principal)),
+            guard !(isBuy && nonNegative(principal)),
+                !(isSell && nonPositive(principal)),
                 try !costs.contains(where: { positive(try number($0["Boekingsbedrag"])) })
             else { throw invalid("Saxo workbook trade booking signs are inconsistent") }
             let gross = try magnitudeSum(.principal)
@@ -266,11 +271,11 @@ extension SaxoStatement {
             base.note = remark.isEmpty ? "Saxo cash dividend" : remark
             return base
         }
-        if parsed.typeRaw == "Deposit" || parsed.typeRaw == "Withdrawal" {
+        if isDeposit || isWithdrawal {
             let booked = try number(record["Boekingsbedrag"])
             guard trades.isEmpty, bookings.count == 1, entries(.cash).count == 1,
-                !(parsed.typeRaw == "Deposit" && nonPositive(booked)),
-                !(parsed.typeRaw == "Withdrawal" && nonNegative(booked))
+                !(isDeposit && nonPositive(booked)),
+                !(isWithdrawal && nonNegative(booked))
             else { throw invalid("Saxo workbook cash details are ambiguous or inconsistent") }
         }
         return base

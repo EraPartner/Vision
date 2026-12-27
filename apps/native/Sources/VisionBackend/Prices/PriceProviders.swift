@@ -139,11 +139,13 @@ enum PriceProviders {
             switch current {
             case .object(let object): value = object[segment]
             case .array(let items):
+                // lint:allow string-literal-compare JavaScript's length property in a price path
                 if segment == "length" { value = .number(Double(items.count)) } else {
                     value = position.flatMap { $0 < items.count ? items[$0] : nil }
                 }
             case .string(let text):
                 let units = Array(text.utf16)
+                // lint:allow string-literal-compare JavaScript's length property in a price path
                 if segment == "length" { value = .number(Double(units.count)) } else {
                     value = position.flatMap { $0 < units.count ? .string(String(decoding: [units[$0]], as: UTF16.self)) : nil }
                 }

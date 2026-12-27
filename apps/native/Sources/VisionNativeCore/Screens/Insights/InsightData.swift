@@ -286,7 +286,7 @@ public struct InsightExclusions: Equatable, Sendable {
         -> InsightExclusions
     {
         let configuredScope = normalizedScope(settings)
-        guard configuredScope == "everywhere" || configuredScope == scope else {
+        guard configuredScope == everywhere || configuredScope == scope else {
             return InsightExclusions(applies: false)
         }
         let ids: (String) -> [Int] = { key in
@@ -305,9 +305,11 @@ public struct InsightExclusions: Equatable, Sendable {
             categoryIds: ids("excludedCategoryIds").map { CategoryID(rawValue: $0) } + (includeHidden ? hiddenIds : []),
             recipientIds: ids("excludedRecipientIds").map { RecipientID(rawValue: $0) })
     }
+    /// The scope that leaves the rows out of every screen.
+    private static let everywhere = "everywhere"
     public static func normalizedScope(_ settings: JSONValue?) -> String {
-        let raw = settings?["exclusionScope"]?.stringValue ?? "everywhere"
-        return ["everywhere", "dashboard", "statistics"].contains(raw) ? raw : "everywhere"
+        let raw = settings?["exclusionScope"]?.stringValue ?? everywhere
+        return [everywhere, "dashboard", "statistics"].contains(raw) ? raw : everywhere
     }
 }
 

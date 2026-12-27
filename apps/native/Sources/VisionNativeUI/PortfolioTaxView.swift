@@ -261,7 +261,7 @@ public struct PortfolioTaxView: View, Sendable {
                 Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.visionCaption)
             }
             HStack {
-                if status == "estimate" {
+                if status == TaxYearPresentation.estimate {
                     Button(strings.t(.taxHistoricalBannerCreateCta, ["year": String(overview.year)])) {
                         Task { await perform(.createSnapshot) }
                     }.disabled(tax.actions.isSaving)

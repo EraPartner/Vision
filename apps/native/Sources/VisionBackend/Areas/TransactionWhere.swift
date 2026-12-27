@@ -4,6 +4,9 @@ import VisionNativeCore
 /// `buildTransactionWhere` of `lib/filterBuilder.ts`: the canonical transaction predicate over
 /// `transactions t` joined with `recipients r`. Values bind in the order the clauses appear.
 struct TransactionWhere: Sendable {
+    /// `transaction_type`: money in or money out.
+    enum Direction: String, Sendable { case income, expense }
+
     var transactionId: TransactionID?
     /// Only these rows, for a caller that has many ids at once; not a query parameter.
     var transactionIds: [TransactionID]?
@@ -23,7 +26,7 @@ struct TransactionWhere: Sendable {
     /// false leaves out transfers between own accounts, opening balances and balance corrections,
     /// as the statistics do; not a query parameter.
     var includeTransfers = true
-    var transactionType: String?
+    var transactionType: Direction?
     var amountMin: Double?
     var amountMax: Double?
     var amountSigned = false
@@ -72,7 +75,7 @@ struct TransactionWhere: Sendable {
 
     /// Whether a filter needs the amount of every transaction.
     var filtersAmounts: Bool {
-        transactionType == "income" || transactionType == "expense" || amountMin?.isFinite == true
+        transactionType != nil || amountMin?.isFinite == true
             || amountMax?.isFinite == true
     }
 
@@ -118,10 +121,10 @@ struct TransactionWhere: Sendable {
                 categoryIds.map { .integer(Int64($0)) })
             add(clause.sql, clause.arguments)
         }
-        if transactionType == "income" {
-            add("dec_sign(t.amount) > 0")
-        } else if transactionType == "expense" {
-            add("dec_sign(t.amount) < 0")
+        switch transactionType {
+        case .income: add("dec_sign(t.amount) > 0")
+        case .expense: add("dec_sign(t.amount) < 0")
+        case nil: break
         }
         let amountColumn = amountSigned ? "t.amount" : "dec_abs(t.amount)"
         if let amountMin, amountMin.isFinite {
@@ -229,7 +232,7 @@ extension TransactionWhere {
         bankAccount = filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
         recipientId = filters.recipientId
         search = text.isEmpty ? nil : String(decoding: Array(text.utf16.prefix(200)), as: UTF16.self)
-        transactionType = filters.transactionType?.rawValue
+        transactionType = (filters.transactionType?.rawValue).flatMap(Direction.init)
         amountSigned = filters.amountSigned
         amountMin = Self.bound(filters.amountMin, signed: amountSigned)
         amountMax = Self.bound(filters.amountMax, signed: amountSigned)

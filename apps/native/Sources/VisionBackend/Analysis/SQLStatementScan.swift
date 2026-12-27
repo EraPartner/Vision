@@ -98,7 +98,7 @@ struct SQLStatementScan: Equatable {
                 if firstKeyword.isEmpty, let first = word.utf16.first, first >= 0x41, first <= 0x5A { firstKeyword = word }
                 if Self.writeWords.contains(word) {
                     sawWrite = true
-                } else if word == "REPLACE" {
+                } else if word == "REPLACE" {  // lint:allow string-literal-compare an SQL keyword
                     let after = Rules.skipSpaces(units, from: j)
                     if !(after < n && units[after] == unit("(")) { sawWrite = true }
                 }

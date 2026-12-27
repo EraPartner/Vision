@@ -247,17 +247,21 @@ struct PortfolioDetailHistoryTable: View {
     private func money(_ amount: Decimal, currency: CurrencyCode, signed: Bool = false) -> String {
         MoneyText.text(amount, currency: currency, settings: shell.settings, signed: signed)
     }
+    private enum Column: String {
+        case type, date, broker, units, price, note, amount, currency
+    }
+
     private func rawValue(_ transaction: PortfolioTransaction, _ key: String) -> TableRawValue {
-        switch key {
-        case "type": .text(transaction.type.rawValue)
-        case "date": .text(transaction.date)
-        case "broker": .text(broker(transaction))
-        case "units": transaction.units.map(TableRawValue.number) ?? .none
-        case "price": transaction.pricePerUnit.map(TableRawValue.number) ?? .none
-        case "note": transaction.note.map(TableRawValue.text) ?? .none
-        case "amount": .number(transaction.amount)
-        case "currency": .text(transaction.currency.rawValue)
-        default: .none
+        switch Column(rawValue: key) {
+        case .type: .text(transaction.type.rawValue)
+        case .date: .text(transaction.date)
+        case .broker: .text(broker(transaction))
+        case .units: transaction.units.map(TableRawValue.number) ?? .none
+        case .price: transaction.pricePerUnit.map(TableRawValue.number) ?? .none
+        case .note: transaction.note.map(TableRawValue.text) ?? .none
+        case .amount: .number(transaction.amount)
+        case .currency: .text(transaction.currency.rawValue)
+        case nil: .none
         }
     }
 }

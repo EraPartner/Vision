@@ -171,6 +171,15 @@ public enum AnalysisChartKind: String, CaseIterable, Sendable {
     case stackedBar = "stacked-bar"
     case scatter, waterfall
 }
+/// The value types a dataset field or a result column can have, as the plan and the answers spell
+/// them. The set stays open: an unknown type is shown as text.
+public enum AnalysisValueType: Sendable {
+    public static let boolean = "boolean"
+    public static let integer = "integer"
+    public static let date = "date"
+    public static let datetime = "datetime"
+}
+
 /// The result window's discriminant (`{ kind: "page" } | { kind: "truncated" }`).
 public enum AnalysisWindowKind: String, Sendable {
     case page, truncated

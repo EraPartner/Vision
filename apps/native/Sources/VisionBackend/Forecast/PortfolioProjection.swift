@@ -4,6 +4,11 @@ import Foundation
 /// portfolio's value. The portfolio summary, the value snapshots, the provider data for the
 /// forward view and today's date are passed in; nothing is read or stored here.
 enum PortfolioProjection {
+    enum Method: String, Sendable {
+        case parametric
+        case blockBootstrap = "block_bootstrap"
+    }
+
     struct Input: Equatable, Sendable {
         var horizonMonths: Double?
         var monthlyContribution: Double?
@@ -215,7 +220,7 @@ enum PortfolioProjection {
         let paths = clampInteger(input.paths, 100, maximumPaths, defaultPaths)
         let pathCount = Int(paths)
         let forwardBlend = clamp(input.forwardBlend.flatMap { $0.isFinite ? $0 : nil } ?? 0, 0, 1)
-        let method = input.method == "block_bootstrap" ? "block_bootstrap" : "parametric"
+        let method = input.method.flatMap(Method.init) ?? .parametric
         let targetValue = input.targetValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let goalMonth: Double? =
             targetValue != nil && input.goalMonth != nil
@@ -279,7 +284,7 @@ enum PortfolioProjection {
 
         let monthlyDrift = blendedDailyDrift * tradingDaysPerMonth
         let monthlyVolatility = dailyVolatility * tradingDaysPerMonth.squareRoot()
-        let residuals = method == "block_bootstrap" ? logReturns.map { ($0 * scale - historicalDailyDrift) / scale.squareRoot() } : nil
+        let residuals = method == .blockBootstrap ? logReturns.map { ($0 * scale - historicalDailyDrift) / scale.squareRoot() } : nil
 
         var random = ForecastRandom(.text(seed))
         var monthValues = [[Double]](repeating: [Double](repeating: 0, count: pathCount), count: horizon)
@@ -318,7 +323,7 @@ enum PortfolioProjection {
         let probabilityTarget = targetValue.map { target in Double(goalValues.filter { $0 >= target }.count) / paths }
 
         var out = WireObject([
-            ("available", .bool(true)), ("currency", .string(currency)), ("method", .string(method)),
+            ("available", .bool(true)), ("currency", .string(currency)), ("method", .string(method.rawValue)),
             ("horizonMonths", .number(horizonMonths)), ("paths", .number(paths)), ("seed", .string(seed)),
             ("historyDays", .number(Double(logReturns.count))), ("flowArtifactDays", .number(Double(flowArtifactDays))),
             ("lowConfidence", .bool(logReturns.count < 60)), ("startValue", ForecastJSON.number(round2(startValue))),

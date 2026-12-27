@@ -469,25 +469,26 @@ public struct SQLTimestamps: Sendable {
 
     // MARK: Intervals
 
-    private static let unitAliases: [String: String] = [
-        "us": "microsecond", "usec": "microsecond", "usecs": "microsecond", "useconds": "microsecond",
-        "microsecon": "microsecond", "microsecond": "microsecond", "microseconds": "microsecond",
-        "ms": "millisecond", "msec": "millisecond", "msecs": "millisecond", "mseconds": "millisecond",
-        "millisecon": "millisecond", "millisecond": "millisecond", "milliseconds": "millisecond",
-        "s": "second", "sec": "second", "secs": "second", "second": "second", "seconds": "second",
-        "m": "minute", "min": "minute", "mins": "minute", "minute": "minute", "minutes": "minute",
-        "h": "hour", "hr": "hour", "hrs": "hour", "hour": "hour", "hours": "hour",
-        "d": "day", "day": "day", "days": "day",
-        "w": "week", "week": "week", "weeks": "week",
-        "mon": "month", "mons": "month", "month": "month", "months": "month",
-        "y": "year", "yr": "year", "yrs": "year", "year": "year", "years": "year",
-        "dec": "decade", "decs": "decade", "decade": "decade", "decades": "decade",
-        "c": "century", "cent": "century", "century": "century", "centuries": "century",
-        "mil": "millennium", "mils": "millennium", "millennium": "millennium", "millennia": "millennium",
-    ]
+    /// The units an interval's numbers count.
+    private enum IntervalUnit {
+        case microsecond, millisecond, second, minute, hour, day, week, month, year, decade, century, millennium
+    }
 
-    private static let microsPer: [String: Double] = [
-        "second": 1_000_000, "minute": 60_000_000, "hour": 3_600_000_000, "day": 86_400_000_000,
+    private static let unitAliases: [String: IntervalUnit] = [
+        "us": .microsecond, "usec": .microsecond, "usecs": .microsecond, "useconds": .microsecond,
+        "microsecon": .microsecond, "microsecond": .microsecond, "microseconds": .microsecond,
+        "ms": .millisecond, "msec": .millisecond, "msecs": .millisecond, "mseconds": .millisecond,
+        "millisecon": .millisecond, "millisecond": .millisecond, "milliseconds": .millisecond,
+        "s": .second, "sec": .second, "secs": .second, "second": .second, "seconds": .second,
+        "m": .minute, "min": .minute, "mins": .minute, "minute": .minute, "minutes": .minute,
+        "h": .hour, "hr": .hour, "hrs": .hour, "hour": .hour, "hours": .hour,
+        "d": .day, "day": .day, "days": .day,
+        "w": .week, "week": .week, "weeks": .week,
+        "mon": .month, "mons": .month, "month": .month, "months": .month,
+        "y": .year, "yr": .year, "yrs": .year, "year": .year, "years": .year,
+        "dec": .decade, "decs": .decade, "decade": .decade, "decades": .decade,
+        "c": .century, "cent": .century, "century": .century, "centuries": .century,
+        "mil": .millennium, "mils": .millennium, "millennium": .millennium, "millennia": .millennium,
     ]
 
     private enum IntervalField {
@@ -553,7 +554,7 @@ public struct SQLTimestamps: Sendable {
         var months = 0.0
         var days = 0.0
         var micros = 0.0
-        var unit = "second"
+        var unit = IntervalUnit.second
         var ago = false
         var sawValue = false
         func fractDays(_ fraction: Double, _ perUnit: Double) {
@@ -565,7 +566,7 @@ public struct SQLTimestamps: Sendable {
         for field in fields.reversed() {
             switch field {
             case .word(let word):
-                if word == "ago" {
+                if word == "ago" {  // lint:allow string-literal-compare a word of the interval syntax
                     if ago { throw badInterval(text) }
                     ago = true
                     continue
@@ -588,7 +589,7 @@ public struct SQLTimestamps: Sendable {
                 }()
                 let hours = Double(m[2] ?? "") ?? 0
                 micros += sign * (hours * 3_600_000_000 + minutes * 60_000_000 + seconds * 1_000_000 + fraction)
-                unit = "second"
+                unit = .second
                 continue
             case .number(let body):
                 sawValue = true
@@ -598,27 +599,26 @@ public struct SQLTimestamps: Sendable {
                 let whole = value.rounded(.towardZero)
                 let fraction = value - whole
                 switch unit {
-                case "microsecond": micros += rint(value)
-                case "millisecond": micros += rint(value * 1000)
-                case "second", "minute", "hour":
-                    let per = microsPer[unit] ?? 1
-                    micros += whole * per + rint(fraction * per)
-                case "day":
+                case .microsecond: micros += rint(value)
+                case .millisecond: micros += rint(value * 1000)
+                case .second: micros += whole * 1_000_000 + rint(fraction * 1_000_000)
+                case .minute: micros += whole * 60_000_000 + rint(fraction * 60_000_000)
+                case .hour: micros += whole * 3_600_000_000 + rint(fraction * 3_600_000_000)
+                case .day:
                     days += whole
                     micros += rint(fraction * microsPerDay)
-                case "week":
+                case .week:
                     days += whole * 7
                     fractDays(fraction, 7)
-                case "month":
+                case .month:
                     months += whole
                     fractDays(fraction, 30)
-                case "year": months += whole * 12 + rint(fraction * 12)
-                case "decade": months += whole * 120 + rint(fraction * 120)
-                case "century": months += whole * 1200 + rint(fraction * 1200)
-                case "millennium": months += whole * 12000 + rint(fraction * 12000)
-                default: break
+                case .year: months += whole * 12 + rint(fraction * 12)
+                case .decade: months += whole * 120 + rint(fraction * 120)
+                case .century: months += whole * 1200 + rint(fraction * 1200)
+                case .millennium: months += whole * 12000 + rint(fraction * 12000)
                 }
-                unit = "second"
+                unit = .second
             }
         }
         if !sawValue { throw badInterval(text) }
@@ -668,25 +668,30 @@ public struct SQLTimestamps: Sendable {
 
     // MARK: date_trunc
 
-    private static let truncUnits: [String: String] = [
-        "millennium": "millennium", "millennia": "millennium", "mil": "millennium", "mils": "millennium",
-        "century": "century", "centuries": "century", "c": "century", "cent": "century",
-        "decade": "decade", "decades": "decade", "dec": "decade", "decs": "decade",
-        "year": "year", "years": "year", "y": "year", "yr": "year", "yrs": "year",
-        "quarter": "quarter", "qtr": "quarter",
-        "month": "month", "months": "month", "mon": "month", "mons": "month",
-        "week": "week", "weeks": "week", "w": "week",
-        "day": "day", "days": "day", "d": "day",
-        "hour": "hour", "hours": "hour", "h": "hour", "hr": "hour", "hrs": "hour",
-        "minute": "minute", "minutes": "minute", "m": "minute", "min": "minute", "mins": "minute",
-        "second": "second", "seconds": "second", "s": "second", "sec": "second", "secs": "second",
-        "milliseconds": "milliseconds", "millisecond": "milliseconds", "ms": "milliseconds",
-        "msec": "milliseconds", "msecs": "milliseconds",
-        "microseconds": "microseconds", "microsecond": "microseconds", "us": "microseconds",
-        "usec": "microseconds", "usecs": "microseconds",
+    private enum TruncUnit {
+        case millennium, century, decade, year, quarter, month, week, day
+        case hour, minute, second, milliseconds, microseconds
+    }
+
+    private static let truncUnits: [String: TruncUnit] = [
+        "millennium": .millennium, "millennia": .millennium, "mil": .millennium, "mils": .millennium,
+        "century": .century, "centuries": .century, "c": .century, "cent": .century,
+        "decade": .decade, "decades": .decade, "dec": .decade, "decs": .decade,
+        "year": .year, "years": .year, "y": .year, "yr": .year, "yrs": .year,
+        "quarter": .quarter, "qtr": .quarter,
+        "month": .month, "months": .month, "mon": .month, "mons": .month,
+        "week": .week, "weeks": .week, "w": .week,
+        "day": .day, "days": .day, "d": .day,
+        "hour": .hour, "hours": .hour, "h": .hour, "hr": .hour, "hrs": .hour,
+        "minute": .minute, "minutes": .minute, "m": .minute, "min": .minute, "mins": .minute,
+        "second": .second, "seconds": .second, "s": .second, "sec": .second, "secs": .second,
+        "milliseconds": .milliseconds, "millisecond": .milliseconds, "ms": .milliseconds,
+        "msec": .milliseconds, "msecs": .milliseconds,
+        "microseconds": .microseconds, "microsecond": .microseconds, "us": .microseconds,
+        "usec": .microseconds, "usecs": .microseconds,
     ]
 
-    private static func truncUnit(_ unit: String) throws -> String {
+    private static func truncUnit(_ unit: String) throws -> TruncUnit {
         guard let resolved = truncUnits[unit] ?? truncUnits[trimmed(unit).lowercased()] else {
             throw timeError("unit \"\(unit)\" not recognized for date_trunc", "22023")
         }
@@ -699,16 +704,16 @@ public struct SQLTimestamps: Sendable {
         return try addDays(date, -((dow + 6) % 7))
     }
 
-    private static func truncCivil(_ unit: String, _ date: CivilDate) throws -> CivilDate {
+    private static func truncCivil(_ unit: TruncUnit, _ date: CivilDate) throws -> CivilDate {
         switch unit {
-        case "millennium": return CivilDate(year: floorDiv(date.year + 999, 1000) * 1000 - 999, month: 1, day: 1)
-        case "century": return CivilDate(year: floorDiv(date.year + 99, 100) * 100 - 99, month: 1, day: 1)
-        case "decade": return CivilDate(year: floorDiv(date.year, 10) * 10, month: 1, day: 1)
-        case "year": return CivilDate(year: date.year, month: 1, day: 1)
-        case "quarter": return CivilDate(year: date.year, month: floorDiv(date.month - 1, 3) * 3 + 1, day: 1)
-        case "month": return CivilDate(year: date.year, month: date.month, day: 1)
-        case "week": return try isoWeekStart(date)
-        default: return date
+        case .millennium: return CivilDate(year: floorDiv(date.year + 999, 1000) * 1000 - 999, month: 1, day: 1)
+        case .century: return CivilDate(year: floorDiv(date.year + 99, 100) * 100 - 99, month: 1, day: 1)
+        case .decade: return CivilDate(year: floorDiv(date.year, 10) * 10, month: 1, day: 1)
+        case .year: return CivilDate(year: date.year, month: 1, day: 1)
+        case .quarter: return CivilDate(year: date.year, month: floorDiv(date.month - 1, 3) * 3 + 1, day: 1)
+        case .month: return CivilDate(year: date.year, month: date.month, day: 1)
+        case .week: return try isoWeekStart(date)
+        case .day, .hour, .minute, .second, .milliseconds, .microseconds: return date
         }
     }
 
@@ -722,17 +727,19 @@ public struct SQLTimestamps: Sendable {
     /// instant's own UTC offset (timestamptz_trunc).
     public func truncInstant(_ unit: String, _ instant: Instant) throws -> Instant {
         let resolved = try Self.truncUnit(unit)
-        switch resolved {
-        case "microseconds":
-            return instant
-        case "milliseconds":
-            return Instant(ms: instant.ms)
-        case "second", "minute", "hour":
+        func floored(_ size: Int64) -> Instant {
             let offset = offsetAt(instant.ms)
-            let size: Int64 = resolved == "second" ? 1000 : (resolved == "minute" ? 60_000 : 3_600_000)
-            let wall = instant.ms + offset
-            return Instant(ms: Self.floorDiv(wall, size) * size - offset)
-        default:
+            return Instant(ms: Self.floorDiv(instant.ms + offset, size) * size - offset)
+        }
+        switch resolved {
+        case .microseconds:
+            return instant
+        case .milliseconds:
+            return Instant(ms: instant.ms)
+        case .second: return floored(1000)
+        case .minute: return floored(60_000)
+        case .hour: return floored(3_600_000)
+        case .millennium, .century, .decade, .year, .quarter, .month, .week, .day:
             let civil = try Self.truncCivil(resolved, localDate(of: instant))
             if civil.year < 1 { throw Self.timeError("timestamp out of range", "22008") }
             return Instant(ms: localMidnight(civil))
@@ -741,26 +748,32 @@ public struct SQLTimestamps: Sendable {
 
     // MARK: date_part and to_char
 
-    private static let partFields: [String: String] = [
-        "year": "year", "years": "year", "y": "year", "yr": "year", "yrs": "year",
-        "month": "month", "months": "month", "mon": "month", "mons": "month",
-        "day": "day", "days": "day", "d": "day",
-        "hour": "hour", "hours": "hour", "h": "hour", "hr": "hour", "hrs": "hour",
-        "minute": "minute", "minutes": "minute", "m": "minute", "min": "minute", "mins": "minute",
-        "second": "second", "seconds": "second", "s": "second", "sec": "second", "secs": "second",
-        "milliseconds": "milliseconds", "millisecond": "milliseconds", "ms": "milliseconds",
-        "msec": "milliseconds", "msecs": "milliseconds",
-        "microseconds": "microseconds", "microsecond": "microseconds", "us": "microseconds",
-        "usec": "microseconds", "usecs": "microseconds",
-        "quarter": "quarter", "qtr": "quarter",
-        "week": "week", "weeks": "week", "w": "week",
-        "dow": "dow", "isodow": "isodow", "doy": "doy", "isoyear": "isoyear", "epoch": "epoch",
-        "julian": "julian", "j": "julian",
-        "decade": "decade", "decades": "decade", "dec": "decade", "decs": "decade",
-        "century": "century", "centuries": "century", "c": "century", "cent": "century",
-        "millennium": "millennium", "millennia": "millennium", "mil": "millennium", "mils": "millennium",
-        "timezone": "timezone", "timezone_hour": "timezone_hour", "timezone_m": "timezone_minute",
-        "timezone_minute": "timezone_minute",
+    private enum DateField {
+        case year, month, day, hour, minute, second, milliseconds, microseconds, quarter, week
+        case dow, isodow, doy, isoyear, epoch, julian, decade, century, millennium
+        case timezone, timezoneHour, timezoneMinute
+    }
+
+    private static let partFields: [String: DateField] = [
+        "year": .year, "years": .year, "y": .year, "yr": .year, "yrs": .year,
+        "month": .month, "months": .month, "mon": .month, "mons": .month,
+        "day": .day, "days": .day, "d": .day,
+        "hour": .hour, "hours": .hour, "h": .hour, "hr": .hour, "hrs": .hour,
+        "minute": .minute, "minutes": .minute, "m": .minute, "min": .minute, "mins": .minute,
+        "second": .second, "seconds": .second, "s": .second, "sec": .second, "secs": .second,
+        "milliseconds": .milliseconds, "millisecond": .milliseconds, "ms": .milliseconds,
+        "msec": .milliseconds, "msecs": .milliseconds,
+        "microseconds": .microseconds, "microsecond": .microseconds, "us": .microseconds,
+        "usec": .microseconds, "usecs": .microseconds,
+        "quarter": .quarter, "qtr": .quarter,
+        "week": .week, "weeks": .week, "w": .week,
+        "dow": .dow, "isodow": .isodow, "doy": .doy, "isoyear": .isoyear, "epoch": .epoch,
+        "julian": .julian, "j": .julian,
+        "decade": .decade, "decades": .decade, "dec": .decade, "decs": .decade,
+        "century": .century, "centuries": .century, "c": .century, "cent": .century,
+        "millennium": .millennium, "millennia": .millennium, "mil": .millennium, "mils": .millennium,
+        "timezone": .timezone, "timezone_hour": .timezoneHour, "timezone_m": .timezoneMinute,
+        "timezone_minute": .timezoneMinute,
     ]
 
     private static func isoWeek(_ date: CivilDate) throws -> (week: Int64, year: Int64) {
@@ -793,41 +806,52 @@ public struct SQLTimestamps: Sendable {
         let minute = Double(msOfDay / 60_000 % 60)
         let second = Double(msOfDay / 1000 % 60)
         let fsec = Double(msOfDay % 1000 * 1000 + us)
-        switch f {
-        case "year": return Double(civil.year)
-        case "quarter": return Double(Self.floorDiv(civil.month - 1, 3) + 1)
-        case "month": return Double(civil.month)
-        case "day": return Double(civil.day)
-        case "dow": return Double(Self.weekday(wall))
-        case "isodow":
-            let dow = Self.weekday(wall)
-            return Double(dow == 0 ? 7 : dow)
-        case "doy": return Double(Self.diffDays(civil, CivilDate(year: civil.year, month: 1, day: 1)) + 1)
-        case "week": return Double(try Self.isoWeek(civil).week)
-        case "isoyear": return Double(try Self.isoWeek(civil).year)
-        case "decade": return Double(Self.floorDiv(civil.year, 10))
-        case "century": return Double(Self.floorDiv(civil.year + 99, 100))
-        case "millennium": return Double(Self.floorDiv(civil.year + 999, 1000))
-        case "hour": return hour
-        case "minute": return minute
-        case "second": return second + fsec / 1_000_000
-        case "milliseconds": return second * 1000 + fsec / 1000
-        case "microseconds": return second * 1_000_000 + fsec
-        case "julian":
-            let julian = Double(Self.daysFromCivil(civil.year, civil.month, civil.day) + 2_440_588)
-            return julian + (hour * 3600 + minute * 60 + second + fsec / 1_000_000) / 86_400
-        case "epoch":
-            if case .instant(let instant) = value { return (Double(instant.ms) * 1000 + Double(instant.us)) / 1_000_000 }
-            return Double(wall) / 1000
-        default:
+        /// A date has no offset.
+        func offsetSeconds() throws -> Double {
             guard case .instant(let instant) = value else {
                 throw Self.timeError("unit \"\(field)\" not supported for type timestamp without time zone", "0A000")
             }
-            let offsetSeconds = Double(offsetAt(instant.ms) / 1000)
-            if f == "timezone" { return offsetSeconds }
-            if f == "timezone_hour" { return (offsetSeconds / 3600).rounded(.towardZero) }
-            return (offsetSeconds / 60).rounded(.towardZero).truncatingRemainder(dividingBy: 60)
+            return Double(offsetAt(instant.ms) / 1000)
         }
+        switch f {
+        case .year: return Double(civil.year)
+        case .quarter: return Double(Self.floorDiv(civil.month - 1, 3) + 1)
+        case .month: return Double(civil.month)
+        case .day: return Double(civil.day)
+        case .dow: return Double(Self.weekday(wall))
+        case .isodow:
+            let dow = Self.weekday(wall)
+            return Double(dow == 0 ? 7 : dow)
+        case .doy: return Double(Self.diffDays(civil, CivilDate(year: civil.year, month: 1, day: 1)) + 1)
+        case .week: return Double(try Self.isoWeek(civil).week)
+        case .isoyear: return Double(try Self.isoWeek(civil).year)
+        case .decade: return Double(Self.floorDiv(civil.year, 10))
+        case .century: return Double(Self.floorDiv(civil.year + 99, 100))
+        case .millennium: return Double(Self.floorDiv(civil.year + 999, 1000))
+        case .hour: return hour
+        case .minute: return minute
+        case .second: return second + fsec / 1_000_000
+        case .milliseconds: return second * 1000 + fsec / 1000
+        case .microseconds: return second * 1_000_000 + fsec
+        case .julian:
+            let julian = Double(Self.daysFromCivil(civil.year, civil.month, civil.day) + 2_440_588)
+            return julian + (hour * 3600 + minute * 60 + second + fsec / 1_000_000) / 86_400
+        case .epoch:
+            if case .instant(let instant) = value { return (Double(instant.ms) * 1000 + Double(instant.us)) / 1_000_000 }
+            return Double(wall) / 1000
+        case .timezone: return try offsetSeconds()
+        case .timezoneHour: return try (offsetSeconds() / 3600).rounded(.towardZero)
+        case .timezoneMinute: return try (offsetSeconds() / 60).rounded(.towardZero).truncatingRemainder(dividingBy: 60)
+        }
+    }
+
+    /// The `to_char` patterns Vision uses.
+    private enum DateFormat: String {
+        case yyyyMmDd = "YYYY-MM-DD"
+        case yyyyMm = "YYYY-MM"
+        case yyyy = "YYYY"
+        case mm = "MM"
+        case dd = "DD"
     }
 
     /// to_char for the patterns Vision uses; a timestamp formats its session-zone date.
@@ -837,13 +861,13 @@ public struct SQLTimestamps: Sendable {
         case .date(let date): civil = date
         case .instant(let instant): civil = localDate(of: instant)
         }
-        switch format {
-        case "YYYY-MM-DD": return Self.formatDate(civil)
-        case "YYYY-MM": return String(Self.formatDate(civil).dropLast(3))
-        case "YYYY": return zeroPadded(civil.year, 4)
-        case "MM": return zeroPadded(civil.month, 2)
-        case "DD": return zeroPadded(civil.day, 2)
-        default: throw Self.timeError("to_char format \"\(format)\" is not supported", "22023")
+        switch DateFormat(rawValue: format) {
+        case .yyyyMmDd: return Self.formatDate(civil)
+        case .yyyyMm: return String(Self.formatDate(civil).dropLast(3))
+        case .yyyy: return zeroPadded(civil.year, 4)
+        case .mm: return zeroPadded(civil.month, 2)
+        case .dd: return zeroPadded(civil.day, 2)
+        case nil: throw Self.timeError("to_char format \"\(format)\" is not supported", "22023")
         }
     }
 

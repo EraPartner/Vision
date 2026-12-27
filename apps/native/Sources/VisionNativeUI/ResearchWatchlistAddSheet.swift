@@ -79,7 +79,7 @@ public struct ResearchWatchlistAddSheet: View, Sendable {
                             if let preview = model.preview {
                                 Text(
                                     strings.t(
-                                        preview.direction == "below"
+                                        preview.direction == .below
                                             ? "addWatchlist.belowCurrent" : "addWatchlist.aboveCurrent",
                                         [
                                             "n": ResearchWatchlistUI.percent(

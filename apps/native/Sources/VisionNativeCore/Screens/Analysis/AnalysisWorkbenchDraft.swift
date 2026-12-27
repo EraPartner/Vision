@@ -49,6 +49,7 @@ public struct AnalysisWorkbenchDraft: Equatable, Sendable {
         }
         return .object(units)
     }
+    // lint:allow string-literal-compare a formula's scope as the draft document spells it
     public var summaryFormulas: [TaxValue] { formulas.filter { $0["scope"]?.stringValue == "summary" } }
 
     /// The first number after the list's length that no item has: a removed one leaves a gap.
@@ -88,11 +89,11 @@ public struct AnalysisWorkbenchDraft: Equatable, Sendable {
             return
         }
         var fields: [String: TaxValue] = ["kind": .string(kind)]
-        if kind == "money" {
+        if kind == "money" {  // lint:allow string-literal-compare a unit kind as the draft document spells it
             let currency = old?["currency"]
             fields["currency"] = currency == nil || currency == .null ? .string("EUR") : currency
         }
-        if kind == "percentage" {
+        if kind == "percentage" {  // lint:allow string-literal-compare a unit kind as the draft document spells it
             let basis = old?["percentageBasis"]
             fields["percentageBasis"] = basis == nil || basis == .null ? .string("ratio") : basis
         }

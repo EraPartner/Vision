@@ -432,6 +432,7 @@ struct TaxCurrentInputsView: View {
             TaxMoneyRow(
                 title: strings.t(.taxProfileFieldOtherTaxableIncome), amount: inputs.otherTaxableIncome,
                 shell: shell)
+            // lint:allow string-literal-compare the expense method as the tax profile stores it
             if inputs.professionalExpenseMethod == "lump_sum" {
                 LabeledContent(
                     strings.t(.taxProfileFieldProfessionalExpenses),
@@ -532,6 +533,7 @@ struct TaxHouseholdBreakdownView: View {
                                     GridRow {
                                         Text(
                                             strings.t(
+                                                // lint:allow string-literal-compare a row of the household result
                                                 row.key == "taxableIncome"
                                                     ? "tax.pit.row.taxableIncome"
                                                     : "tax.householdBreakdown.row." + row.key))
@@ -651,6 +653,7 @@ extension TaxHouseholdBreakdownView {
         columns.append(.init(text: strings.t(.taxHouseholdBreakdownColumnHousehold)))
         var printedRows: [[NativeTaxPrintCell]] = data.householdBreakdownRows.map { row in
             let title = strings.t(
+                // lint:allow string-literal-compare a row of the household result
                 row.key == "taxableIncome" ? "tax.pit.row.taxableIncome" : "tax.householdBreakdown.row." + row.key)
             var cells = [NativeTaxPrintCell(text: title)]
             cells += partners.map { printAmount(row.partnerAmounts[$0.partnerId.rawValue], tone: row.tone) }

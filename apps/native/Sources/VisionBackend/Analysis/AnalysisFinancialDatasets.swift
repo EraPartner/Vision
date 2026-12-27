@@ -1017,7 +1017,7 @@ enum AnalysisFinancialDatasets {
     /// `/^[A-Za-z0-9_-]{8,128}$/`.
     static func matchesRequestId(_ value: String) -> Bool {
         value.count >= 8 && value.count <= 128
-            && value.allSatisfy { ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            && value.allSatisfy { ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-" }
     }
 
     /// `^\d{4}-\d{2}-\d{2}$` plus the real calendar date it must name.

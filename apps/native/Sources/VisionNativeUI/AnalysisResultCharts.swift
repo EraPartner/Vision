@@ -308,7 +308,7 @@ struct AnalysisResultCharts: View {
     }
     private func formatted(_ value: TaxValue?, id: String) -> String {
         let type = columns.first { $0.id == id }?.type ?? "string"
-        if type == "date", let raw = value?.stringValue {
+        if type == AnalysisValueType.date, let raw = value?.stringValue {
             let parts = raw.split(separator: "-").compactMap { Int($0) }
             if raw.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil, parts.count == 3 {
                 return PlannedDay(year: parts[0], month: parts[1], day: parts[2]).text(

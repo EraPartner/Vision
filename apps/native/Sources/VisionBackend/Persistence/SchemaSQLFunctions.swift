@@ -100,11 +100,13 @@ public enum SchemaFunctions: Sendable {
         let envelope: JsonbValue
         do {
             envelope = try SQLJsonb.parse(text)
+        // lint:allow string-literal-compare an SQLSTATE, as the driver reports it
         } catch let error as SQLStateError where error.code == "22P02" {
             return nil
         }
         guard let receipt = member(envelope, "portfolioCashReceipt") else { return nil }
         guard asText(member(receipt, "version")) == "1" else { return nil }
+        // lint:allow string-literal-compare the proof kind the stored receipt carries
         guard asText(member(member(receipt, "proof"), "kind")) == "closed_kinesis_cash" else { return nil }
         guard case .object? = member(receipt, "after") else { return nil }
         return SQLJsonb.format(receipt)
@@ -114,6 +116,7 @@ public enum SchemaFunctions: Sendable {
 
     /// Drops income_recognition_role when it is 'standard' or absent.
     static func normalizeSnapshot(_ value: JsonbValue) -> JsonbValue {
+        // lint:allow string-literal-compare the role the stored snapshot carries
         guard (asText(member(value, role)) ?? "standard") == "standard" else { return value }
         switch value {
         case .object(let entries): return .object(entries.filter { $0.key != role })

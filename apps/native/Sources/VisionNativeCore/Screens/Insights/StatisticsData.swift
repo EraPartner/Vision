@@ -155,16 +155,20 @@ public struct StatisticsRecipientInsights: Codable, Equatable, Sendable {
             self.lastSeen = lastSeen
         }
         public var id: RecipientID { recipientId }
-        public static let tableKeys = ["name", "totalSpend", "transactionCount", "avgAmount", "firstSeen", "lastSeen"]
+        public static let tableKeys = Column.allCases.map(\.rawValue)
+        public enum Column: String, CaseIterable, Sendable {
+            case name, totalSpend, transactionCount, avgAmount, firstSeen, lastSeen
+        }
+
         public func rawValue(_ key: String) -> TableRawValue {
-            switch key {
-            case "name": return .text(name)
-            case "totalSpend": return .number(totalSpend)
-            case "transactionCount": return .number(Decimal(transactionCount))
-            case "avgAmount": return .number(avgAmount)
-            case "firstSeen": return .text(firstSeen)
-            case "lastSeen": return .text(lastSeen)
-            default: return .none
+            switch Column(rawValue: key) {
+            case .name: return .text(name)
+            case .totalSpend: return .number(totalSpend)
+            case .transactionCount: return .number(Decimal(transactionCount))
+            case .avgAmount: return .number(avgAmount)
+            case .firstSeen: return .text(firstSeen)
+            case .lastSeen: return .text(lastSeen)
+            case nil: return .none
             }
         }
     }

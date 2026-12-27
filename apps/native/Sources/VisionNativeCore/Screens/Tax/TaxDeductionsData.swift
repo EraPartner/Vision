@@ -71,22 +71,29 @@ public struct TaxDeductionGroup: Codable, Equatable, Sendable, Identifiable {
 public struct TaxDeductionMapping: Equatable, Sendable {
     public let amountField: String
     public let eligibilityField: String?
+    // lint:allow string-literal-compare a field of the tax profile
     public var isHome: Bool { amountField == "mortgageInterestPaid" }
+    // lint:allow string-literal-compare a field of the tax profile
     public var isPartnerField: Bool { amountField == "alimonyPaid" || amountField == "unionDues" }
+    private enum DeductionType: String {
+        case pensionSavings, lifeInsurance, groupInsurance, charitableDonations, childcare, alimony, unionDues
+        case mortgageInterest
+    }
+
     public static func forType(_ type: String) -> Self? {
-        switch type {
-        case "pensionSavings": .init(amountField: "personalPensionContributions", eligibilityField: "pensionEligible")
-        case "lifeInsurance": .init(amountField: "lifeInsurancePremiums", eligibilityField: "lifeInsuranceEligible")
-        case "groupInsurance":
+        switch DeductionType(rawValue: type) {
+        case .pensionSavings: .init(amountField: "personalPensionContributions", eligibilityField: "pensionEligible")
+        case .lifeInsurance: .init(amountField: "lifeInsurancePremiums", eligibilityField: "lifeInsuranceEligible")
+        case .groupInsurance:
             .init(
                 amountField: "employeeGroupInsuranceContributions", eligibilityField: "employeeGroupInsuranceEligible")
-        case "charitableDonations":
+        case .charitableDonations:
             .init(amountField: "charitableDonations", eligibilityField: "charitableDonationsEligible")
-        case "childcare": .init(amountField: "childcareCosts", eligibilityField: "childcareEligible")
-        case "alimony": .init(amountField: "alimonyPaid", eligibilityField: nil)
-        case "unionDues": .init(amountField: "unionDues", eligibilityField: nil)
-        case "mortgageInterest": .init(amountField: "mortgageInterestPaid", eligibilityField: nil)
-        default: nil
+        case .childcare: .init(amountField: "childcareCosts", eligibilityField: "childcareEligible")
+        case .alimony: .init(amountField: "alimonyPaid", eligibilityField: nil)
+        case .unionDues: .init(amountField: "unionDues", eligibilityField: nil)
+        case .mortgageInterest: .init(amountField: "mortgageInterestPaid", eligibilityField: nil)
+        case nil: nil
         }
     }
     public func currentValue(in household: TaxValue, partner id: TaxPartnerID = .a) -> Decimal {

@@ -114,6 +114,7 @@ public struct InsightForecast: Decodable, Equatable, Sendable {
     private func percentile(_ key: String) -> Int { Int(key.dropFirst()) ?? 0 }
     public var defaultMethod: String? {
         let available = methods.filter { $0.error == nil && !$0.daily.isEmpty }
+        // lint:allow string-literal-compare the ensemble's own method id
         return available.first(where: { $0.id == "ensemble_imse" })?.id ?? available.first?.id
     }
 }

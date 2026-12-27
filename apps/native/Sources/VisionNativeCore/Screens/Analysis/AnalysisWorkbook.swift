@@ -18,6 +18,9 @@ struct ImportedAnalysisWorkbook: Equatable, Sendable {
 /// writer for a captured Analysis result and a bounded reader for the files Vision itself wrote.
 /// Formulas are definitions only and never execute.
 enum AnalysisWorkbook {
+    private static let resultsPath = "xl/worksheets/sheet1.xml"
+    private static let provenancePath = "xl/worksheets/sheet3.xml"
+
     private static let sheetNames = ["Results", "Assumptions", "Provenance", "Formula definitions", "Summary results"]
 
     // MARK: Export
@@ -30,6 +33,7 @@ enum AnalysisWorkbook {
         let columnIDs = columns.map { $0["id"]?.stringValue }
 
         let header: [InterchangeJSON?] = columns.map { (column: InterchangeJSON) -> InterchangeJSON? in
+            // lint:allow string-literal-compare a key of the result document
             if let label = column.members?.first(where: { $0.key == "label" }) { return label.value }
             return column["id"]
         }
@@ -245,7 +249,7 @@ enum AnalysisWorkbook {
         put(column)
         put(row)
         guard let value, !value.isNull else { return put("\"/>") }
-        if type == "date", case .string(let text) = value, let day = InterchangeCalendar.realDate(text) {
+        if type == AnalysisValueType.date, case .string(let text) = value, let day = InterchangeCalendar.realDate(text) {
             let days =
                 CivilCalendar.dayNumber(year: day.year, month: day.month, day: day.day)
                 - CivilCalendar.dayNumber(year: 1899, month: 12, day: 30)
@@ -392,7 +396,7 @@ enum AnalysisWorkbook {
             let start = offset + 30 + nameLength + extra
             if start + size > bytes.count { throw AnalysisInterchangeError("Invalid ZIP entry") }
             let path = String(decoding: bytes[offset + 30..<offset + 30 + nameLength], as: UTF8.self)
-            if path == "xl/worksheets/sheet1.xml" || path == "xl/worksheets/sheet3.xml" {
+            if path == resultsPath || path == provenancePath {
                 if method != 0 {
                     throw AnalysisInterchangeError("Import supports Vision-generated uncompressed XLSX only")
                 }
@@ -400,7 +404,7 @@ enum AnalysisWorkbook {
                 if CRC32.checksum(data) != u32(offset + 14) {
                     throw AnalysisInterchangeError("Workbook checksum mismatch")
                 }
-                if path == "xl/worksheets/sheet1.xml" {
+                if path == resultsPath {
                     source = interchangeDecodeUTF8(data)
                 } else {
                     provenance = interchangeDecodeUTF8(data)
@@ -416,6 +420,7 @@ enum AnalysisWorkbook {
         var columns: [String] = (rows.isEmpty ? [] : rows.removeFirst()).map(headerText)
         if !provenance.isEmpty, let metadata = WorkbookXML.parse(provenance) {
             let declaration = metadata.descendants(named: "row")
+                // lint:allow string-literal-compare a row name Vision writes into the workbook
                 .first { $0.descendants(named: "t").first?.textContent == "columns" }
                 .flatMap { row -> String? in
                     let cells = row.descendants(named: "t")
@@ -497,7 +502,7 @@ private final class WorkbookSheetReader: NSObject, XMLParserDelegate {
     ) {
         depth += 1
         guard row != nil else {
-            if elementName == "row" {
+            if elementName == "row" {  // lint:allow string-literal-compare a name of the XLSX format
                 row = []
                 rowDepth = depth
             }
@@ -552,6 +557,7 @@ private final class WorkbookSheetReader: NSObject, XMLParserDelegate {
     private static func value(of cell: Cell) throws(AnalysisInterchangeError) -> WorkbookCell {
         if cell.isFormula { return .null }
         let value = cell.value ?? ""
+        // lint:allow string-literal-compare a name of the XLSX format
         if cell.type == "inlineStr" { return .string(cell.text ?? "") }
         if cell.type == "b" { return .bool(value == "1") }
         if value.isEmpty { return .null }

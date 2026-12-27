@@ -136,10 +136,9 @@ enum BulkSelection {
         }
     }
 
-    static func parseTransactionType(_ value: WireValue?) throws -> String? {
+    static func parseTransactionType(_ value: WireValue?) throws -> TransactionWhere.Direction? {
         if isUnset(value) { return nil }
-        if value == .string("income") { return "income" }
-        if value == .string("expense") { return "expense" }
+        if let direction = value?.stringValue.flatMap(TransactionWhere.Direction.init) { return direction }
         throw BackendHTTPError.validation("transaction_type must be 'income' or 'expense'")
     }
 

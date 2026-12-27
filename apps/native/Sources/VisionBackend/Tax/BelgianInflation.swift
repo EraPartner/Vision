@@ -70,12 +70,11 @@ public enum BelgianInflation: Sendable {
             var sanitized = ""
             var commaReplaced = false
             for scalar in text.unicodeScalars {
-                if !commaReplaced, scalar == "," {  // lint:allow string-literal-compare the decimal mark `parseNumeric` replaces
+                if !commaReplaced, scalar == "," {
                     sanitized.append(".")
                     commaReplaced = true
                     continue
                 }
-                // lint:allow string-literal-compare the kept characters of the sanitizer
                 let allowed = (48...57).contains(scalar.value) || scalar == "." || scalar == "+" || scalar == "-"
                 if allowed { sanitized.unicodeScalars.append(scalar) }
             }

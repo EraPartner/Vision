@@ -382,7 +382,7 @@ struct TransactionAddSheet: View {
 
     private var footer: some View {
         let issues = form.errors(format: settings.numberFormat)
-        let hint = form.hintKey == "addTxn.hint.ready"
+        let hint = form.hintKey == NativeTextKey.addTxnHintReady.rawValue
             ? AddTransactionField.allCases.compactMap { issues[$0] }.first ?? form.hintKey : form.hintKey
         return HStack(spacing: 12) {
             Text(strings.t(hint))

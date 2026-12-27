@@ -155,6 +155,7 @@ public struct PortfolioImportPreviewRow: Codable, Equatable, Sendable, Identifia
         self.userOverrideInvestmentId = userOverrideInvestmentId
     }
     public var isHoldingResolvable: Bool {
+        // lint:allow string-literal-compare the staged row's status and message, as the import writes them
         status == "matched" || (status == "error" && errorMessage == "unresolved instrument — pick or create a holding")
     }
     enum CodingKeys: String, CodingKey {
@@ -283,6 +284,7 @@ public struct PortfolioImportPreview: Codable, Equatable, Sendable {
             || groups.contains {
                 $0.isCash
                     && $0.rows.contains {
+                        // lint:allow string-literal-compare the staged row's status and message, as the import writes them
                         $0.status == "error" && $0.errorMessage == "brokerage cash row requires a batch account"
                     }
             }

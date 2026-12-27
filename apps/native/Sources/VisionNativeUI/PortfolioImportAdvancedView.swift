@@ -110,7 +110,7 @@ struct PortfolioImportAdvancedView: View {
                                 ])
                         )
                         .foregroundStyle(
-                            notice == "importPage.toast.importCancelled" ? theme.secondaryLabel : theme.success)
+                            notice == NativeTextKey.importPageToastImportCancelled.rawValue ? theme.secondaryLabel : theme.success)
                     }
                     if let skipped = model.outcome?.skipped, skipped > 0 {
                         Text(strings.t(.portfolioImportToastRowsSkipped, ["n": String(skipped)])).foregroundStyle(

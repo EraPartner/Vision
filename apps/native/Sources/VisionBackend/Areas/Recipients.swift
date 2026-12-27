@@ -253,9 +253,11 @@ enum RecipientsArea {
         let name = single("name")
         let search = single("search")
         let sortBy = single("sort_by")
+        // lint:allow string-literal-compare the query parameter's own name
         let sortValues = request.queryItems.filter { $0.name == "sort_dir" }
         let sortDir = sortValues.count == 1 ? sortValues[0].value : nil
         var defaultCategoryId: CategoryID?
+        // lint:allow string-literal-compare the query parameter's own name
         let categoryValues = request.queryItems.filter { $0.name == "default_category_id" }
         if categoryValues.count > 1 || (categoryValues.count == 1 && !(categoryValues[0].value ?? "").isEmpty) {
             let raw = categoryValues.count == 1 ? categoryValues[0].value : nil
@@ -372,6 +374,7 @@ enum RecipientsArea {
         if let sortBy = filters.sortBy {
             if prototypeKeys.contains(sortBy) { throw UnbindableSortColumn() }
             if let column = sortColumns[sortBy] {
+                // lint:allow string-literal-compare the sort parameter's own word
                 let direction = filters.sortDir == "desc" ? "DESC NULLS FIRST" : "ASC NULLS LAST"
                 orderBy = "\(column) \(direction), r.name ASC"
             }

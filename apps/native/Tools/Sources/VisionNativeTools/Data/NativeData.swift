@@ -178,6 +178,7 @@ public enum NativeData: Sendable {
         let to = try SQLiteFile(destination, mode: .create)
         try from.backup(into: to)
         let mode = try to.scalar("PRAGMA journal_mode = DELETE")
+        // lint:allow string-literal-compare SQLite's own word
         guard mode == "delete" else { throw ToolError("could not leave WAL mode (\(mode ?? "unknown"))") }
     }
 

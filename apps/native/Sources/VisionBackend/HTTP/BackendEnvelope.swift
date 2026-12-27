@@ -145,6 +145,7 @@ enum BackendEnvelope {
 
     /// The incoming `X-Request-Id` when it is a safe token, else a new lowercase UUID.
     static func requestId(_ headers: [String: String]) -> String {
+        // lint:allow string-literal-compare an HTTP header name
         if let incoming = headers.first(where: { $0.key.lowercased() == "x-request-id" })?.value,
             isSafeRequestId(incoming)
         {

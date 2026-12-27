@@ -209,6 +209,7 @@ import Observation
         }
     }
     private static func isAlreadyComplete(_ error: any Error) -> Bool {
+        // lint:allow string-literal-compare the code the turn answers with
         if case .terminal(_, let code) = error as? AIChatStreamError { return code == "TURN_ALREADY_COMPLETE" }
         return false
     }

@@ -210,6 +210,7 @@ public struct StatisticsView: View, Sendable {
     /// Overview charts use a month identifier rather than an index because exclusions
     /// can remove different months from each series.
     private func selection(for key: String) -> Binding<String?> {
+        // lint:allow string-literal-compare the page's own chart ids
         let selectionKey = key == "netTrend" || key == "rhythm" ? "monthly" : key
         let point = model.points[selectionKey]
         if isPrinting { return .constant(point.selection) }
@@ -926,20 +927,22 @@ public struct StatisticsView: View, Sendable {
             "transactionCount": "insights.transactionCount", "avgAmount": "insights.col.avgAmount",
             "firstSeen": "insights.col.firstSeen", "lastSeen": "insights.col.lastSeen",
         ]
-        return StatisticsRecipientInsights.Merchant.tableKeys.map { key in
-            LocalDataColumn(
-                key: key, title: strings.t(headers[key] ?? key), width: key == "name" ? 240 : 150,
-                minWidth: 90, flexible: key == "name", alignment: key == "name" ? .leading : .trailing
+        return StatisticsRecipientInsights.Merchant.Column.allCases.map { column in
+            let key = column.rawValue
+            return LocalDataColumn(
+                key: key, title: strings.t(headers[key] ?? key), width: column == .name ? 240 : 150,
+                minWidth: 90, flexible: column == .name, alignment: column == .name ? .leading : .trailing
             ) { row in
-                if key == "totalSpend" || key == "avgAmount" {
+                switch column {
+                case .totalSpend, .avgAmount:
                     MoneyText(
-                        amount: key == "totalSpend" ? row.totalSpend : row.avgAmount,
+                        amount: column == .totalSpend ? row.totalSpend : row.avgAmount,
                         currency: currency, settings: settings, signed: false, colored: false)
-                } else if key == "firstSeen" || key == "lastSeen" {
+                case .firstSeen, .lastSeen:
                     Text(
                         VisionFormat.appDate(
-                            key == "firstSeen" ? row.firstSeen : row.lastSeen, format: settings.dateFormat))
-                } else {
+                            column == .firstSeen ? row.firstSeen : row.lastSeen, format: settings.dateFormat))
+                case .name, .transactionCount:
                     Text(row.rawValue(key).string ?? "")
                 }
             }
@@ -1428,6 +1431,7 @@ public struct StatisticsView: View, Sendable {
                     get: { model.graphExclusions[graph] != false },
                     set: { value in
                         model.graphExclusions[graph] = value
+                        // lint:allow string-literal-compare the page's own chart ids
                         if graph == "sankey" { Task { await model.loadFlow() } }
                     }),
                 strings: strings)

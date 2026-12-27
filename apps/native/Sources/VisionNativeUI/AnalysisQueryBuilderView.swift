@@ -144,7 +144,7 @@ struct AnalysisQueryBuilderView: View {
                 options: operators.map { VisionSelectOption(value: $0, title: strings.t("analysis.operator." + $0)) },
                 accessibilityLabel: strings.t(.analysisFilterOperator, context))
             Group {
-                if field?.type == "boolean" {
+                if field?.type == AnalysisValueType.boolean {
                     VisionSelect(
                         selection: valueText(index),
                         options: [

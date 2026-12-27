@@ -81,6 +81,7 @@ public struct NativeCommandPaletteView: View, Sendable {
                                         .accessibilityAddTraits(.isHeader)
                                     Spacer(minLength: 0)
                                     // The recent pages stay on this device; one click forgets them (#303).
+                                    // lint:allow string-literal-compare the palette's own id of the recent pages
                                     if group.id == "recent" {
                                         Button(shell.strings.t(.commandPaletteClearRecent)) { model.clearRecents() }
                                             .buttonStyle(.borderless).font(.visionFootnote)

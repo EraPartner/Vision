@@ -250,7 +250,7 @@ enum AnalysisProposals {
         if parts.count == 1 {
             if let items = container.arrayValue {
                 var array = items
-                if key == "-" {  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
+                if key == "-" {
                     switch operation.name {
                     case "add":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
                         array.append(operation.value ?? .null)
@@ -592,7 +592,7 @@ extension AnalysisProposals {
     /// a slash and a tail without a line terminator (`.` matches none of them).
     static func isContractPath(_ path: String) -> Bool {
         for root in ["name", "parameters", "charts", "querySpec"] {
-            if path == "/" + root { return true }  // lint:allow string-literal-compare the contract regex's root alternatives
+            if path == "/" + root { return true }
             let head = "/" + root + "/"
             if path.hasPrefix(head) {
                 return !path.unicodeScalars.contains { ["\n", "\r", "\u{2028}", "\u{2029}"].contains($0) }

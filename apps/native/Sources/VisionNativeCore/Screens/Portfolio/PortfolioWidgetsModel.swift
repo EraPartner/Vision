@@ -97,6 +97,7 @@ public final class PortfolioWidgetsModel: Sendable {
         if error == nil { didSave?() }
     }
     private func validate(_ record: OpenAPI.Setting) throws {
+        // lint:allow string-literal-compare the setting's own key
         guard record.key == "widget_visibility", InsightWidgetVisibility.isValidSetting(record.value),
             let exists = record.expected.json["exists"]?.boolValue,
             Set(record.expected.json.objectValue?.keys ?? [String: JSONValue]().keys)

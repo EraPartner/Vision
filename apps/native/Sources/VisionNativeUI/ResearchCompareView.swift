@@ -28,7 +28,7 @@ public struct ResearchCompareView: View, Sendable {
                             text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                             items: model.search.items, isOpen: model.search.isOpen,
                             isFetching: model.search.isSearching,
-                            isUnavailable: model.search.meta?.source == "unavailable",
+                            isUnavailable: model.search.meta?.isUnavailable == true,
                             isError: model.search.error != nil,
                             provider: model.search.meta?.provider,
                             placeholder: strings.t(.researchCompareAddPlaceholder),

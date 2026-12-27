@@ -25,7 +25,7 @@ public struct ResearchHomeView: View, Sendable {
                         text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                         items: model.search.items, isOpen: model.search.isOpen,
                         isFetching: model.search.isSearching, showsLoading: false,
-                        isUnavailable: model.search.meta?.source == "unavailable",
+                        isUnavailable: model.search.meta?.isUnavailable == true,
                         provider: model.search.meta?.provider,
                         placeholder: shell.strings.t(.researchSearchPlaceholder), autoFocus: true, shell: shell,
                         onSelect: { item in

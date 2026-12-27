@@ -846,10 +846,10 @@ enum AccountsArea {
     /// The service's mapping of a create or update constraint error.
     static func writeError(_ error: any Error, _ fields: Fields) -> any Error {
         guard let error = error as? DatabaseError else { return error }
-        if error.code == "23505" {
+        if error.code == "23505" {  // lint:allow string-literal-compare an SQLSTATE, as the driver reports it
             return BackendHTTPError.conflict("An account named \"\(fields.nameText)\" already exists")
         }
-        if error.code == "23503" {
+        if error.code == "23503" {  // lint:allow string-literal-compare an SQLSTATE, as the driver reports it
             return BackendHTTPError.validation("funding_account_id does not reference an existing account")
         }
         return error
@@ -926,6 +926,7 @@ enum AccountsArea {
         let removed = try session.transaction { () throws -> SQLRow? in
             do {
                 return try session.row("DELETE FROM accounts WHERE id = ? RETURNING id", [.integer(Int64(id.rawValue))])
+            // lint:allow string-literal-compare an SQLSTATE, as the driver reports it
             } catch let error as DatabaseError where error.code == "23503" || error.code == "23001" {
                 throw BackendHTTPError.conflict(
                     "Account \(id.rawValue) still has activity referencing it and cannot be deleted. Close the account instead.")

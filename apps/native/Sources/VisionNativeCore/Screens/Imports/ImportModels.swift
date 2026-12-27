@@ -37,6 +37,7 @@ public enum ImportRoutes: Sendable {
     /// runs for (`Number(batchId)` must be finite); anything else is not a review route.
     public static func reviewBatchId(forPath path: String) -> ImportBatchNumericID? {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        // lint:allow string-literal-compare the fixed parts of a review link
         guard parts.count == 4, parts[0].isEmpty, parts[1] == "import", parts[3] == "review" else { return nil }
         let raw = parts[2]
         guard !raw.isEmpty, raw.allSatisfy({ $0.isASCII && $0.isNumber }), let id = Int(raw), id > 0 else {
@@ -79,7 +80,7 @@ public struct ImportFile: Sendable, Identifiable, Equatable {
     }
 
     public static func isCSV(name: String, mimeType: String?) -> Bool {
-        mimeType == "text/csv" || name.lowercased().hasSuffix(".csv")
+        mimeType == "text/csv" || name.lowercased().hasSuffix(".csv")  // lint:allow string-literal-compare a media type
     }
 
     /// Why a picked or dropped file cannot be used.
@@ -172,7 +173,7 @@ public enum CSVFormatOptions: Sendable {
 
     /// The encoding select's value: a stored `latin-1` shows as Latin-1.
     public static func selectedEncoding(_ value: String) -> String {
-        value == "latin-1" ? "latin1" : value
+        value == "latin-1" ? "latin1" : value  // lint:allow string-literal-compare the older spelling a stored parser may have
     }
 
     /// `importPage.numberFormat.<format>`.

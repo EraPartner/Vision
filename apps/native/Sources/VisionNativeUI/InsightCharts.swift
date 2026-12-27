@@ -423,7 +423,7 @@ struct InsightTimelineChart: View {
                 // for every point of a line.
                 let area = drawsArea(line)
                 let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
-                let strokeWidth: CGFloat = line.id == "actual" ? 2.5 : (area ? 2 : 1.5)
+                let strokeWidth: CGFloat = line.id == KnownSeries.actual.rawValue ? 2.5 : (area ? 2 : 1.5)
                 let stroke = StrokeStyle(lineWidth: strokeWidth, dash: dash(line))
                 ForEach(line.points) { point in
                     // Bars are drawn above as BarRects.
@@ -596,17 +596,21 @@ struct InsightTimelineChart: View {
         "simple_avg": 0, "weighted_avg": 1, "ewma": 2, "holt_winters": 3,
         "prophet_lite": 4, "monte_carlo_parametric": 5, "monte_carlo_block_bootstrap": 6, "ensemble_imse": 7,
     ]
+    /// The series that have a colour of their own.
+    private enum KnownSeries: String { case actual, income, spending, net }
     private func seriesColor(at index: Int) -> Color {
         let line = series[index]
         if let color = customColors[line.id] { return color }
         let id = line.id.components(separatedBy: "__").first ?? line.id
-        if id == "actual" { return theme.primary }
-        if id == "income" { return theme.gain }
-        if id == "spending" { return theme.loss }
+        switch KnownSeries(rawValue: id) {
         // `NetTrendChart` draws its single series in `--primary` (green), never gain/loss.
-        if id == "net" { return theme.primary }
-        let palette = colors
-        return palette[(Self.methodColorIndex[id] ?? index) % palette.count]
+        case .actual, .net: return theme.primary
+        case .income: return theme.gain
+        case .spending: return theme.loss
+        case nil:
+            let palette = colors
+            return palette[(Self.methodColorIndex[id] ?? index) % palette.count]
+        }
     }
     /// Mirrors the compared range into the owner's bindings: the anchor as `rangeStart`, the
     /// moving end as `selection`.

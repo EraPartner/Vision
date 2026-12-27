@@ -152,7 +152,7 @@ struct ResearchMarketActionSheet: View {
                     tradeField("addPortTxn.fees", \.fees)
                     tradeField("addPortTxn.taxes", \.taxes)
                 }
-                if model.trade.type == "dividend" {
+                if model.trade.type == OpenAPI.PortfolioTxnType.dividend.rawValue {
                     VStack(alignment: .leading, spacing: 8) {
                         fieldLabel(strings.t(.addPortTxnDividendAmountConvention))
                         VisionSelect(
@@ -218,7 +218,7 @@ struct ResearchMarketActionSheet: View {
             VisionDateField(
                 day: PlannedDay(ymd: model.trade[keyPath: path], calendar: PlannedDates.local), placeholder: strings.t(key),
                 allowClear: true,
-                invalid: model.errorKey == "addPortTxn.error.dateRequired" && path == \.date, settings: shell.settings,
+                invalid: model.errorKey == NativeTextKey.addPortTxnErrorDateRequired.rawValue && path == \.date, settings: shell.settings,
                 strings: strings, calendar: PlannedDates.local,
                 onChange: { model.trade[keyPath: path] = $0?.ymd ?? "" })
         }

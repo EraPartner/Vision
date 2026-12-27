@@ -432,19 +432,24 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         guard let provider = priceProvider, provider != .unknown("") else { return false }
         return provider != .manual
     }
+    private enum Column: String {
+        case name, symbol, assetClass, currency, totalUnits, currentPrice, currentValue, totalInvested, gainLoss
+        case gainLossPercent
+    }
+
     public func rawValue(_ key: String) -> TableRawValue {
-        switch key {
-        case "name": .text(name)
-        case "symbol": symbol.map(TableRawValue.text) ?? .none
-        case "assetClass": .text(assetClass.rawValue)
-        case "currency": .text(currency.rawValue)
-        case "totalUnits": .number(totalUnits)
-        case "currentPrice": .number(currentPrice)
-        case "currentValue": .number(currentValue)
-        case "totalInvested": .number(totalInvested)
-        case "gainLoss": .number(gainLoss)
-        case "gainLossPercent": .number(gainLossPercent)
-        default: .none
+        switch Column(rawValue: key) {
+        case .name: .text(name)
+        case .symbol: symbol.map(TableRawValue.text) ?? .none
+        case .assetClass: .text(assetClass.rawValue)
+        case .currency: .text(currency.rawValue)
+        case .totalUnits: .number(totalUnits)
+        case .currentPrice: .number(currentPrice)
+        case .currentValue: .number(currentValue)
+        case .totalInvested: .number(totalInvested)
+        case .gainLoss: .number(gainLoss)
+        case .gainLossPercent: .number(gainLossPercent)
+        case nil: .none
         }
     }
     enum CodingKeys: String, CodingKey {
@@ -1378,6 +1383,7 @@ public struct PortfolioPriceRefresh: Codable, Equatable, Sendable {
         self.priceSources = priceSources
     }
     public var staleCount: Int {
+        // lint:allow string-literal-compare where a stale price came from, as the refresh answers it
         priceSources?.values.filter { $0 == "cached" || $0 == "historical_fallback" }.count ?? 0
     }
     enum CodingKeys: String, CodingKey {

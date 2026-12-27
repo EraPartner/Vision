@@ -53,7 +53,7 @@ struct AIInvestigationView: View {
             if let error = model.error {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                    Text(error == "aiResearch.failed" ? strings.t(error) : error).textSelection(.enabled)
+                    Text(error == NativeTextKey.aiResearchFailed.rawValue ? strings.t(error) : error).textSelection(.enabled)
                 }.font(.visionCallout).foregroundStyle(theme.destructive)
             }
             if model.job?.state == .waiting { clarification }

@@ -375,28 +375,44 @@ enum AnalysisSQLRules {
         return views
     }
 
+    /// The declared column types of `docs/reference/sqlite-sql-dialect.md` that have their own kind.
+    private enum DeclaredType: String {
+        case boolean = "BOOLEAN"
+        case bigint = "BIGINT"
+        case date = "DATE_TEXT"
+        case datetime = "TIMESTAMPTZ_TEXT"
+        case json = "JSON_TEXT"
+        case jsonb = "JSONB_TEXT"
+        case textArray = "TEXT_ARRAY"
+        case real = "REAL"
+    }
+
     /// `columnKind`: nil for a column SQLite reports without a declared type.
     static func columnKind(column: String, declaredType: String) -> String? {
         let type = TextWhitespace.trim(declaredType).uppercased()
         if type.isEmpty { return nil }
-        if type == "BOOLEAN" { return "boolean" }
-        if type == "BIGINT" { return "bigint" }
-        if type.hasPrefix("DECIMAL_TEXT") { return "decimal" }
-        if type == "DATE_TEXT" { return "date" }
-        if type == "TIMESTAMPTZ_TEXT" { return "datetime" }
-        if type == "JSON_TEXT" || type == "JSONB_TEXT" { return "json" }
-        if type == "TEXT_ARRAY" { return integerArrayColumns.contains(column) ? "integer[]" : "string[]" }
-        if type.contains("INT") { return "integer" }
-        if type == "REAL" { return "decimal" }
-        return "string"
+        switch DeclaredType(rawValue: type) {
+        case .boolean: return "boolean"
+        case .bigint: return "bigint"
+        case .date: return "date"
+        case .datetime: return "datetime"
+        case .json, .jsonb: return "json"
+        case .textArray: return integerArrayColumns.contains(column) ? "integer[]" : "string[]"
+        case .real: return "decimal"
+        case nil:
+            if type.hasPrefix("DECIMAL_TEXT") { return "decimal" }
+            return type.contains("INT") ? "integer" : "string"
+        }
     }
 
     /// `storedValueHint`: the alias hint that reads a column's stored value unchanged.
     static func storedValueHint(declaredType: String) -> String {
         let type = TextWhitespace.trim(declaredType).uppercased()
-        if type == "BOOLEAN" || type.contains("INT") { return "::bigint" }
-        if ["DATE_TEXT", "TIMESTAMPTZ_TEXT", "JSON_TEXT", "JSONB_TEXT", "TEXT_ARRAY"].contains(type) { return "::text" }
-        return ""
+        switch DeclaredType(rawValue: type) {
+        case .boolean, .bigint: return "::bigint"
+        case .date, .datetime, .json, .jsonb, .textArray: return "::text"
+        case .real, nil: return type.contains("INT") ? "::bigint" : ""
+        }
     }
 
     /// `checkParameters`: scalars only, a boolean bound as 1 or 0. NaN cannot be bound.

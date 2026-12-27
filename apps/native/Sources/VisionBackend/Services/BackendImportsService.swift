@@ -113,7 +113,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                 startDate: filters.startDate?.ymd, endDate: filters.endDate?.ymd,
                 bankAccounts: filters.bankAccounts, categoryIds: filters.categoryIds.map(\.rawValue))
             guard let file = try TransactionExportArea.export(
-                session, selection: selection, includeBalance: false, format: format.rawValue
+                session, selection: selection, includeBalance: false, format: format
             ).file else { throw DomainError.internal("the export lost its file answer") }
             return file
         }

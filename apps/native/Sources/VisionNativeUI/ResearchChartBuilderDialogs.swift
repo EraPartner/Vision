@@ -56,13 +56,13 @@ struct ResearchChartBuilderNoticeView: View {
     let shell: NativeShellModel
     var body: some View {
         if !model.isSaveDialogPresented
-            && (model.notice?.key != "research.builder.layoutDeleted" || model.canUndoDelete)
+            && (model.notice?.key != NativeTextKey.researchBuilderLayoutDeleted.rawValue || model.canUndoDelete)
         {
             ActionNotice(
                 notice: model.notice, strings: shell.strings,
-                actionTitle: model.notice?.key == "research.builder.layoutDeleted" && model.canUndoDelete
+                actionTitle: model.notice?.key == NativeTextKey.researchBuilderLayoutDeleted.rawValue && model.canUndoDelete
                     ? shell.strings.t(.commonUndo) : nil,
-                duration: model.notice?.key == "research.builder.layoutDeleted" ? .seconds(8) : .seconds(4),
+                duration: model.notice?.key == NativeTextKey.researchBuilderLayoutDeleted.rawValue ? .seconds(8) : .seconds(4),
                 action: {
                     let noticeId = model.notice?.id
                     Task { if await model.undoDelete(), let noticeId { model.clearNotice(noticeId) } }

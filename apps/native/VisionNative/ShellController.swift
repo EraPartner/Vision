@@ -410,7 +410,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         dossiers.didMutate = { [weak self, weak analysisMonitors] in
             analysisMonitors?.invalidate()
-            if self?.shellModel.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
+            if self?.shellModel.path == NativeScreen.analysisMonitors.path { await analysisMonitors?.load(force: true) }
         }
         let aiChat = AIChatScreens(
             chat: AIChatModel(service: aiChatService),
@@ -432,7 +432,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         analysis.didMutate = { [weak self, weak analysisMonitors] in
             analysisMonitors?.invalidate()
-            if self?.shellModel.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
+            if self?.shellModel.path == NativeScreen.analysisMonitors.path { await analysisMonitors?.load(force: true) }
         }
         let portfolio = PortfolioScreens(service: Self.portfolioService())
         research.lookup.action.brokerContext = { [weak portfolio] investmentId in
@@ -575,7 +575,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         notifications.fx.didRefreshRates = { [weak model] in
             model?.exchangeRatesDidRefresh()
-            if let model, model.path == "/admin/exchange-rates" { await model.exchangeRates.retry() }
+            if let model, model.path == NativeScreen.exchangeRates.path { await model.exchangeRates.retry() }
         }
         model.exchangeRates.didRefreshRates = { [weak self, weak model, weak notifications] in
             guard let self, self.localState === local else { return }
@@ -817,7 +817,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 let pixels = Double((screen?.frame.width ?? 0) * (screen?.frame.height ?? 0) * scale * scale)
                 let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 let clockDue =
-                    self.shellModel.nativeSettings?.themeString("mode", fallback: "dark") == "schedule"
+                    self.shellModel.nativeSettings?.themeString("mode", fallback: "dark") == NativeSettingsModel.scheduledMode
                     && abs(Date().timeIntervalSince(self.lastSettingsClockRefresh)) >= 55
                 if pixels != self.lastSettingsDisplayPixels || Self.isBuiltInDisplay(screen) != self.lastSettingsDisplayBuiltIn || dark != self.lastSettingsSystemIsDark || clockDue {
                     self.resolveNativeSettingsAppearance()
@@ -1575,12 +1575,12 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func capturePagePrintSnapshot() -> PagePrintSnapshot? {
         guard shellModel.printDisposition == .nativePage else { return nil }
         return switch shellModel.path {
-        case "/tax": (try? NativeTaxPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.tax)
-        case "/statistics":
+        case NativeScreen.tax.path: (try? NativeTaxPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.tax)
+        case NativeScreen.statistics.path:
             (try? NativeStatisticsPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.statistics)
-        case "/portfolio/net-worth":
+        case NativeScreen.netWorth.path:
             (try? NativeNetWorthPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.netWorth)
-        default: nil
+        default: nil  // lint:allow switch-default the other pages print as they look
         }
     }
 
@@ -2009,7 +2009,9 @@ struct OSLogRuntimeLog: RuntimeLogging {
 
     func log(_ level: String, _ message: String) {
         switch level {
+        // lint:allow string-literal-compare a level of the runtime log
         case "error": logger.error("\(message, privacy: .public)")
+        // lint:allow string-literal-compare a level of the runtime log
         case "warn": logger.warning("\(message, privacy: .public)")
         default: logger.info("\(message, privacy: .public)")
         }

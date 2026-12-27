@@ -117,8 +117,10 @@ private struct ResearchWatchlistRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VisionSymbol(
-                item.assetClass == "crypto"
-                    ? "hexagon" : item.assetClass == "metals" ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
+                item.assetClass == OpenAPI.AssetClass.crypto.rawValue
+                    ? "hexagon"
+                    : item.assetClass == OpenAPI.AssetClass.metals.rawValue
+                        ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
                 size: 13
             )
             .foregroundStyle(theme.secondaryLabel).frame(width: 24).padding(.top, 4).accessibilityHidden(true)

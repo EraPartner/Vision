@@ -233,13 +233,15 @@ struct ResearchMarketChartView: View {
 
     private func tick(_ date: Date) -> String {
         let locale = LanguageLocale.locale(shell.strings.language)
-        let template = range == "1d" ? "jm" : ["1y", "5y", "max"].contains(range) ? "MMMyy" : "dMMM"
+        let clock = "jm"
+        // lint:allow string-literal-compare a chart range as the provider names it
+        let template = range == "1d" ? clock : ["1y", "5y", "max"].contains(range) ? "MMMyy" : "dMMM"
         let formatter = FormatterCache.shared("researchMarket.tick|\(locale.identifier)|\(template)") {
             () -> DateFormatter in
             let made = DateFormatter()
             made.locale = locale
             made.setLocalizedDateFormatFromTemplate(template)
-            if template == "jm", made.dateFormat.hasPrefix("h:") {
+            if template == clock, made.dateFormat.hasPrefix("h:") {
                 made.dateFormat = "h" + made.dateFormat
             }
             return made

@@ -136,7 +136,7 @@ public enum WarmupAdapters: Sendable {
     /// `isInternetReachable`: the synthetic-smoke switch, the policy's offline mode, then
     /// the routable-interface probe.
     public static func internetReachable(database: BackendDatabase) async -> Bool {
-        if ProcessInfo.processInfo.environment["VISION_SYNTHETIC_SMOKE_OFFLINE"] == "1" {  // lint:allow string-literal-compare the synthetic-smoke switch the TypeScript compares literally
+        if ProcessInfo.processInfo.environment["VISION_SYNTHETIC_SMOKE_OFFLINE"] == "1" {
             return false
         }
         if await NetworkPolicy.stored(in: database).offlineMode { return false }

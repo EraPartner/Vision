@@ -46,16 +46,22 @@ enum HouseholdMigration {
     private static let actualMethod = WireValue.string(ExpenseMethod.actual.rawValue)
     private static let zero = WireValue.number(0)
 
+    private enum Employment: String {
+        case employee, director, retired
+        case civilServant = "civil_servant"
+        case selfEmployed = "self_employed"
+    }
+
     private static func activityKind(employment: WireValue?, selfEmployedKind: WireValue?) -> HouseholdActivityKind {
-        switch employment?.stringValue {
-        case "employee": return .employee
-        case "civil_servant": return .civilServant
-        case "director": return .director
-        case "self_employed":
+        switch employment?.stringValue.flatMap(Employment.init(rawValue:)) {
+        case .employee: return .employee
+        case .civilServant: return .civilServant
+        case .director: return .director
+        case .selfEmployed:
             let profits = selfEmployedKind == nil || selfEmployedKind == .null || selfEmployedKind == .string("profits")
             return profits ? .selfEmployedProfits : .selfEmployedFees
-        case "retired": return .pension
-        default: return .otherProfessional
+        case .retired: return .pension
+        case nil: return .otherProfessional
         }
     }
 
@@ -336,7 +342,7 @@ enum HouseholdMigration {
         var dependents = try member(next, "dependents")
         let keys = patch.keys
         for (key, value) in patch.entries {
-            if key == "mortgageRegion" { continue }
+            if key == "mortgageRegion" { continue }  // lint:allow string-literal-compare a key of the older tax profile
             if householdKeys.contains(key) {
                 next[key] = value
             } else if partnerAKeys.contains(key) {

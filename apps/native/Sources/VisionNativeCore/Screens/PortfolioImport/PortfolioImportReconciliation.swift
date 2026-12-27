@@ -156,7 +156,9 @@ public struct PortfolioImportReconciliationAction: Decodable, Equatable, Sendabl
         transfer = raw["transfer"]
         if let adjustment { try ImportProof.adjustment(adjustment) }
         if let transfer { try ImportProof.transfer(transfer) }
+        // lint:allow string-literal-compare an action of the reconciliation proof
         if action == "adopt" { try ImportProof.require(existingTransactionId != nil) }
+        // lint:allow string-literal-compare an action of the reconciliation proof
         if action == "adjustment" { try ImportProof.require(adjustment != nil) }
     }
 }

@@ -757,6 +757,7 @@ enum SaxoStatement {
             guard spaces(), rest.count == 3, rest.allSatisfy(isASCIILetter) else { return nil }
             currency = Text.text(rest)
         }
+        // lint:allow string-literal-compare the export's own words
         return TradeAction(buying: verb == "koop" || verb == "buy", quantity: quantity, price: price, currency: currency)
     }
 
@@ -906,6 +907,7 @@ enum SaxoStatement {
         row.pricePerUnit = price
         row.fees = fees
         row.currency = instrumentCurrency
+        // lint:allow string-literal-compare the rate converts to euros
         row.fxRateToEur = accountCurrency == "EUR" && instrumentCurrency != "EUR" ? rate : nil
         row.note = remark.isEmpty ? actionText : remark
         return row

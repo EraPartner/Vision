@@ -196,8 +196,8 @@ public enum AnalysisInterchange: Sendable {
     }
     private static func normalize(_ value: String, type: String) -> TaxValue {
         if value.isEmpty { return .null }
-        if type == "boolean" { return .bool(value.lowercased() == "true") }
-        if type == "integer" {
+        if type == AnalysisValueType.boolean { return .bool(Bool(value.lowercased()) == true) }
+        if type == AnalysisValueType.integer {
             // Number("-0") is -0, which JSON prints as 0.
             return JSNumber.decimal(Double(value) ?? 0).map(TaxValue.number) ?? .null
         }
@@ -355,7 +355,7 @@ public enum AnalysisInterchange: Sendable {
         }
         let window = result["window"]
         let windowLabel: String
-        if window?["kind"]?.stringValue == "truncated" {
+        if window?["kind"]?.stringValue.flatMap(AnalysisWindowKind.init) == .truncated {
             windowLabel = "truncated:\(window?["reason"]?.coercedText() ?? "undefined")"
         } else if window?["hasMore"]?.boolValue == true || (window?["offset"]?.doubleValue ?? 0) > 0 {
             // The last page is one page too: the pages before it are not in the file.
@@ -366,7 +366,7 @@ public enum AnalysisInterchange: Sendable {
         }
         func text(_ value: String) -> InterchangeJSON { .string(value) }
         func list(_ values: [String]) -> InterchangeJSON { text(values.isEmpty ? "unavailable" : values.joined(separator: "; ")) }
-        let dateColumns = declared.filter { $0.type == "date" || $0.type == "datetime" }.map(\.id)
+        let dateColumns = declared.filter { $0.type == AnalysisValueType.date || $0.type == AnalysisValueType.datetime }.map(\.id)
         var lines: [[InterchangeJSON?]] = [
             [text("# Vision analysis export"), text(metadata.name)],
             [text("# analysis_workspace"), text(metadata.workspace)],
@@ -433,15 +433,15 @@ public enum AnalysisInterchange: Sendable {
             }
         }
         guard let window = result["window"], window.members != nil else { throw fail("Analysis export window is required") }
-        switch window["kind"]?.stringValue {
-        case "page":
+        switch window["kind"]?.stringValue.flatMap(AnalysisWindowKind.init) {
+        case .page:
             guard isCount(window["offset"]), isCount(window["limit"]), window["hasMore"]?.boolValue != nil,
                 isCount(window["returnedRows"])
             else { throw fail("Analysis export window is invalid") }
-        case "truncated":
+        case .truncated:
             guard window["reason"]?.stringValue != nil, isCount(window["returnedRows"]), isCount(window["enforcedLimit"])
             else { throw fail("Analysis export window is invalid") }
-        default: throw fail("Analysis export window is invalid")
+        case nil: throw fail("Analysis export window is invalid")
         }
         guard context.members != nil, context["name"]?.stringValue != nil, context["timezone"]?.stringValue != nil,
             context["workspace"]?.stringValue != nil

@@ -12,6 +12,7 @@ import VisionNativeCore
 enum SettingsArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.GetSettings.self) { request in
+            // lint:allow string-literal-compare the query parameter's own name
             let withBaselines = try SettingsArea.listQuery(request.queryItems.filter { $0.name == "withBaselines" })
             return try await database.run { session in
                 HandlerResult(data: try SettingsArea.list(session, withBaselines: withBaselines).envelopeValue)
@@ -70,6 +71,7 @@ enum SettingsArea {
         /// `value`, with `value` present exactly when `exists` is true.
         init?(_ raw: WireValue?) {
             guard let object = raw?.objectValue, case .bool(let exists)? = object["exists"],
+                // lint:allow string-literal-compare the two keys of an expectation
                 object.keys.allSatisfy({ $0 == "exists" || $0 == "value" }), object.has("value") == exists
             else { return nil }
             value = exists ? object["value"] : nil
@@ -87,10 +89,10 @@ enum SettingsArea {
     static func listQuery(_ items: [URLQueryItem]) throws -> Bool {
         guard !items.isEmpty else { return false }
         let value: String? = items.count == 1 ? items[0].value ?? "" : nil
-        guard value == "true" || value == "false" else {
+        guard let flag = value.flatMap(Bool.init) else {
             throw BackendHTTPError.validation("withBaselines must be true or false")
         }
-        return value == "true"
+        return flag
     }
 
     private static let forbiddenKeys: Set<String> = ["__proto__", "constructor", "prototype"]

@@ -44,6 +44,7 @@ public enum ResearchMarketCatalog: Sendable {
         let groups: [ResearchMarketGroup]
     }
     public static func groups(region: ResearchMarketRegion, sector: String) -> [ResearchMarketGroup] {
+        // lint:allow string-literal-compare the sector picker's value for no sector
         if sector == "overview" { return (regions.first { $0.id == region.rawValue } ?? regions[0]).groups }
         let all = (sectors.first { $0.id == sector } ?? sectors[0]).groups.first?.entries ?? []
         return [.init(entries: region == .worldwide ? all : all.filter { $0.region == region })]

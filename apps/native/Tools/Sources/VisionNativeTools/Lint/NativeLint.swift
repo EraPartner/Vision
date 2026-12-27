@@ -100,7 +100,12 @@ public enum NativeLint: Sendable {
         for (index, comment) in lexed.comments.enumerated() {
             if let rule = allowedRule(comment) { unusedAllows[index] = rule }
         }
-        var rawLines: [Substring]?
+        var rawLines: [ArraySlice<UInt8>]?
+        func rawLine(_ index: Int) -> ArraySlice<UInt8>? {
+            let lines = rawLines ?? source.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            rawLines = lines
+            return index < lines.count ? lines[index] : nil
+        }
         var requiredDefaults: Set<Int>?
         var hits: [Hit] = []
         for (index, line) in lexed.code.enumerated() where !isBlank(line) {
@@ -114,14 +119,14 @@ public enum NativeLint: Sendable {
                     requiredDefaults = required
                     if required.contains(index) { continue }
                 }
+                if rule.id == stringCompareRule, let raw = rawLine(index), !WordLiterals.compared(in: line, raw: raw) {
+                    continue
+                }
                 if let allowance = allowance(lexed, index, rule.id) {
                     unusedAllows[allowance] = nil
                     continue
                 }
-                if rawLines == nil {
-                    rawLines = String(decoding: source, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
-                }
-                let raw = rawLines.flatMap { index < $0.count ? String($0[index]) : nil } ?? ""
+                let raw = rawLine(index).map { String(decoding: $0, as: UTF8.self) } ?? ""
                 hits.append(Hit(
                     rule: rule.id, file: file, line: index + 1,
                     text: raw.trimmingCharacters(in: .whitespacesAndNewlines)))

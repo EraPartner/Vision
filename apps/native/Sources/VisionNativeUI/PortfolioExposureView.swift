@@ -6,7 +6,8 @@ struct PortfolioExposureView: View {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
-    @State private var dimension = "issuer"
+    private enum Dimension: String, CaseIterable { case issuer, sector, issuerCountry }
+    @State private var dimension = Dimension.issuer
     @State private var importing = false
     @State private var importError: String?
     @Environment(\.visionTheme) private var theme
@@ -16,7 +17,11 @@ struct PortfolioExposureView: View {
     }
     private var selected: PortfolioExposureDimension? {
         guard let data else { return nil }
-        return dimension == "sector" ? data.sector : dimension == "issuerCountry" ? data.issuerCountry : data.issuer
+        return switch dimension {
+        case .issuer: data.issuer
+        case .sector: data.sector
+        case .issuerCountry: data.issuerCountry
+        }
     }
 
     var body: some View {
@@ -26,8 +31,8 @@ struct PortfolioExposureView: View {
         ) {
             HStack(alignment: .center, spacing: 12) {
                 VisionSegmentedControl(
-                    selection: $dimension, values: ["issuer", "sector", "issuerCountry"],
-                    title: { shell.strings.t("portfolio.exposure." + $0) }
+                    selection: $dimension, values: Dimension.allCases,
+                    title: { shell.strings.t("portfolio.exposure." + $0.rawValue) }
                 )
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(shell.strings.t(.portfolioExposureDimensionLabel))

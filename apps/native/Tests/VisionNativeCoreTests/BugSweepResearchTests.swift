@@ -53,7 +53,7 @@ import VisionNativeTestSupport
         // 170 euro against 212.50 euro, not against 250 dollar.
         #expect(model.currentPrice == Decimal(string: "212.5"))
         let percent = try #require(model.preview?.absolutePercent)
-        #expect(model.preview?.direction == "below" && abs(percent - 20) < Decimal(string: "0.0001")!)
+        #expect(model.preview?.direction == .below && abs(percent - 20) < Decimal(string: "0.0001")!)
     }
 
     @Test func aPenceShareIsAddedInPounds() async throws {

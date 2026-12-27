@@ -5,6 +5,14 @@ extension NativeData {
         "usage: vision-native-data copy-real [--execute] | demo-reset [--execute] | "
         + "demo-sync --from seed|electron|native [--execute] | compare --real|--demo [--ignore <tables>]"
 
+    private enum Command: String {
+        case copyReal = "copy-real"
+        case demoReset = "demo-reset"
+        case demoSync = "demo-sync"
+        case compare
+    }
+    private enum DemoSource: String { case seed, electron, native }
+
     /// The command line. `print` receives each stdout line; failures throw `ToolError`.
     /// Returns the exit code: 0, or 2 when `compare` finds differences.
     public static func run(
@@ -19,8 +27,8 @@ extension NativeData {
             return rest[index + 1]
         }
 
-        switch command {
-        case "copy-real":
+        switch Command(rawValue: command) {
+        case .copyReal:
             let plan = CopyPlan(
                 from: vision, to: native, source: dataPaths(vision, home: home),
                 destination: dataPaths(native, home: home))
@@ -32,7 +40,7 @@ extension NativeData {
             report(try copyAppData(plan, isRunning: isRunning), to: plan.to, print: print)
             return 0
 
-        case "demo-reset":
+        case .demoReset:
             guard execute else {
                 print("Dry run. Add --execute to make Vision Native Demo reset to its synthetic dataset on next launch.")
                 return 0
@@ -41,11 +49,11 @@ extension NativeData {
             print("Requested. Quit and reopen Vision Native Demo to restore the canonical synthetic dataset.")
             return 0
 
-        case "demo-sync":
+        case .demoSync:
             let from = option("--from")
             let electron = dataPaths(visionDemo, home: home)
             let swift = dataPaths(nativeDemo, home: home)
-            if from == "seed" {
+            if from == DemoSource.seed.rawValue {
                 guard execute else {
                     print("Dry run. Add --execute to make both Demos reset to their synthetic dataset on next launch.")
                     return 0
@@ -56,10 +64,10 @@ extension NativeData {
                 return 0
             }
             let plan: CopyPlan
-            switch from {
-            case "electron": plan = CopyPlan(from: visionDemo, to: nativeDemo, source: electron, destination: swift)
-            case "native": plan = CopyPlan(from: nativeDemo, to: visionDemo, source: swift, destination: electron)
-            default: throw ToolError(usage)
+            switch from.flatMap(DemoSource.init) {
+            case .electron: plan = CopyPlan(from: visionDemo, to: nativeDemo, source: electron, destination: swift)
+            case .native: plan = CopyPlan(from: nativeDemo, to: visionDemo, source: swift, destination: electron)
+            case .seed, nil: throw ToolError(usage)
             }
             print("Copy \(plan.source.root)\n  -> \(plan.destination.root)")
             guard execute else {
@@ -69,7 +77,7 @@ extension NativeData {
             report(try copyAppData(plan, isRunning: isRunning), to: plan.to, print: print)
             return 0
 
-        case "compare":
+        case .compare:
             let real = rest.contains("--real")
             let demo = rest.contains("--demo")
             guard real != demo else { throw ToolError(usage) }
@@ -79,7 +87,7 @@ extension NativeData {
             print(formatComparison(comparison, leftName: left.name, rightName: right.name))
             return comparison.differences.isEmpty ? 0 : 2
 
-        default:
+        case nil:
             throw ToolError(usage)
         }
     }

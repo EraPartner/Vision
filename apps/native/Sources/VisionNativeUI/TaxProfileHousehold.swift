@@ -39,6 +39,7 @@ extension TaxProfileSheet {
                 Toggle(
                     strings.t(.taxHouseholdFieldDeathYearJoint),
                     isOn: Binding(
+                        // lint:allow string-literal-compare a choice as the tax profile stores it
                         get: { draft.get(["relationship", "deathYearElection"])?.stringValue == "joint" },
                         set: { value in
                             model.edit {
@@ -106,7 +107,7 @@ extension TaxProfileSheet {
                         ["event": strings.t("tax.household.event.kind.\(event["kind"]?.stringValue ?? "marriage")")]))
             }
             date("tax.household.event.date", path: ["relationship", "events", String(index), "date"], optional: false)
-            if event["kind"]?.stringValue == "death" {
+            if event["kind"]?.stringValue == "death" {  // lint:allow string-literal-compare a choice as the tax profile stores it
                 claimant(
                     "tax.household.event.deceased", path: ["relationship", "events", String(index), "partnerId"],
                     fallback: "B")

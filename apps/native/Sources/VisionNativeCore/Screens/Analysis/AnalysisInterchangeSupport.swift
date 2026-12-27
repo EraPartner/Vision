@@ -366,8 +366,8 @@ enum JSNumber {
         while text.hasSuffix("\u{FEFF}") { text.removeLast() }
         if text.isEmpty { return 0 }
         switch text {
-        case "Infinity", "+Infinity": return .infinity
-        case "-Infinity": return -.infinity
+        case "Infinity", "+Infinity": return .infinity  // lint:allow string-literal-compare a JavaScript number literal
+        case "-Infinity": return -.infinity  // lint:allow string-literal-compare a JavaScript number literal
         default: break
         }
         let lower = text.lowercased()

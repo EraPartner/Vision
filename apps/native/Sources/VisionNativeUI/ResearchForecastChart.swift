@@ -274,6 +274,7 @@ struct ResearchForecastChart: View {
     private var scrubSeries: [ChartScrubSeries] {
         series.map { line in
             let values = points.map { coordinate($0[keyPath: line.value]) }
+            // lint:allow string-literal-compare the median line of the forecast
             return ChartScrubSeries(key: line.id, label: label(line), primary: line.id == "p50") { index in
                 values.indices.contains(index) ? values[index] : nil
             }

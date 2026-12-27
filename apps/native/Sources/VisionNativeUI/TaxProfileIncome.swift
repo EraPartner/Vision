@@ -88,6 +88,8 @@ extension TaxProfileSheet {
             }
         }.padding(12).background(theme.muted.opacity(0.4), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
     }
+    /// The method with an amount of the user's own; the other is the lump sum.
+    private static let actualExpenses = "actual"
     func expenseChoice(_ category: String) -> some View {
         let path = partnerPath + ["professionalExpenses", category]
         let method = draft.get(path + ["method"])?.stringValue ?? "lump_sum"
@@ -106,12 +108,12 @@ extension TaxProfileSheet {
                     }),
                 options: [
                     VisionSegmentOption(value: "lump_sum", title: strings.t(.taxProfileProfExpLumpLabel)),
-                    VisionSegmentOption(value: "actual", title: strings.t(.taxProfileProfExpActualLabel)),
+                    VisionSegmentOption(value: Self.actualExpenses, title: strings.t(.taxProfileProfExpActualLabel)),
                 ]
             ).accessibilityLabel(strings.t(.taxProfileSectionProfessionalExpensesTitle))
-            Text(strings.t(method == "actual" ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
+            Text(strings.t(method == Self.actualExpenses ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
-            if method == "actual" {
+            if method == Self.actualExpenses {
                 number("tax.profile.field.actualProfessionalExpenses", path: path + ["actualAmount"])
             }
         }

@@ -112,7 +112,7 @@ struct NativeNoticeHost: View {
 
     private func displayVariables(_ notice: ScreenNotice) -> [String: String] {
         var variables = notice.variables
-        if notice.key == "addPortTxn.toast.recorded", let type = variables["type"] {
+        if notice.key == NativeTextKey.addPortTxnToastRecorded.rawValue, let type = variables["type"] {
             variables["type"] = strings.t("portfolio.txnType.\(type)")
         }
         return variables

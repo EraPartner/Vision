@@ -53,6 +53,7 @@ struct PortfolioImportConfigFields: View {
                         VisionSelect(
                             selection: Binding(
                                 get: {
+                                    // lint:allow string-literal-compare the older spelling a stored parser may have
                                     config.encoding == "latin-1" ? "latin1" : config.encoding
                                 }, set: { config.encoding = $0 }),
                             options: VisionSelectOption<String>.pairs([

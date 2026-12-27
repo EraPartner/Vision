@@ -22,7 +22,8 @@ public final class AnalysisWorkbenchModel: Sendable {
     public private(set) var previewBusy = false
     public var didChangeDraft: (@MainActor (AnalysisWorkbenchDraft) -> Void)?
     public var didApply: (@MainActor (AnalysisExtensionOutput) -> Void)?
-    public var scenarioTask = "compare"
+    public var scenarioTask = ScenarioTask.compare.rawValue
+    public enum ScenarioTask: String, CaseIterable, Sendable { case compare, explore, seek }
     public var scenarioName = ""
     public var outcomeId = ""
     public var variableId = ""
@@ -58,7 +59,7 @@ public final class AnalysisWorkbenchModel: Sendable {
     public var canApplySteps: Bool { canApply && !draft.steps.isEmpty }
     public var canApplyFormulas: Bool { canApply && !draft.formulas.isEmpty }
     public var time: TaxValue {
-        draft.time(defaultDateColumn: columns.first { $0.type == "date" }?.id ?? "")
+        draft.time(defaultDateColumn: columns.first { $0.type == AnalysisValueType.date }?.id ?? "")
     }
     public var canApplyTime: Bool {
         canApply && complete && !(time["dateColumn"]?.stringValue ?? "").isEmpty

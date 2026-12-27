@@ -388,7 +388,7 @@ public struct PortfolioOverviewView: View, Sendable {
     }
     @ViewBuilder private var holdingsFooter: some View {
         if let status = model.brokerFilterStatusKey {
-            let unavailable = status == "portfolio.brokerFilter.unavailable"
+            let unavailable = status == NativeTextKey.portfolioBrokerFilterUnavailable.rawValue
             Text(strings.t(status)).font(.visionFootnote)
                 .foregroundStyle(unavailable ? theme.warning : theme.secondaryLabel)
                 .frame(maxWidth: .infinity, alignment: .trailing)

@@ -47,14 +47,18 @@ public struct OwesRecentRow: Equatable, Sendable, Identifiable {
     /// The columns in the web's order.
     public static let keys = ["date", "description", "category", "amount", "bankAccount"]
 
+    private enum Column: String {
+        case date, description, category, amount, bankAccount
+    }
+
     public func rawValue(_ key: String) -> TableRawValue {
-        switch key {
-        case "date": return .text(date)
-        case "description": return .text(description)
-        case "category": return .text(category)
-        case "amount": return .number(amount)
-        case "bankAccount": return .text(bankAccount)
-        default: return .none
+        switch Column(rawValue: key) {
+        case .date: return .text(date)
+        case .description: return .text(description)
+        case .category: return .text(category)
+        case .amount: return .number(amount)
+        case .bankAccount: return .text(bankAccount)
+        case nil: return .none
         }
     }
 }

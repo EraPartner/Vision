@@ -17,6 +17,7 @@ enum ExchangeRatesArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase, fetcher: NetworkPolicyFetcher) {
         // Settings › Privacy (ADR-271): refused while offline mode is on or exchange rates are off.
         backend.serve(OpenAPIOperations.GetExchangeRates.self) { request in
+            // lint:allow string-literal-compare the query parameter's own name
             let raw = request.queryItems.filter { $0.name == "db_only" }.map { $0.value ?? "" }
             // `parseBooleanQueryParam` of a repeated parameter reads the comma-joined array.
             let dbOnly = QueryInput.boolean(raw.isEmpty ? nil : raw.joined(separator: ","), default: false)

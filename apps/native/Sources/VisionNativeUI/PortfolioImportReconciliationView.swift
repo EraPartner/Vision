@@ -165,6 +165,7 @@ private struct PortfolioImportEvidenceView: View {
             if let policy = action.policy {
                 note("appliedPolicy", ["policy": strings.t("portfolioImport.session.policyName.\(policy)")])
             }
+            // lint:allow string-literal-compare an action of the reconciliation proof
             if action.action == "internal_annotation" { note("annotationHint") }
             if let transfer = action.transfer { transferValues(transfer) }
             if let adjustment = action.adjustment { adjustmentValues(adjustment) }
@@ -242,9 +243,11 @@ private struct PortfolioImportEvidenceView: View {
     }
     private func display(_ value: TaxValue?, field: String = "") -> String {
         guard let value, value != .null else { return "—" }
+        // lint:allow string-literal-compare a field of the proof
         if field == "dividend_amount_convention", let raw = value.stringValue {
             return strings.t("portfolioImport.session.convention.\(raw)")
         }
+        // lint:allow string-literal-compare a field of the proof
         if field == "income_recognition_role", let raw = value.stringValue {
             return strings.t("portfolio.incomeRole.\(raw)")
         }

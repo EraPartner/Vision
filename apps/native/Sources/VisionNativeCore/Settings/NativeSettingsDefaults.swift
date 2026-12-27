@@ -85,6 +85,14 @@ public enum NativeSettingsDefaults: Sendable {
         let result = NSDecimalNumber(decimal: decimal).intValue
         return Decimal(result) == decimal ? result : nil
     }
+    /// The settings whose stored value is checked before it is used.
+    private enum CheckedSetting: String {
+        case defaultCurrency, defaultPageSize, showDecimalPlaces, fullEffects, adminMode, autoAdaptDisplay
+        case autoClearPlannedOnMatch, colorblindGainLoss, assetLogos, offlineMode, networkExchangeRates
+        case networkInflation, networkMarketData, aiLocalOnly, hideBalances, spotlightIndex, menuBarItem
+        case analysisBenchmark, aiDefaultModel
+    }
+
     public static func appValue(_ key: String, raw: TaxValue?) -> TaxValue? {
         guard let value = raw?[key] else { return app[key] }
         let choices: [String: [String]] = [
@@ -100,24 +108,24 @@ public enum NativeSettingsDefaults: Sendable {
             "paymentReminders": PaymentReminderChoice.allCases.map(\.rawValue),
         ]
         if let allowed = choices[key] { return value.stringValue.map(allowed.contains) == true ? value : app[key] }
-        switch key {
-        case "defaultCurrency":
+        switch CheckedSetting(rawValue: key) {
+        case .defaultCurrency:
             return value.stringValue.map(NativeAppSettings.isCurrencyCode) == true ? value : app[key]
-        case "defaultPageSize": return integer(value).map { $0 > 0 } == true ? value : app[key]
-        case "showDecimalPlaces": return integer(value).map { (0...20).contains($0) } == true ? value : app[key]
-        case "fullEffects":
+        case .defaultPageSize: return integer(value).map { $0 > 0 } == true ? value : app[key]
+        case .showDecimalPlaces: return integer(value).map { (0...20).contains($0) } == true ? value : app[key]
+        case .fullEffects:
             return FullEffectsChoice(stored: value).map { .string($0.rawValue) } ?? app[key]
-        case "adminMode", "autoAdaptDisplay", "autoClearPlannedOnMatch", "colorblindGainLoss", "assetLogos",
-            "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "aiLocalOnly",
-            "hideBalances", "spotlightIndex", "menuBarItem":
+        case .adminMode, .autoAdaptDisplay, .autoClearPlannedOnMatch, .colorblindGainLoss, .assetLogos,
+            .offlineMode, .networkExchangeRates, .networkInflation, .networkMarketData, .aiLocalOnly,
+            .hideBalances, .spotlightIndex, .menuBarItem:
             return value.boolValue != nil ? value : app[key]
-        case "analysisBenchmark":
+        case .analysisBenchmark:
             guard let raw = value.stringValue, let symbol = ResearchCompareSymbols.normalize(raw),
                 symbol.utf16.count <= 32
             else { return nil }
             return .string(symbol)
-        case "aiDefaultModel": return value.stringValue != nil ? value : nil
-        default: return value
+        case .aiDefaultModel: return value.stringValue != nil ? value : nil
+        case nil: return value
         }
     }
 }

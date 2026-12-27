@@ -160,7 +160,7 @@ struct CustomChartPlot: View {
     }
     private var entities: [CustomChartEntity] {
         dataset.entities.map { entity in
-            entity.id == "other"
+            entity.id == "other"  // lint:allow string-literal-compare the id the data gives the rest
                 ? CustomChartEntity(id: entity.id, name: strings.t(.customChartOther), values: entity.values) : entity
         }
     }

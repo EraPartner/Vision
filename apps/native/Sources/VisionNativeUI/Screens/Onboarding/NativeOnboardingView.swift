@@ -202,15 +202,16 @@ public struct NativeOnboardingView: View, Sendable {
     }
     private var overview: some View {
         VStack(spacing: 18) {
-            overviewGroup("budgeting", items: Array(NativeOnboardingFeature.all.prefix(4)))
-            overviewGroup("portfolio", items: Array(NativeOnboardingFeature.all.suffix(2)))
+            overviewGroup(.budgeting, items: Array(NativeOnboardingFeature.all.prefix(4)))
+            overviewGroup(.portfolio, items: Array(NativeOnboardingFeature.all.suffix(2)))
         }
     }
-    private func overviewGroup(_ section: String, items: [NativeOnboardingFeature]) -> some View {
-        let tint = section == "budgeting" ? Color(token: theme.palette.chart3) : theme.primary
+    private enum OverviewSection: String { case budgeting, portfolio }
+    private func overviewGroup(_ section: OverviewSection, items: [NativeOnboardingFeature]) -> some View {
+        let tint = section == .budgeting ? Color(token: theme.palette.chart3) : theme.primary
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("onboarding.overview.\(section).label")).font(.visionFootnote.weight(.medium))
+            Text(strings.t("onboarding.overview.\(section.rawValue).label")).font(.visionFootnote.weight(.medium))
                 .foregroundStyle(tint).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(items) { feature in featureLabel(feature) }
@@ -256,11 +257,15 @@ public struct NativeOnboardingView: View, Sendable {
             }
         }
     }
+    private enum BackupReason: String {
+        case safe, local
+    }
+
     private func backupReasonSymbol(_ reason: String) -> String {
-        switch reason {
-        case "safe": "checkmark.shield"
-        case "local": "internaldrive"
-        default: "folder"
+        switch BackupReason(rawValue: reason) {
+        case .safe: "checkmark.shield"
+        case .local: "internaldrive"
+        case nil: "folder"
         }
     }
     private var backup: some View {

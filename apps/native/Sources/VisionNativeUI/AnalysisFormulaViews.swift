@@ -113,6 +113,7 @@ struct AnalysisFormulaEditorView: View {
         let scope = model.draft.formulas[index]["scope"]?.stringValue ?? "row"
         Text(t("scopeHelp." + scope)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
         if text(index, "expression").wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            // lint:allow string-literal-compare a formula's scope as the draft document spells it
             scope == "row", let field = model.starterField
         {
             Button(t("startWithField") + " · " + model.fieldLabel(field.id, strings: shell.strings)) {

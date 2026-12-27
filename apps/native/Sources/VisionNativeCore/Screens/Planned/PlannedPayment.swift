@@ -182,6 +182,7 @@ public enum PlannedLinks: Sendable {
         guard !trimmed.isEmpty else { return nil }
         let candidate = trimmed.hasPrefix("//") ? "https:\(trimmed)" : trimmed
         guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(),
+            // lint:allow string-literal-compare the link schemes that open in a browser
             scheme == "http" || scheme == "https", url.host != nil
         else { return nil }
         return url
