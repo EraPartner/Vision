@@ -66,8 +66,7 @@ public final class SQLiteConnection {
     /// False while a transaction is open (`db.isTransaction` of node:sqlite, negated).
     public var isAutocommit: Bool { sqlite3_get_autocommit(handle) != 0 }
 
-    /// `sqlite3_total_changes`: every row this connection's statements have changed since it
-    /// opened, the write stamp of the response caches (ADR-273).
+    /// `sqlite3_total_changes`: every row this connection's statements have changed since it opened.
     public var totalChanges: Int64 { Int64(sqlite3_total_changes(handle)) }
 
     public init(path: String, role: Role = .writer) throws {
@@ -202,6 +201,10 @@ public final class SQLiteConnection {
     /// that one table may be kept for as long as this count stays the same.
     func writes(to table: String) -> Int { writesByTable[table, default: 0] }
 
+    /// How many statements may have changed something that an answer is computed from: the write
+    /// stamp of the response caches (ADR-302).
+    private(set) var answerChanges: Int64 = 0
+
     func takeWrittenTables() -> Set<String> {
         defer { writtenTables = [] }
         return writtenTables
@@ -217,6 +220,7 @@ public final class SQLiteConnection {
     /// Counts a statement that may write `tables`, when it changed any row.
     private func countWrites(_ tables: Set<String>, since changes: Int64) {
         guard totalChanges != changes else { return }
+        if tables.isEmpty || !tables.isSubset(of: KeptAnswers.tables) { answerChanges += 1 }
         writtenTables.formUnion(tables)
         for table in tables { writesByTable[table, default: 0] += 1 }
     }
@@ -364,7 +368,11 @@ public final class SQLiteConnection {
         try checkStopped(isRead: false)
         compiledWrites.tables = []
         let changesBefore = totalChanges
-        defer { countWrites(compiledWrites.tables, since: changesBefore) }
+        defer {
+            countWrites(compiledWrites.tables, since: changesBefore)
+            // What was read before it may be undone, and undoing changes no row count.
+            if sql.hasPrefix("ROLLBACK") { answerChanges += 1 }
+        }
         var errorMessage: UnsafeMutablePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         let status = sqlite3_exec(handle, sql, nil, nil, &errorMessage)
         if status != SQLITE_OK {

@@ -108,7 +108,7 @@ import VisionNativeCore
             var options = CashflowForecast.RollingOptions()
             options.includePlanned = planned
             options.excludedCategoryIds = excluding
-            return try forecast(CashflowForecast.computeRolling(session, options: options).payload)
+            return try forecast(CashflowForecast.computeRolling(session, options: options))
         }
     }
 
@@ -169,9 +169,9 @@ import VisionNativeCore
 
     private static func stored(_ live: Live) async throws -> (source: String, planned: Int, unconverted: Double) {
         try await live.database.run { session in
-            var options = CashflowForecast.RollingOptions()
+            var options = CashflowForecast.MonthOptions()
             options.includePlanned = true
-            let (payload, source, _) = try CashflowForecast.computeRolling(session, options: options)
+            let (payload, source, _) = try CashflowForecast.computeMonth(session, options: options)
             return (source, payload["planned"]?.arrayValue?.count ?? 0, payload["unconverted_count"]?.wireNumber ?? .nan)
         }
     }
@@ -189,7 +189,7 @@ import VisionNativeCore
         try await live.database.run { session in _ = try session.write(Self.rate("CZK", "0.04")) }
         #expect(try await Self.stored(live) == ("live", 1, 0))
         #expect(try await Self.stored(live) == ("cache", 1, 0))
-        #expect(try await live.text("SELECT CAST(count(*) AS text) AS v FROM cashflow_forecast_mc_rolling") == "1")
+        #expect(try await live.text("SELECT CAST(count(*) AS text) AS v FROM cashflow_forecast_mc") == "1")
     }
 
     /// A05-3 for the month forecast the insights read: a new transaction is in the next answer.

@@ -165,6 +165,20 @@ struct AIChatTests {
         await sending.value
         #expect(store.snapshot(id: "a").assistantDraft == "one two")
     }
+    /// The Apple model's kept session can fail after its first words; a new one answers from the start.
+    @Test func anAnswerThatStartsAgainReplacesItsDraft() async throws {
+        let service = ChatFixtureService()
+        let store = AIChatStreamStore(service: service)
+        let sending = Task { await store.send(.init(conversationID: "a", message: "question")) }
+        await service.waitForStream("a")
+        try await service.push("a", event: "token", raw: .string("half an ans"))
+        try await service.push("a", event: "answer_restarted", raw: .null)
+        try await service.push("a", event: "token", raw: .string("whole answer"))
+        await waitUntil { store.snapshot(id: "a").assistantDraft == "whole answer" }
+        store.stop(id: "a")
+        await sending.value
+        #expect(store.snapshot(id: "a").assistantDraft == "whole answer")
+    }
     @Test func terminalLessEofIsInterruptedAndAlreadyCompleteReadsAuthoritativeConversation() async throws {
         let service = ChatFixtureService()
         let store = AIChatStreamStore(service: service)
@@ -671,6 +685,7 @@ private func fixtureEvent(_ name: String, _ raw: TaxValue) throws -> AIChatEvent
     case "user_message": return .userMessage(try message())
     case "tool_result": return .toolResult(try message())
     case "token": return .token(raw.stringValue ?? "")
+    case "answer_restarted": return .answerRestarted
     case "complete": return .complete(try AIChatComplete(raw: raw))
     case "error": return .error(detail: raw["detail"]?.stringValue ?? "AI chat error", code: raw["code"]?.stringValue)
     default: throw DomainError.internal("unknown fixture event \(name)")

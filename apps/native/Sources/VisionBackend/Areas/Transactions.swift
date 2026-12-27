@@ -509,8 +509,7 @@ enum TransactionsArea {
         }
         let total =
             try counts?.resolve(
-                key: "\(clause.sql)|\(clause.arguments)", ttlMs: 60_000, nowMs: session.currentInstant().ms,
-                stamp: session.changeStamp(), count) ?? count()
+                key: "\(clause.sql)|\(clause.arguments)", stamp: session.changeStamp(), count) ?? count()
         return (try attachTags(session, rows), total)
     }
 

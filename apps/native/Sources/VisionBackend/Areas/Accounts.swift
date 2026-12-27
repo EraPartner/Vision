@@ -286,7 +286,7 @@ enum AccountsArea {
     static func allRows(_ session: BackendSession, caches: BackendResponseCaches?) throws -> [SQLRow] {
         guard let caches else { return try getAllRows(session, active: nil, page: nil) }
         return try caches.accountRows.resolve(
-            key: session.today(), ttlMs: 60_000, nowMs: session.currentInstant().ms, stamp: session.changeStamp()
+            key: session.today(), stamp: session.changeStamp()
         ) { try getAllRows(session, active: nil, page: nil) }
     }
 

@@ -1024,9 +1024,10 @@ in-process (`Areas/ForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.s
 the full `computeCashflowForecast` parametrized past the digest's defaults (currency,
 exclusions, planned overlay, `history_months`, the MC knobs, `include_backtest`,
 `include_breakdown` with the reconciled category breakdown), the rolling window with its
-`walkForwardBacktestRolling`, and the accuracy history grouped per method. The MC caches
-(`cashflow_forecast_mc`, `cashflow_forecast_mc_rolling`) port with their 6-hour freshness
-window, and the in-process payload memo skips a repeated simulation
+`walkForwardBacktestRolling`, and the accuracy history grouped per method. The stored month
+forecast (`cashflow_forecast_mc`) ports with its 6-hour freshness window, the rolling forecast is
+kept in memory only ([[docs/adr/302-cached-answers-follow-the-data|ADR-302]]), and the in-process
+payload memo skips a repeated simulation
 ([[docs/adr/273-swift-backend-response-caches|ADR-273]]). The simulation and the backtest need no
 database, so `ForecastSimulations` runs them between two reads of the request and other reads go
 on meanwhile. The nightly refresh and the warmup of Home's forecast do the same. The corpora are
@@ -1911,7 +1912,8 @@ class:
   `MarketLookup`; the research stack's cache and quota governor moved with P24; the
   analysis job registry, the AI chat conversation turn tails (single-flight) and the
   active-investigation map moved with their areas.
-- **Response-plane and compute memos, not ported** (each per the ADR-270 decision that the
+- **Response-plane and compute memos, not ported at first** (most came later, with ADR-273 and
+  ADR-302; each was left out per the ADR-270 decision that the
   in-process backend has no response plane to cache): the `/api/info` TTL caches (net
   worth, performance, portfolio summary, bank balances, statistics pivots) with their
   inflight de-duplication and the warmup's `warmInfoCaches`; the investments list and bulk

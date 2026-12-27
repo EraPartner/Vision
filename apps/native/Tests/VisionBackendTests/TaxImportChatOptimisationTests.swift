@@ -122,16 +122,16 @@ import VisionNativeCore
             var options = CashflowForecast.RollingOptions()
             options.daysBack = 30
             options.daysForward = 30
-            let shown = try CashflowForecast.computeRolling(session, options: options, caches: caches).payload
+            let shown = try CashflowForecast.computeRolling(session, options: options, caches: caches)
             options.includeBacktest = true
-            let shared = try CashflowForecast.computeRolling(session, options: options, caches: caches).payload
-            let separate = try CashflowForecast.computeRolling(session, options: options).payload
+            let shared = try CashflowForecast.computeRolling(session, options: options, caches: caches)
+            let separate = try CashflowForecast.computeRolling(session, options: options)
             #expect(shared == separate)
             #expect(shared["methods"] == shown["methods"] && shared["diagnostics"] != .null)
             // A new row is a new forecast.
             _ = try session.write(R4.transaction(id: 90, date: "2026-01-10", amount: "-500", account: 1), [])
-            let after = try CashflowForecast.computeRolling(session, options: options, caches: caches).payload
-            let fresh = try CashflowForecast.computeRolling(session, options: options).payload
+            let after = try CashflowForecast.computeRolling(session, options: options, caches: caches)
+            let fresh = try CashflowForecast.computeRolling(session, options: options)
             #expect(after == fresh && after["actual"] != shared["actual"])
         }
     }

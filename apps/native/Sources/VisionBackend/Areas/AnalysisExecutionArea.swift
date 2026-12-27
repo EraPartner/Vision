@@ -145,6 +145,11 @@ enum AnalysisExecutionArea {
 
     /// `POST /execute`: compile the plan or take the SQL, run it, then the pipeline.
     static func execute(_ session: BackendSession, _ body: WireValue) throws -> WireObject {
+        try prepareExecute(session, body)()
+    }
+
+    /// `execute` up to where the database is no longer needed.
+    static func prepareExecute(_ session: BackendSession, _ body: WireValue) throws -> AnalysisExecutor.Prepared {
         guard let object = body.objectValue else {
             throw BackendHTTPError.validation("body: Invalid input: expected object, received \(body.validationTypeName)")
         }
@@ -193,10 +198,11 @@ enum AnalysisExecutionArea {
                 datasetIds = try stringList(object["datasetIds"], "datasetIds") ?? []
                 fallbackColumns = sqlColumns.map(WireValue.object)
             }
-            let raw: WireObject
+            let run: AnalysisExecutor.Prepared
             if let plan = financialPlan {
-                raw = try AnalysisFinancialDatasets.execute(
+                let raw = try AnalysisFinancialDatasets.execute(
                     session, plan: plan, requestId: requestId, offset: offset, limit: limit)
+                run = { raw }
             } else {
                 var request = AnalysisExecutor.Request(
                     requestId: requestId, sql: sql, values: values, datasetIds: datasetIds)
@@ -206,23 +212,26 @@ enum AnalysisExecutionArea {
                     request.limit = planLimit
                 }
                 request.offset = offset
-                raw = try AnalysisExecutor.execute(session, request)
+                run = try AnalysisExecutor.prepare(session, request)
             }
-            var result = raw
-            if let declared = raw["declaredColumns"] {
-                result["declaredColumns"] = declared
-            } else {
-                result["declaredColumns"] = .array(fallbackColumns)
+            let isCompiled = compiled != nil
+            return { [values, fallbackColumns] in
+                do {
+                    var result = try run()
+                    if result["declaredColumns"] == nil { result["declaredColumns"] = .array(fallbackColumns) }
+                    result["generatedSql"] = .string(sql)
+                    // The values of its `$1`, `$2`: the SQL alone would compare with nothing. Swift only.
+                    if isCompiled, !values.isEmpty { result["generatedSqlValues"] = .array(values) }
+                    result = try ScenarioModel.apply(result, scenarioModel)
+                    result = try workbenchApplied(result, workbench)
+                    if let formulaModel { result = try formulaModelApplied(result, formulaModel) }
+                    return result
+                } catch let invalid as BackendHTTPError where invalid.code == "VALIDATION_ERROR" {  // lint:allow string-literal-compare the envelope's validation code
+                    throw invalid
+                } catch {
+                    throw executionRejected(error)
+                }
             }
-            result["generatedSql"] = .string(sql)
-            // The values of its `$1`, `$2`: the SQL alone would compare with nothing. Swift only.
-            if compiled != nil, !values.isEmpty { result["generatedSqlValues"] = .array(values) }
-            result = try ScenarioModel.apply(result, scenarioModel)
-            result = try workbenchApplied(result, workbench)
-            if let formulaModel {
-                result = try formulaModelApplied(result, formulaModel)
-            }
-            return result
         } catch let invalid as BackendHTTPError where invalid.code == "VALIDATION_ERROR" {  // lint:allow string-literal-compare the envelope's validation code
             // The body's zod issues (`parseInput` runs before the route's try).
             throw invalid
@@ -384,6 +393,11 @@ enum AnalysisExecutionArea {
     /// `POST /drill`: the rebuilt plan of a result row, at most eight of the dataset's
     /// fields, ordered by its primary key.
     static func drill(_ session: BackendSession, _ body: WireValue) throws -> WireObject {
+        try prepareDrill(session, body)()
+    }
+
+    /// `drill` up to where the database is no longer needed.
+    static func prepareDrill(_ session: BackendSession, _ body: WireValue) throws -> AnalysisExecutor.Prepared {
         guard let object = body.objectValue else {
             throw BackendHTTPError.validation("body: Invalid input: expected object, received \(body.validationTypeName)")
         }
@@ -438,28 +452,30 @@ enum AnalysisExecutionArea {
         } catch {
             throw inputError(error)
         }
-        let result: WireObject
+        let run: AnalysisExecutor.Prepared
         if AnalysisFinancialDatasets.isFinancialDataset(datasetId) {
-            result = try inputErrorCaught {
+            let result = try inputErrorCaught {
                 try AnalysisFinancialDatasets.execute(
                     session, plan: drillPlan, requestId: requestId, offset: nil, limit: 100)
             }
+            run = { result }
         } else {
-            result = try inputErrorCaught {
+            run = try inputErrorCaught {
                 var request = AnalysisExecutor.Request(
                     requestId: requestId, sql: compiled.sql, values: compiled.values,
                     datasetIds: compiled.datasetIds)
                 request.limit = 100
                 request.offset = 0
-                return try AnalysisExecutor.execute(session, request)
+                return try AnalysisExecutor.prepare(session, request)
             }
         }
-        var out = result
-        out["generatedSql"] = .string(compiled.sql)
-        if result["declaredColumns"] == nil {
-            out["declaredColumns"] = .array(toWireColumns(compiled.columns))
+        let (sql, columns) = (compiled.sql, toWireColumns(compiled.columns))
+        return {
+            var out = try inputErrorCaught(run)
+            out["generatedSql"] = .string(sql)
+            if out["declaredColumns"] == nil { out["declaredColumns"] = .array(columns) }
+            return out
         }
-        return out
     }
 
     /// The drill plan the route drills through.
@@ -500,7 +516,7 @@ enum AnalysisExecutionArea {
     }
 
     /// The route's `inputError` over a service call's thrown error.
-    private static func inputErrorCaught(_ body: () throws -> WireObject) throws -> WireObject {
+    private static func inputErrorCaught<Value>(_ body: () throws -> Value) throws -> Value {
         do {
             return try body()
         } catch {
@@ -512,6 +528,11 @@ enum AnalysisExecutionArea {
 
     /// `POST /pivot`: the complete-source pivot levels.
     static func pivot(_ session: BackendSession, _ body: WireValue) throws -> WireObject {
+        try preparePivot(session, body)()
+    }
+
+    /// `pivot` up to where the database is no longer needed.
+    static func preparePivot(_ session: BackendSession, _ body: WireValue) throws -> AnalysisExecutor.Prepared {
         guard let object = body.objectValue else {
             throw BackendHTTPError.validation("body: Invalid input: expected object, received \(body.validationTypeName)")
         }
@@ -533,11 +554,10 @@ enum AnalysisExecutionArea {
             _ = try stringList(config?[key], "config.\(key)")
         }
         let requestId = optionalString(object, "requestId")
-        do {
-            return try AnalysisPivot.execute(session, plan: plan, config: config, requestId: requestId)
-        } catch {
-            throw inputError(error)
+        let run = try inputErrorCaught {
+            try AnalysisPivot.prepare(session, plan: plan, config: config, requestId: requestId)
         }
+        return { try inputErrorCaught(run) }
     }
 
     // MARK: - The request shapes

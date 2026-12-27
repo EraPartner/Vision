@@ -66,11 +66,8 @@ extension AggregationsArea {
     private static func recipientStatistics(
         _ session: BackendSession, target: String, filter: String, caches: BackendResponseCaches
     ) throws -> RecipientStatistics {
-        // The month-over-month card depends on the day.
-        try caches.recipientStatistics.resolve(
-            key: "\(target)|\(session.today())|\(filter)", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp()
-        ) {
+        // The month-over-month card depends on the day, which is part of the stamp.
+        try caches.recipientStatistics.resolve(key: "\(target)|\(filter)", stamp: session.changeStamp()) {
             let spending = try convertedRecipientSpending(session, target: target, filter: filter)
             return RecipientStatistics(
                 insights: try recipientInsights(session, of: spending), years: try recipientYears(of: spending),
@@ -397,8 +394,8 @@ extension AggregationsArea {
         guard let caches else { return try build() }
         return try caches.recipientPivots.resolve(
             key: "rpv|\(target)|b:\(bucketName)|s:\(startDate ?? "")|e:\(endDate ?? "")"
-            + "|ri:\(statsKeyPart(recipientIds))|xr:\(statsKeyPart(excludedRecipientIds))", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            + "|ri:\(statsKeyPart(recipientIds))|xr:\(statsKeyPart(excludedRecipientIds))",
+            stamp: session.changeStamp(), build)
     }
 
     /// `getTagPivot` (`tagPivotQuery`): per-tag spending per period; without a selection or the
@@ -452,8 +449,8 @@ extension AggregationsArea {
         guard let caches else { return try build() }
         return try caches.tagPivots.resolve(
             key: "tag|\(target)|b:\(bucketName)|s:\(startDate ?? "")|e:\(endDate ?? "")"
-            + "|ti:\(statsKeyPart(tagIds))|all:\(all ? 1 : 0)", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            + "|ti:\(statsKeyPart(tagIds))|all:\(all ? 1 : 0)",
+            stamp: session.changeStamp(), build)
     }
 
     // MARK: - GET /api/aggregations/category-pivot
@@ -546,8 +543,8 @@ extension AggregationsArea {
         guard let caches else { return try build() }
         return try caches.categoryPivotData.resolve(
             key: "cat|\(target)|c:\(statsKeyPart(excludedCategoryIds))|r:\(statsKeyPart(excludedRecipientIds))"
-            + "|s:\(startDate ?? "")|e:\(endDate ?? "")|u:\(withUncategorised)", ttlMs: 300_000,
-            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+            + "|s:\(startDate ?? "")|e:\(endDate ?? "")|u:\(withUncategorised)",
+            stamp: session.changeStamp(), build)
     }
 
     // MARK: - The category pivot's parts

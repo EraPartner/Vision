@@ -149,6 +149,8 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
         switch event {
         case .token(let delta):
             return .token(delta)
+        case .answerRestarted:
+            return .answerRestarted
         case .userMessage(let message):
             return (try? AIChatMessage(raw: tax(.object(message.wire())), sparse: true)).map(AIChatEvent.userMessage)
         case .toolResult(let message):

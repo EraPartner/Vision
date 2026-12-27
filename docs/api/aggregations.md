@@ -2,7 +2,7 @@
 title: Aggregations API
 type: endpoint
 status: active
-date: 2026-12-23
+date: 2026-12-27
 updated: 2026-12-23
 last_modified: 2026-12-23
 recipient_pivot_added: 2026-04-28
@@ -877,7 +877,7 @@ const envelope = await apiClient.getCashflowForecastRolling({
 - **Planned overlay:** When `include_planned=true`, pending planned transactions are interpolated into the response; cumulative includes planned amounts. The Swift app lists every date of a repeating plan in the window and leaves out plans of excluded categories and recipients
 - **MC seed:** Uses seeded PRNG derived from `hash(userId | todayIso | daysBack | daysForward | filterHash)` for deterministic samples across identical requests; seed changes daily as `today` shifts
 - **Rolling MC defaults:** Backend defaults to 500 paths and [25,75] percentiles (distinct from month view 1000 paths and [10,50,90]). Frontend requests use these defaults; `include_backtest: false` in main chart query allows lighter load
-- **Caching (Phase H v2):** Uses 6-hour TTL `cashflow_forecast_mc_rolling` table when using rolling-window default MC params (500 paths, [25,75] percentiles)
+- **Caching (Phase H v2):** TypeScript backend only; the Swift app always answers `live` ([[docs/adr/302-cached-answers-follow-the-data|ADR-302]]). Uses 6-hour TTL `cashflow_forecast_mc_rolling` table when using rolling-window default MC params (500 paths, [25,75] percentiles)
   - `meta.source === 'cache'` indicates cached result (within last 6 hours)
   - `meta.source === 'live'` indicates freshly computed result
   - Cache skipped when `include_backtest=true` (requires fresh computation)

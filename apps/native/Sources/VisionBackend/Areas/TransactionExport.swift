@@ -42,15 +42,29 @@ enum TransactionExportArea {
     /// `escapeCsvValue(_, { treatNumericStringsAsSafe: true })` over a stored column's text.
     static func escape(_ value: String?) -> String {
         guard let value else { return "" }
-        let strictNumeric: Bool
-        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        strictNumeric = parts.count <= 2 && parts.enumerated().allSatisfy { offset, part in
-            let digits = offset == 0 && part.hasPrefix("-") ? part.dropFirst() : part
-            return !digits.isEmpty
-                && digits.unicodeScalars.allSatisfy { $0.value >= 0x30 && $0.value <= 0x39 }
+        // One pass over the bytes, as an export asks this for every cell. A number is digits with
+        // at most one point between them and a minus in front.
+        var isNumber = true
+        var needsQuotes = false
+        var points = 0
+        var digitsInPart = 0
+        for (offset, byte) in value.utf8.enumerated() {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): digitsInPart += 1
+            case UInt8(ascii: "."):
+                if digitsInPart == 0 { isNumber = false }
+                points += 1
+                digitsInPart = 0
+            case UInt8(ascii: "-") where offset == 0: break
+            case UInt8(ascii: "\""), UInt8(ascii: ","), UInt8(ascii: "\n"), UInt8(ascii: "\r"):
+                isNumber = false
+                needsQuotes = true
+            default: isNumber = false  // lint:allow switch-default any other byte, not an enum
+            }
         }
-        let guarded = strictNumeric ? value : neutralizeFormula(value)
-        if guarded.unicodeScalars.contains(where: { $0 == "\"" || $0 == "," || $0 == "\n" || $0 == "\r" }) {  // lint:allow string-literal-compare the quoting characters, as the shared csv utility reads them
+        if isNumber, points <= 1, digitsInPart > 0 { return value }
+        let guarded = neutralizeFormula(value)
+        if needsQuotes {
             return "\"" + guarded.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
         return guarded
