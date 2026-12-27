@@ -22,14 +22,16 @@ struct PerfRunModelTests {
         #expect(run?.directory == "/tmp/perf")
         #expect(run?.idleSeconds == 30)
         #expect(run?.sustainedSeconds == 60)
+        #expect(run?.renderSeconds == 0)
     }
 
     @Test("durations can be overridden and bad values fall back")
     func overrides() {
         let run = settings([
             PerfRunSettings.directoryKey: "/tmp/perf", PerfRunSettings.idleSecondsKey: "5",
-            PerfRunSettings.sustainedSecondsKey: "-3",
+            PerfRunSettings.sustainedSecondsKey: "-3", PerfRunSettings.renderSecondsKey: "15",
         ])
+        #expect(run?.renderSeconds == 15)
         #expect(run?.idleSeconds == 5)
         #expect(run?.sustainedSeconds == 60)
     }
@@ -88,7 +90,12 @@ struct PerfRunModelTests {
                 name: "Vision Native Demo", bundleIdentifier: "com.vaultvoyager.vision-native-demo",
                 variant: "demo", version: "1.0.0", pid: 42),
             machine: nil, options: PerfOptionsInfo(idleSeconds: 30, sustainedSeconds: 60),
-            processStartEpochMs: 500, readyEpochMs: 900, afterLaunch: nil, phases: [phase], error: nil)
+            processStartEpochMs: 500, readyEpochMs: 900, afterLaunch: nil, phases: [phase],
+            renders: [PerfRenderResult(variant: .noGrain, startEpochMs: 1, endEpochMs: 2, cpuSeconds: 0.1)],
+            censuses: [
+                PerfPageCensus(
+                    path: "/", layers: 9, costs: [.init(cost: "mask", layer: "CALayer", detail: "", count: 1, points: 4)])
+            ], error: nil)
         #expect(results.launchToReadyMs == 400)
         let data = try results.jsonData()
         let text = String(decoding: data, as: UTF8.self)

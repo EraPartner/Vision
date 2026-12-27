@@ -10,7 +10,7 @@ public import Foundation
 //       "app": { "name", "bundleIdentifier", "variant", "version", "pid" },
 //       "machine": { "maximumFramesPerSecond", "backingScale", "windowPixelsWide", "windowPixelsHigh",
 //                    "lowPowerMode", "thermalState" },
-//       "options": { "idleSeconds", "sustainedSeconds" },
+//       "options": { "idleSeconds", "sustainedSeconds", "renderSeconds" },
 //       "processStartEpochMs", "readyEpochMs", "launchToReadyMs",   // launch is measured from process start
 //       "afterLaunch": { "cpuSeconds", "footprintMb" },             // after the 10 s settle, process totals
 //       "phases": [ {                                               // idle, scroll, pageSwitch, sustained
@@ -25,6 +25,8 @@ public import Foundation
 //           "cycles": Int | null,                                   // sustained loop passes
 //           "windowVisibleAtEnd", "appActiveAtEnd"
 //       } ],
+//       "renders": [ { "variant", "startEpochMs", "endEpochMs", "cpuSeconds" } ],   // Home, one part switched off at a time
+//       "censuses": [ { "path", "layers", "costs": [ { "cost", "layer", "detail", "count", "points" } ] } ],
 //       "error": String | null
 //     }
 //
@@ -37,17 +39,21 @@ public struct PerfRunSettings: Equatable, Sendable {
     public static let directoryKey = "VisionPerfRun"
     public static let idleSecondsKey = "VisionPerfIdleSeconds"
     public static let sustainedSecondsKey = "VisionPerfSustainedSeconds"
+    public static let renderSecondsKey = "VisionPerfRenderSeconds"
     public static let defaultIdleSeconds = 30.0
     public static let defaultSustainedSeconds = 60.0
 
     public let directory: String
     public let idleSeconds: Double
     public let sustainedSeconds: Double
+    /// How long each `PerfRenderVariant` shows; 0 (the default) leaves them and the layer census out.
+    public let renderSeconds: Double
 
-    public init(directory: String, idleSeconds: Double, sustainedSeconds: Double) {
+    public init(directory: String, idleSeconds: Double, sustainedSeconds: Double, renderSeconds: Double = 0) {
         self.directory = directory
         self.idleSeconds = idleSeconds
         self.sustainedSeconds = sustainedSeconds
+        self.renderSeconds = renderSeconds
     }
 
     /// `nil` unless the directory key holds an absolute path (after `~` expansion). A malformed
@@ -61,7 +67,8 @@ public struct PerfRunSettings: Equatable, Sendable {
         self.init(
             directory: directory,
             idleSeconds: Self.seconds(read(Self.idleSecondsKey), fallback: Self.defaultIdleSeconds),
-            sustainedSeconds: Self.seconds(read(Self.sustainedSecondsKey), fallback: Self.defaultSustainedSeconds))
+            sustainedSeconds: Self.seconds(read(Self.sustainedSecondsKey), fallback: Self.defaultSustainedSeconds),
+            renderSeconds: Self.seconds(read(Self.renderSecondsKey), fallback: 0))
     }
 
     private static func seconds(_ raw: String?, fallback: Double) -> Double {
@@ -242,6 +249,64 @@ public struct PerfPhaseResult: Codable, Equatable, Sendable {
     }
 }
 
+/// What Home shows while the GPU is sampled from outside the app (`powermetrics`): the difference
+/// between two variants is what the part costs. The motion runs in all but `still`.
+public enum PerfRenderVariant: String, Codable, CaseIterable, Sendable {
+    /// Twice, first and last, so a drift of the machine shows.
+    case shipped
+    /// The decoration held on its frame, as after 30 s without input.
+    case still
+    case drift10, drift60
+    case noGrain, noSidebarMaterial
+    /// Scrolled, so the bar's material shows.
+    case scrolled
+    case shippedAgain
+}
+
+public struct PerfRenderResult: Codable, Equatable, Sendable {
+    public var variant: PerfRenderVariant
+    public var startEpochMs: Double
+    public var endEpochMs: Double
+    public var cpuSeconds: Double
+
+    public init(variant: PerfRenderVariant, startEpochMs: Double, endEpochMs: Double, cpuSeconds: Double) {
+        self.variant = variant
+        self.startEpochMs = startEpochMs
+        self.endEpochMs = endEpochMs
+        self.cpuSeconds = cpuSeconds
+    }
+}
+
+/// The costly layers of one page (`LayerCensus`), the same ones counted together.
+public struct PerfPageCensus: Codable, Equatable, Sendable {
+    public struct Cost: Codable, Equatable, Sendable {
+        public var cost: String
+        public var layer: String
+        public var detail: String
+        public var count: Int
+        /// The area of all of them, in square points.
+        public var points: Double
+
+        public init(cost: String, layer: String, detail: String, count: Int, points: Double) {
+            self.cost = cost
+            self.layer = layer
+            self.detail = detail
+            self.count = count
+            self.points = points
+        }
+    }
+
+    public var path: String
+    public var layers: Int
+    public var costs: [Cost]
+
+    public init(path: String, layers: Int, costs: [Cost]) {
+        self.path = path
+        self.layers = layers
+        self.costs = costs
+    }
+}
+
 public struct PerfAppInfo: Codable, Equatable, Sendable {
     public var name: String
     public var bundleIdentifier: String
@@ -282,10 +347,12 @@ public struct PerfMachineInfo: Codable, Equatable, Sendable {
 public struct PerfOptionsInfo: Codable, Equatable, Sendable {
     public var idleSeconds: Double
     public var sustainedSeconds: Double
+    public var renderSeconds: Double?
 
-    public init(idleSeconds: Double, sustainedSeconds: Double) {
+    public init(idleSeconds: Double, sustainedSeconds: Double, renderSeconds: Double? = nil) {
         self.idleSeconds = idleSeconds
         self.sustainedSeconds = sustainedSeconds
+        self.renderSeconds = renderSeconds
     }
 }
 
@@ -314,11 +381,14 @@ public struct PerfRunResults: Codable, Equatable, Sendable {
     public var launchToReadyMs: Double?
     public var afterLaunch: PerfProcessSnapshot?
     public var phases: [PerfPhaseResult]
+    public var renders: [PerfRenderResult]?
+    public var censuses: [PerfPageCensus]?
     public var error: String?
 
     public init(
         app: PerfAppInfo, machine: PerfMachineInfo?, options: PerfOptionsInfo, processStartEpochMs: Double,
-        readyEpochMs: Double?, afterLaunch: PerfProcessSnapshot?, phases: [PerfPhaseResult], error: String?
+        readyEpochMs: Double?, afterLaunch: PerfProcessSnapshot?, phases: [PerfPhaseResult],
+        renders: [PerfRenderResult]? = nil, censuses: [PerfPageCensus]? = nil, error: String?
     ) {
         self.app = app
         self.machine = machine
@@ -328,6 +398,8 @@ public struct PerfRunResults: Codable, Equatable, Sendable {
         self.launchToReadyMs = readyEpochMs.map { $0 - processStartEpochMs }
         self.afterLaunch = afterLaunch
         self.phases = phases
+        self.renders = renders
+        self.censuses = censuses
         self.error = error
     }
 

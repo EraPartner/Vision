@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import VisionNativeCore
+import VisionNativeUI
 
 /// The in-app perf run: the Swift counterpart of scripts/mac-baseline.ts, started by the
 /// `VisionPerfRun` default (an output directory) and otherwise absent. `startIfRequested` is one
@@ -44,6 +45,8 @@ final class PerfRun {
     private var afterLaunch: PerfProcessSnapshot?
     private var phases: [PerfPhaseResult] = []
     private var memorySamples: [PerfMemorySample] = []
+    private var renders: [PerfRenderResult] = []
+    private var censuses: [PerfPageCensus] = []
 
     private init(shell: ShellController, settings: PerfRunSettings) {
         self.shell = shell
@@ -90,6 +93,8 @@ final class PerfRun {
             return PhaseDetail()
         }
 
+        if settings.renderSeconds > 0 { try await measureRendering(in: content) }
+
         _ = try await navigate(to: .transactions)
         try await Task.sleep(for: .milliseconds(1500))
         try await measure(.scroll, tracksFrames: true) {
@@ -111,6 +116,55 @@ final class PerfRun {
 
         if settings.sustainedSeconds > 0 {
             try await measure(.sustained, tracksFrames: true) { try await self.sustainedLoop() }
+        }
+
+        if settings.renderSeconds > 0 {
+            for page in PerfRunScript.pages {
+                _ = try await navigate(to: page)
+                try await Task.sleep(for: .seconds(1))
+                if let layer = content.layer { censuses.append(PerfProbes.census(path: page.rawValue, of: layer)) }
+            }
+        }
+    }
+
+    // MARK: Rendering
+
+    /// Shows every `PerfRenderVariant` of Home for a while. The phase file names the variant, so the
+    /// samples taken outside the app (`powermetrics`, `ioreg`) can be told apart.
+    private func measureRendering(in content: NSView) async throws {
+        for variant in PerfRenderVariant.allCases {
+            let parts = PerfAtmosphere(content)
+            let scroller = PerfScroller.largest(in: content)
+            // The decoration holds after 30 s without input; nobody touches the Mac during a run.
+            UserPresence.shared.update(idleSeconds: variant == .still ? UserPresence.decorativeIdleAfter : 0)
+            let input = Task { @MainActor in
+                while variant != .still, !Task.isCancelled {
+                    UserPresence.shared.noteLocalInput()
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                }
+            }
+            defer { input.cancel() }
+            switch variant {
+            case .shipped, .shippedAgain, .still: break
+            case .drift10: parts.setDriftRate(10)
+            case .drift60: parts.setDriftRate(60)
+            case .noGrain: parts.grain.forEach { $0.isHidden = true }
+            case .noSidebarMaterial: parts.materials.forEach { $0.isHidden = true }
+            case .scrolled: scroller?.setOffset(300)
+            }
+            try await Task.sleep(for: .seconds(2))
+            markPhase(variant.rawValue)
+            let started = Self.nowMs()
+            let cpu = PerfProbes.snapshot().cpuSeconds
+            try await Task.sleep(for: .seconds(settings.renderSeconds))
+            renders.append(
+                PerfRenderResult(
+                    variant: variant, startEpochMs: started, endEpochMs: Self.nowMs(),
+                    cpuSeconds: PerfProbes.snapshot().cpuSeconds - cpu))
+            markPhase("between")
+            (parts.grain + parts.materials).forEach { $0.isHidden = false }
+            parts.setDriftRate(30)
+            scroller?.setOffset(0)
         }
     }
 
@@ -136,7 +190,7 @@ final class PerfRun {
             }
         }
         defer { sampler.cancel() }
-        markPhase(name)
+        markPhase(name.rawValue)
         if tracksFrames { clock.beginRecording() }
         let detail: PhaseDetail
         do {
@@ -250,13 +304,13 @@ final class PerfRun {
             lowPowerMode: info.isLowPowerModeEnabled, thermalState: info.thermalState.rawValue)
     }
 
-    private func markPhase(_ name: PerfPhaseName) {
+    private func markPhase(_ name: String) {
         let file = URL(fileURLWithPath: settings.directory, isDirectory: true)
             .appendingPathComponent(PerfRunResults.phaseFileName)
         // lint:allow discarded-error a measurement aid; the report shows a missing phase
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(name.rawValue.utf8).write(to: file, options: .atomic)  // lint:allow discarded-error as above
+        try? Data(name.utf8).write(to: file, options: .atomic)  // lint:allow discarded-error as above
     }
 
     private func write(error: String?) {
@@ -268,9 +322,11 @@ final class PerfRun {
                 version: bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 pid: Int(ProcessInfo.processInfo.processIdentifier)),
             machine: machine,
-            options: PerfOptionsInfo(idleSeconds: settings.idleSeconds, sustainedSeconds: settings.sustainedSeconds),
+            options: PerfOptionsInfo(
+                idleSeconds: settings.idleSeconds, sustainedSeconds: settings.sustainedSeconds,
+                renderSeconds: settings.renderSeconds),
             processStartEpochMs: processStartEpochMs, readyEpochMs: readyEpochMs, afterLaunch: afterLaunch,
-            phases: phases, error: error)
+            phases: phases, renders: renders, censuses: censuses, error: error)
         do {
             let directory = URL(fileURLWithPath: settings.directory, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

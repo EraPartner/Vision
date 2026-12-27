@@ -1,4 +1,4 @@
-import AppKit
+public import AppKit
 public import QuartzCore
 
 /// The layers of a tree that Core Animation cannot draw straight into the window: each one makes
@@ -77,5 +77,19 @@ public struct LayerCensus: Sendable {
         for sublayer in layer.sublayers ?? [] where count < 2 { count += drawn(in: sublayer) }
         if let replicator = layer as? CAReplicatorLayer { count *= replicator.instanceCount }
         return min(count, 2)
+    }
+}
+
+/// The views of the shell's background that the perf run looks at one by one.
+public enum AtmosphereView: Sendable {
+    case grain, blobs, material
+
+    public init?(_ view: NSView) {
+        switch view {
+        case is AuroraGrainLayerView: self = .grain
+        case is AuroraBlobLayerView: self = .blobs
+        case is NSVisualEffectView: self = .material
+        default: return nil
+        }
     }
 }
