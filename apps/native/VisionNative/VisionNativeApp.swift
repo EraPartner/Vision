@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main
         ) { _ in
+            // lint:allow fire-and-forget-task a notification handler cannot wait
             Task { await AppRuntime.supervisor.systemTimeZoneDidChange() }
         }
     }

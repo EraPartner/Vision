@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// The orchestration of `services/belgianInflationService.ts` around the already-ported
 /// parsing rules (`BelgianInflation.swift`): `getInflationRates`' decision layers — the
@@ -326,7 +327,9 @@ public enum BelgianInflationService {
     /// db-only call may schedule. A refresh already in flight is left to finish.
     static func scheduleBackgroundRefresh(state: BelgianInflationState, deps: Deps) {
         state.scheduleBackgroundRefresh {
-            _ = try? await refreshFromExternalAndPersist(state: state, deps: deps)
+            await DiagnosticLog.shared.attempt("inflation rates refresh") {
+                try await refreshFromExternalAndPersist(state: state, deps: deps)
+            }
         }
     }
 

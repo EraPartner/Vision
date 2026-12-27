@@ -116,6 +116,7 @@ enum AiModelsArea {
         guard hasResidency(model) else { return }
         let residency = await stack.tuner.residencyFor(model)
         let window = await stack.tuner.warmWindow(model)
+        // lint:allow discarded-error the first question loads the model and reports its failure
         try? await stack.client.setModelResidency(model: model, keepAlive: residency.active, numCtx: window)
     }
 

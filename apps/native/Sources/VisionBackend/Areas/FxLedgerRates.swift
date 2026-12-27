@@ -15,7 +15,7 @@ extension FxBackfill {
     /// rows from the stored rates.
     @discardableResult
     static func bringUpToDate(state: FxHistoricalCache, deps: Deps) async throws -> Result {
-        _ = try? await completeLedgerRates(state: state, deps: deps)
+        await DiagnosticLog.shared.attempt("ledger rates") { try await completeLedgerRates(state: state, deps: deps) }
         defer { state.clearFetchCaches() }
         return try await backfill(state: state, deps: deps)
     }

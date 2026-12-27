@@ -68,11 +68,15 @@ public struct VisionDialogAction: Sendable {
 /// Builds the actions of an alert, with `if` and `for` like a view builder.
 @resultBuilder
 public enum VisionDialogActionBuilder: Sendable {
+    // lint:allow dead-declaration the result builder calls it
     public static func buildExpression(_ action: VisionDialogAction) -> [VisionDialogAction] { [action] }
+    // lint:allow dead-declaration the result builder calls it
     public static func buildBlock(_ parts: [VisionDialogAction]...) -> [VisionDialogAction] { parts.flatMap(\.self) }
+    // lint:allow dead-declaration the result builder calls it
     public static func buildOptional(_ part: [VisionDialogAction]?) -> [VisionDialogAction] { part ?? [] }
     public static func buildEither(first part: [VisionDialogAction]) -> [VisionDialogAction] { part }
     public static func buildEither(second part: [VisionDialogAction]) -> [VisionDialogAction] { part }
+    // lint:allow dead-declaration the result builder calls it
     public static func buildArray(_ parts: [[VisionDialogAction]]) -> [VisionDialogAction] { parts.flatMap(\.self) }
 }
 

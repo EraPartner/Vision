@@ -29,6 +29,7 @@ enum NativeInterop {
 }
 
 @Suite struct NativeInteropExportTests {
+    // lint:allow disabled-test an export for the Electron interop check, run only when its directory is set
     @Test(.enabled(if: NativeInterop.directory != nil)) func writesTheInteropArtifacts() async throws {
         let output = try #require(NativeInterop.directory)
         try BackupFiles.createDirectory(output)

@@ -65,16 +65,6 @@ public protocol PortProbing: Sendable {
     func isPortFree(_ port: Int) async -> Bool
 }
 
-public struct HTTPResponse: Sendable, Equatable {
-    public var status: Int
-    public var body: Data
-
-    public init(status: Int, body: Data = Data()) {
-        self.status = status
-        self.body = body
-    }
-}
-
 /// Time and waiting, so tests do not sleep.
 public protocol RuntimeClock: Sendable {
     func now() -> Date

@@ -42,6 +42,7 @@ final class MenuBarItemController: NSObject, NSMenuDelegate {
     /// The payments are read again when the menu opens, because the window may be closed for days.
     func menuWillOpen(_ menu: NSMenu) {
         isOpen = true
+        // lint:allow fire-and-forget-task the open menu cannot wait, and a closed one is not filled
         Task { [weak self, weak menu] in
             guard let shell = self?.shell, await shell.refreshUpcomingPayments(), let self, let menu, self.isOpen
             else { return }

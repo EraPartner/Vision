@@ -86,7 +86,9 @@ public import Foundation
             return false
         }
         // A draft that stays is overwritten by the next onboarding.
-        try? await localState.setText(nil, for: .onboardingDraft)
+        await DiagnosticLog.shared.attempt("clear the onboarding draft") {
+            try await localState.setText(nil, for: .onboardingDraft)
+        }
         return true
     }
 }

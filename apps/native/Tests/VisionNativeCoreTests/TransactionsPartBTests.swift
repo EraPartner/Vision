@@ -14,6 +14,8 @@ actor FakeTransactionBulkService: TransactionBulkService {
     private(set) var transfers: [[TransactionID]] = []
     private(set) var newTransfers: [NewTransfer] = []
     private(set) var createdNames: [String] = []
+    /// `[outflow, inflow]` per created transfer.
+    private(set) var createdTransfers: [[OpenAPI.TransactionCreate]] = []
     private var failing = false
     private var exportedCount: Int? = 3
     private var existing: [String: RecipientID] = [:]
@@ -123,7 +125,8 @@ actor FakeSplitsService: SplitsService {
     }
 
     func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {
-        existing[transactionId] ?? []
+        try check()
+        return existing[transactionId] ?? []
     }
 
     func createSplits(transactionId: TransactionID, shares: [SplitShare]) async throws {
@@ -201,6 +204,7 @@ actor FakeSplitsService: SplitsService {
     }
 
     func recipientTransactions(groupId: RecipientGroupID, offset: Int, limit: Int) async throws -> TransactionPage {
+        try check()
         recentOffsets.append(offset)
         let end = min(recentRows.count, offset + limit)
         let items = offset < end ? Array(recentRows[offset..<end]) : []
@@ -695,6 +699,11 @@ enum SplitFixture {
         #expect(rows[1].bankAccount == "—")
         #expect(rows[2].description == "Transaction")
         #expect(model.recentRowsBuilt == 10)
+        await splits.fail(true)
+        await model.recentRowAppeared(10)
+        #expect(model.notice?.key == "txPage.loadMoreFailed")
+        #expect(model.recent.count == 10 && model.recentHasMore)
+        await splits.fail(false)
         await model.recentRowAppeared(10)
         #expect(model.recent.count == 20)
         #expect(model.recentAllRows.map { row in row.id } == model.recent.map { item in item.id })

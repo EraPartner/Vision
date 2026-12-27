@@ -183,7 +183,7 @@ enum PortfolioSummaryResponse {
         activeInvestmentsOnly: Bool = true, includeArchivedPresentation: Bool = false,
         throughDate: String? = nil, figuresOnly: Bool = false, inputs shared: Inputs? = nil
     ) throws -> Result {
-        let method = PortfolioSummaryService.costBasisMethod(session)
+        let method = try PortfolioSummaryService.costBasisMethod(session)
         let todayYmd = session.today()
         // `throughDate`: only transactions on or before this day replay (the tax dashboard's
         // realized-gain-per-year reads use it); the filter runs before anything derives from

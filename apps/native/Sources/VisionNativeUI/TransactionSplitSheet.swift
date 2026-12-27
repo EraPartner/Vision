@@ -91,6 +91,8 @@ struct TransactionSplitSheet: View {
                         strings.t(.splitDialogExceedsTotal, ["remaining": money(form.remainingCapacity)]),
                         symbol: "exclamationmark.triangle", tint: theme.destructive)
                 }
+            } else if form.existingFailed {
+                OwesErrorCard(strings: strings) { await form.load() }
             }
             VisionSegmentedControl(
                 selection: Binding(get: { form.splitType }, set: { form.setSplitType($0) }),

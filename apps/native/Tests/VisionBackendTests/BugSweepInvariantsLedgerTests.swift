@@ -600,7 +600,7 @@ import VisionNativeCore
         let shown = try await app.home.homeForecast(currency: .eur, exclusions: none, options: options)
         note("forecast", (shown.scheduled_actual, shown.planned))
         // The ensemble's weights follow the measured accuracy, one reading behind.
-        for method in shown.methods where method.id != "ensemble_imse" { note("forecast \(method.id)", method.daily) }  // lint:allow string-literal-compare the forecast's fixed method id
+        for method in shown.methods where method.id != "ensemble_imse" { note("forecast \(method.id)", method.daily) }
         return result
     }
 

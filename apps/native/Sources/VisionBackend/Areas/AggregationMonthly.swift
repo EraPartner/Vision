@@ -216,17 +216,17 @@ extension AggregationsArea {
         """
         let liveRows = try session.rows(liveSql, args)
 
-        let dailyRows = liveRows.filter { (try? $0.optionalText("day")) != nil }
+        let dailyRows = try liveRows.filter { try $0.optionalText("day") != nil }
         var incomeRows: [ConvertibleRow] = []
         var spendingRows: [ConvertibleRow] = []
         for row in dailyRows {
-            let income = (try? PrecisionDecimal.from(try row.text("income_amount")).toNumber) ?? 0
-            let spending = (try? PrecisionDecimal.from(try row.text("spending_amount")).toNumber) ?? 0
-            let count = Double((try? row.int64("cnt")) ?? 0)
+            let income = try PrecisionDecimal.from(row.text("income_amount")).toNumber
+            let spending = try PrecisionDecimal.from(row.text("spending_amount")).toNumber
+            let count = Int(try row.int64("cnt"))
             incomeRows.append(ConvertibleRow(
-                amount: income, currency: try row.text("currency"), date: try row.text("day"), count: Int(count)))
+                amount: income, currency: try row.text("currency"), date: try row.text("day"), count: count))
             spendingRows.append(ConvertibleRow(
-                amount: spending, currency: try row.text("currency"), date: try row.text("day"), count: Int(count)))
+                amount: spending, currency: try row.text("currency"), date: try row.text("day"), count: count))
         }
         var legTally = UnconvertedTally()
         let incomeConverted = try convert(session, rows: incomeRows, target: target, tally: &legTally)
@@ -255,14 +255,14 @@ extension AggregationsArea {
                 let income = incomeConverted[index].amountEur,
                 let spending = spendingConverted[index].amountEur
             else {
-                tally.note(try row.text("currency"), Int(Double((try? row.int64("cnt")) ?? 0)))
+                tally.note(try row.text("currency"), Int(try row.int64("cnt")))
                 continue
             }
             var totals = existing
             totals.totalIncome = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(income)).toNumber
             totals.totalSpending = try PrecisionDecimal(totals.totalSpending).plus(PrecisionDecimal(spending)).toNumber
             totals.netAmount = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(totals.totalSpending)).toNumber
-            totals.transactionCount += Double((try? row.int64("cnt")) ?? 0)
+            totals.transactionCount += Double(try row.int64("cnt"))
             monthMap[key] = totals
         }
 
@@ -342,10 +342,10 @@ extension AggregationsArea {
         func readRows(_ sql: String, _ args: [SQLValue]) throws -> [ConvertibleRow] {
             try session.rows(sql, args).map { row in
                 ConvertibleRow(
-                    amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
+                    amount: try PrecisionDecimal.from(row.text("amount")).toNumber,
                     currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                     date: String(try row.text("date").prefix(10)),
-                    count: Int(Double((try? row.int64("cnt")) ?? 0)))
+                    count: Int(try row.int64("cnt")))
             }
         }
         let anchor: [SQLValue] = [.text(todayYmd), .text(todayYmd)]
@@ -354,8 +354,7 @@ extension AggregationsArea {
             session, rows: readRows(past6Sql, anchor), target: target, tally: &tally)
         let currentConverted = try convert(
             session, rows: readRows(currentSql, [.text(todayYmd), .text(todayYmd)]), target: target, tally: &tally)
-        let ledgerStart = ((try? session.rows(ledgerStartSql, [.text(todayYmd)]))?.first)
-            .flatMap { (try? $0.optionalText("first_date")) ?? nil }
+        let ledgerStart = try session.row(ledgerStartSql, [.text(todayYmd)])?.optionalText("first_date")
 
         // Income rows contribute nothing at all — not even a month key.
         var monthlySpending: [String: Double] = [:]

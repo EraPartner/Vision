@@ -67,6 +67,8 @@ enum StoredForecasts {
     /// `WHERE TRUE` turns off SQLite's shortcut for clearing a whole table, which writes to the
     /// file even when the table is empty, as it is after most changes.
     static func drop(_ session: BackendSession) {
-        for table in tables { _ = try? session.write("DELETE FROM \(table) WHERE TRUE") }
+        for table in tables {
+            DiagnosticLog.shared.attempt("drop the stored forecasts") { try session.write("DELETE FROM \(table) WHERE TRUE") }
+        }
     }
 }

@@ -97,7 +97,7 @@ public enum NativeReportForm {
     }
     /// The Gregorian calendar in the time zone of `zone`: reports take Gregorian years and days
     /// whatever calendar the Mac uses.
-    public static func gregorian(_ zone: Calendar = .current) -> Calendar {
+    public static func gregorian(_ zone: Calendar = .current) -> Calendar {  // lint:allow system-calendar only its time zone is read
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone.timeZone
         return calendar

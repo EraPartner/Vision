@@ -266,10 +266,12 @@ public enum WarmupAdapters {
             hydrateResearchKeys: { try await services.keys.hydrate() },
             matchTransfers: { try await matchTransfers(database) },
             pruneOldImportBatches: {
-                _ = try? await database.run {
-                    InterruptedImports.settle($0)
-                    SavedAnalysisRuns.settleInterrupted($0)
-                    ImportBatchPruning.prune($0)
+                await DiagnosticLog.shared.attempt("import batch pruning") {
+                    try await database.run {
+                        InterruptedImports.settle($0)
+                        SavedAnalysisRuns.settleInterrupted($0)
+                        ImportBatchPruning.prune($0)
+                    }
                 }
             },
             isInternetReachable: { await internetReachable(database: database) },
@@ -389,7 +391,10 @@ public enum WarmupAdapters {
                     _ = try ForecastRoutesArea.methods(session, options: options, caches: caches)
                 }
             }
-        } catch {}  // Home asks for the forecast itself and shows its own failure.
+        } catch {
+            // Home asks for the forecast itself and shows its own failure.
+            DiagnosticLog.shared.failure("home forecast warmup", error)
+        }
     }
 
     /// The source's gate as the inflation and FX services read it, in their own error type.

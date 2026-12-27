@@ -24,7 +24,7 @@ import Observation
     @ObservationIgnored private var noticeID = 0
     public init(
         service: any NativeReportService, callbacks: NativeReportCallbacks,
-        now: @escaping @MainActor () -> Date = Date.init, calendar: Calendar = .current
+        now: @escaping @MainActor () -> Date = Date.init, calendar: Calendar = PlannedDates.local
     ) {
         self.service = service
         self.callbacks = callbacks

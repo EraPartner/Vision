@@ -57,16 +57,18 @@ import VisionNativeCore
             } == 1)
     }
 
-    /// The inflow is refused after the outflow and both payees were written.
-    @Test func aTransferToAClosedAccountLeavesNothing() async throws {
+    /// A closed account refuses the inflow after the outflow and both payees were written; a transfer
+    /// to its own account fails at the link.
+    @Test(arguments: [AccountID(3), 1]) func aRefusedTransferLeavesNothing(to account: AccountID) async throws {
         let dependencies = try Self.services()
         let service = BackendTransactionsService(dependencies: dependencies)
         let payees = try await Self.count(dependencies.database, "recipients")
         await #expect(throws: (any Error).self) {
-            _ = try await service.createTransfer(try Self.transfer(to: 3, named: "Old"))
+            _ = try await service.createTransfer(try Self.transfer(to: account, named: "Old"))
         }
         #expect(try await Self.count(dependencies.database, "transactions") == 1)
         #expect(try await Self.count(dependencies.database, "recipients") == payees)
+        #expect(try await Self.count(dependencies.database, "manual_transaction_dedup_claims") == 0)
     }
 
     // MARK: - A holding with its first purchase

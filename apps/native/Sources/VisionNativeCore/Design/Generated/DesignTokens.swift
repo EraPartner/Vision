@@ -419,8 +419,6 @@ public enum DesignTokens {
         public static let scrim: Double = 0.6
         /// Frosted scrim (Full effects or the enhanced tier): `--background` at this alpha with `blur` behind (`:root.fx-full .modal-overlay`, index.css :root.fx-full .modal-overlay).
         public static let scrimFrosted: Double = 0.4
-        /// Frosted scrim of alert dialogs (`modal-overlay-strong`, index.css :root.fx-full .modal-overlay-strong); the flat scrim keeps `scrim`.
-        public static let scrimFrostedStrong: Double = 0.5
         /// Backdrop blur radius of the frosted scrim, in points (index.css :root.fx-full .modal-overlay).
         public static let blur: Double = 12
         /// Corner radius of dialogs and sheets: `rounded-sheet` (`--radius-sheet`, dialog.tsx DialogContent rounded-sheet).

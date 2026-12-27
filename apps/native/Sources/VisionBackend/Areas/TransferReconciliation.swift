@@ -205,8 +205,10 @@ final class LedgerFollowUps: Sendable {
     func scheduleReconcile() {
         reconcileDebounce.schedule { [database] in
             // Pairs show up in lists that were read before this.
-            await DataChanges.$behindTheScreen.withValue(true) {
-                _ = try? await database.run { session in try TransferReconciliation.reconcile(session) }
+            await DiagnosticLog.shared.attempt("transfer reconcile") {
+                try await DataChanges.$behindTheScreen.withValue(true) {
+                    try await database.run { session in try TransferReconciliation.reconcile(session) }
+                }
             }
         }
     }
@@ -219,7 +221,9 @@ final class LedgerFollowUps: Sendable {
             // The amounts of the imported rows are on the screen already, without these rates.
             await DataChanges.$behindTheScreen.withValue(true) {
                 let feeds = FxHistoricalCache()
-                _ = try? await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+                await DiagnosticLog.shared.attempt("rates after an import") {
+                    try await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+                }
                 feeds.clearFetchCaches()
             }
         }
@@ -229,7 +233,7 @@ final class LedgerFollowUps: Sendable {
     /// reconcile over the whole corpus, whose failure is not the import's, then the ECB rates of a
     /// new currency or earlier day.
     static func afterImportCommit(_ session: BackendSession, imported: Int, followUps: LedgerFollowUps?) {
-        _ = try? TransferReconciliation.reconcile(session)
+        DiagnosticLog.shared.attempt("transfer reconcile") { try TransferReconciliation.reconcile(session) }
         if imported > 0 { followUps?.completeRates() }
     }
 
@@ -237,6 +241,6 @@ final class LedgerFollowUps: Sendable {
     /// of a transfer whose row went.
     static func afterImportRollback(_ session: BackendSession, changed: Bool) {
         guard changed else { return }
-        _ = try? TransferReconciliation.reconcile(session)
+        DiagnosticLog.shared.attempt("transfer reconcile") { try TransferReconciliation.reconcile(session) }
     }
 }

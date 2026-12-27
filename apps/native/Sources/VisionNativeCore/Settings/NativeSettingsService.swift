@@ -119,7 +119,7 @@ public actor NativeSettingsPersistence {
         guard !suspended, !retired else { throw CancellationError() }
         let previous = tails[key.rawValue]
         let task = Task {
-            _ = try? await previous?.value
+            _ = try? await previous?.value  // lint:allow discarded-error each write reports its own failure
             return try await self.write(key, value: value)
         }
         tails[key.rawValue] = task
@@ -128,7 +128,7 @@ public actor NativeSettingsPersistence {
     /// Stop accepting writes, then settle every already accepted per-key queue before a database switch.
     public func suspendForRestore() async {
         suspended = true
-        for task in Array(tails.values) { _ = try? await task.value }
+        for task in Array(tails.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
     public func resumeAfterFailedRestore() { if !retired { suspended = false } }
     public func retireForReload() {

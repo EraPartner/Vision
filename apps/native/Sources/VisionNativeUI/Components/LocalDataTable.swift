@@ -77,7 +77,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
     /// `maxHeight` of `VirtualDataTable`: the rows scroll inside the table below the header.
     var maxBodyHeight: CGFloat?
     /// A right click on a row; the same actions as the row's own menu.
-    var rowMenu: ((Row) -> AnyView)?  // lint:allow any-view the menu of a row, erased like its cells
+    var rowMenu: ((Row) -> AnyView)?
     /// The value of a row under a column's key. With it, rows are chosen and copied.
     var rowValue: ((Row, String) -> TableRawValue)?
     var isSelectable: (Row) -> Bool = { _ in true }

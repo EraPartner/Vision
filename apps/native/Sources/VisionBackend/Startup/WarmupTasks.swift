@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// The effects of the warmup orchestration — every outbound call of `runWarmupTasks` in
 /// orchestration order, the Swift counterpart of `WarmupEffects` in `startup/warmupRun.ts`.
@@ -141,7 +142,7 @@ public enum WarmupTasks {
                 return true
             }
             guard proceed else { return }
-            do { try await fn() } catch { }
+            await DiagnosticLog.shared.attempt(name) { try await fn() }
             running.withLock { $0 = false }
         }
     }

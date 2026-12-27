@@ -242,17 +242,17 @@ import Observation
                 enqueue("settings.backup.passphrase.reminderTitle", kind: .info)
                 let reminderScope = UUID()
                 reminderRevision = reminderScope
-                do {
+                await DiagnosticLog.shared.attempt("backup reminder") {
                     try await service.writeBackupReminder(dismissed: false)
                     if isActive, captured == visit, reminderScope == reminderRevision { reminderDismissed = false }
-                } catch {}
+                }
             }
         } catch { enqueue("settings.backup.passphrase.saveFailed", kind: .error, detail: error.localizedDescription) }
     }
     public func dismissReminder() async {
         reminderRevision = UUID()
         reminderDismissed = true
-        try? await service.writeBackupReminder(dismissed: true)
+        try? await service.writeBackupReminder(dismissed: true)  // lint:allow discarded-error the reminder only comes back at the next start
     }
     public func selectRestoreFile() async {
         guard !restoreRunning else { return }

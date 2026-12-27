@@ -301,7 +301,11 @@ final class ShellController: NSObject, NSWindowDelegate {
             appName: Self.appName)
         // No keep-services callbacks: the Swift app runs no services to keep after quit
         // (ADR-272), so Settings hides the toggle.
-        nativeSettings.clearRecurringLocalState = { try? await local.setText(nil, for: .recurringDismissals) }
+        nativeSettings.clearRecurringLocalState = {
+            await DiagnosticLog.shared.attempt("clear the dismissed recurring payments") {
+                try await local.setText(nil, for: .recurringDismissals)
+            }
+        }
         nativeSettings.didChangeApp = { [weak self, weak settingsAI, weak commandPalette] raw in
             guard let self, self.localState === local,
                 let projected = try? JSONValue(encoding: raw)
@@ -582,7 +586,11 @@ final class ShellController: NSObject, NSWindowDelegate {
             await notifications?.fx.refreshIfStale()
         }
         onboarding.requestDashboardArrival = {
-            Task { try? await local.write { await $0.clearDashboardArrival() } }
+            Task {
+                await DiagnosticLog.shared.attempt("clear the dashboard arrival") {
+                    try await local.write { await $0.clearDashboardArrival() }
+                }
+            }
         }
         // The steps of the graph this one replaces went with its models.
         undoHistory.removeAll()
@@ -790,7 +798,9 @@ final class ShellController: NSObject, NSWindowDelegate {
                 applyPalette()
                 let supervisor = supervisor
                 Task {
-                    _ = try? await supervisor.updateSettings { $0[LaunchAppearance.splashThemeKey] = splash.jsonValue }
+                    await DiagnosticLog.shared.attempt("save the launch colours") {
+                        try await supervisor.updateSettings { $0[LaunchAppearance.splashThemeKey] = splash.jsonValue }
+                    }
                 }
             }
         }
@@ -949,7 +959,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             logger: OSLogRuntimeLog(logger: AppRuntime.shellLogger))
         super.init()
         launchModel.onRetry = { [weak self] in self?.launch() }
-        launchModel.onOpenLogs = { [weak self] in _ = try? self?.openLogs() }
+        launchModel.onOpenLogs = { [weak self] in
+            DiagnosticLog.shared.attempt("open the logs") { try self?.openLogs() }
+        }
     }
 
     /// `readSavedWindowBounds`: a synchronous read before the window exists.
@@ -1117,7 +1129,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         switch outcome {
         case .saved: dailyBackupFailure = nil
         case .failed:
-            if let dailyBackupFailure, Calendar.autoupdatingCurrent.isDateInToday(dailyBackupFailure) { return }
+            if let dailyBackupFailure, PlannedDates.local.isDateInToday(dailyBackupFailure) { return }
             dailyBackupFailure = Date()
             await notifier.post(
                 strings.t("backup.failed", fallback: "Backup failed. Check the backup folder."), askIfNeeded: false)
@@ -1391,8 +1403,10 @@ final class ShellController: NSObject, NSWindowDelegate {
         let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
         Task {
-            try? await local.setText(route, for: .lastDestination)
-            if let section { try? await local.setText(section, for: .startupSection) }
+            await DiagnosticLog.shared.attempt("save the last page") {
+                try await local.setText(route, for: .lastDestination)
+                if let section { try await local.setText(section, for: .startupSection) }
+            }
         }
     }
 
@@ -1703,7 +1717,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func showAboutPanel() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let year = Calendar.current.component(.year, from: Date())
+        let year = PlannedDates.local.component(.year, from: Date())
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: Self.appName,
             .applicationVersion: version,
@@ -1819,10 +1833,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return await BackupSettings.load(
             from: appURL == nil ? nil : shellSettings,
             mirror: { value in
-                _ = try? await supervisor.updateSettings {
-                    $0["backupDir"] = .string(value.backupDir)
-                    $0["backupOnQuit"] = .bool(value.backupOnQuit)
-                    $0["backupDaily"] = .bool(value.backupDaily)
+                await DiagnosticLog.shared.attempt("mirror the backup settings") {
+                    try await supervisor.updateSettings {
+                        $0["backupDir"] = .string(value.backupDir)
+                        $0["backupOnQuit"] = .bool(value.backupOnQuit)
+                        $0["backupDaily"] = .bool(value.backupDaily)
+                    }
                 }
             },
             fallback: { await supervisor.currentSettings() },

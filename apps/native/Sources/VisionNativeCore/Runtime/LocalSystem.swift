@@ -2,21 +2,18 @@ import CryptoKit
 import Darwin
 public import Foundation
 import Security
+import Synchronization
 
 /// A value guarded by a lock, for state shared with Foundation callbacks.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
-final class LockedValue<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
+final class LockedValue<Value: Sendable>: Sendable {
+    private let value: Mutex<Value>
 
     init(_ value: Value) {
-        self.value = value
+        self.value = Mutex(value)
     }
 
-    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return body(&value)
+    func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
+        value.withLock { body(&$0) }
     }
 }
 
@@ -32,17 +29,18 @@ final class UncheckedBox<Value>: @unchecked Sendable {
 }
 
 /// Waits for a `Process` termination without racing the termination handler.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
-private final class ExitWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var status: Int32?
-    private var continuation: CheckedContinuation<Int32, Never>?
+private final class ExitWaiter: Sendable {
+    private struct State {
+        var status: Int32?
+        var continuation: CheckedContinuation<Int32, Never>?
+    }
+    private let state = Mutex(State())
 
     func finish(_ value: Int32) {
-        let waiting = lock.withLock { () -> CheckedContinuation<Int32, Never>? in
-            status = value
-            let waiting = continuation
-            continuation = nil
+        let waiting = state.withLock { state -> CheckedContinuation<Int32, Never>? in
+            state.status = value
+            let waiting = state.continuation
+            state.continuation = nil
             return waiting
         }
         waiting?.resume(returning: value)
@@ -50,9 +48,9 @@ private final class ExitWaiter: @unchecked Sendable {
 
     func wait() async -> Int32 {
         await withCheckedContinuation { (continuation: CheckedContinuation<Int32, Never>) in
-            let finished = lock.withLock { () -> Int32? in
-                if let status { return status }
-                self.continuation = continuation
+            let finished = state.withLock { state -> Int32? in
+                if let status = state.status { return status }
+                state.continuation = continuation
                 return nil
             }
             if let finished { continuation.resume(returning: finished) }

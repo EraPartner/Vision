@@ -27,7 +27,7 @@ extension AggregationsArea {
     /// The insights over typed options (ADR-276): the native service passes the values
     /// directly; the parity envelope keeps the query parse above.
     static func recipientInsights(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?
     ) throws -> HandlerResult {
         let data = try recipientInsightsData(
@@ -40,7 +40,7 @@ extension AggregationsArea {
     /// report fetcher's. The bounds are `YYYY-MM-DD` digits either way (the report's period
     /// schema pins that shape), so they are safe to inline.
     static func recipientInsightsData(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?
     ) throws -> WireObject {
         let excl = ExclusionClauses.build(
@@ -145,7 +145,7 @@ extension AggregationsArea {
     /// The per-year recipients over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
     static func recipientByYear(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
@@ -268,7 +268,7 @@ extension AggregationsArea {
     /// The recipient pivot over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
     static func recipientPivot(
-        _ session: BackendSession, target: String, excludedRecipientIds: [Int], recipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedRecipientIds: [Int], recipientIds: [Int],
         bucketName: String, startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
@@ -277,7 +277,7 @@ extension AggregationsArea {
 
             var recipientInclude = ""
             if !recipientIds.isEmpty {
-                let ids = recipientIds.map(String.init).joined(separator: ", ")  // lint:allow raw-id the route-validated inclusion list, not a stored entity id
+                let ids = recipientIds.map(String.init).joined(separator: ", ")
                 let memberRows = try session.rows(
                     """
                     WITH selected_roots AS (
@@ -344,7 +344,7 @@ extension AggregationsArea {
     /// The tag pivot over typed options (ADR-276): the native service passes the values
     /// directly; the parity envelope keeps the query parse above.
     static func tagPivot(
-        _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, startDate: String?, endDate: String?,
         bucketName: String, tagIds: [Int], all: Bool, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
@@ -397,7 +397,7 @@ extension AggregationsArea {
     /// The category pivot over typed options (ADR-276): the native service passes the values
     /// directly; the parity envelope keeps the query parse above.
     static func categoryPivot(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         try envelope(
@@ -430,7 +430,7 @@ extension AggregationsArea {
     /// Rows without a category form a cell without an id, so a month adds up to its total
     /// (A10-12); the tax dashboard, which only reads chosen categories, leaves them out.
     static func categoryPivotData(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil, withUncategorised: Bool = true
     ) throws -> WireObject {
         let build = { () throws -> WireObject in
@@ -567,10 +567,10 @@ extension AggregationsArea {
             guard case .text(let day) = values[1], case .text(let currency) = values[2],
                 let amount = try SQLArguments.decimal(values[3])
             else { return true }
-            var category: Int?  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
+            var category: Int?
             if case .integer(let id) = values[0] { category = Int(id) }
             if groups.last.map({ $0.categoryId != category || $0.date != day || $0.currency != currency }) ?? true {
-                groups.append(CategoryDay(categoryId: category, date: day, currency: currency))  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
+                groups.append(CategoryDay(categoryId: category, date: day, currency: currency))
             }
             try groups[groups.count - 1].add(amount, owner: values[4])
             return true

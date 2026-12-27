@@ -36,12 +36,13 @@ final class PricesService: Sendable {
         guard let rates else { return }
         let run = rateRuns.withLock { runs -> Task<Void, Never>? in
             let wanted = codes.filter { code in
-                code != "EUR" && runs.asked[code].map { $0 > day } ?? true  // lint:allow string-literal-compare the base currency of the stored rates
+                code != "EUR" && runs.asked[code].map { $0 > day } ?? true
             }
             guard !wanted.isEmpty else { return runs.last }
             for code in wanted { runs.asked[code] = day }
             let before = runs.last
             let feeds = feeds
+            // lint:allow fire-and-forget-task awaited below and by the next run
             let task = Task<Void, Never> {
                 await before?.value
                 do {
@@ -104,7 +105,7 @@ enum PricesArea {
     // MARK: - One investment as the price layer reads it (`mapInvestmentRow`'s provider columns)
 
     struct Investment: Sendable {
-        let id: Int  // lint:allow raw-id `InvestmentRow.id`, a table id the price layer keys maps by
+        let id: Int
         /// `price_provider`, exactly as stored (nil or "" reads as "manual").
         let provider: String?
         let settings: PriceProviders.Settings
@@ -268,7 +269,7 @@ enum PricesArea {
 
     /// One resolved price, in `results`' insertion order (`Record<number, ResolvedPrice>`).
     struct ResolvedEntry: Sendable {
-        let id: Int  // lint:allow raw-id as above
+        let id: Int
         let price: Double
         let source: String
     }
@@ -276,16 +277,16 @@ enum PricesArea {
     struct Resolved: Sendable {
         private(set) var entries: [ResolvedEntry] = []
         /// Each investment's place in `entries` (consolidated-95 #79).
-        private var places: [Int: Int] = [:]  // lint:allow raw-id as above
+        private var places: [Int: Int] = [:]
 
         /// The first price of an investment stays.
-        mutating func set(_ id: Int, price: Double, source: String) {  // lint:allow raw-id as above
+        mutating func set(_ id: Int, price: Double, source: String) {
             guard places[id] == nil else { return }
             places[id] = entries.count
             entries.append(ResolvedEntry(id: id, price: price, source: source))
         }
 
-        subscript(_ id: Int) -> ResolvedEntry? {  // lint:allow raw-id as above
+        subscript(_ id: Int) -> ResolvedEntry? {
             places[id].map { entries[$0] }
         }
     }
@@ -295,7 +296,7 @@ enum PricesArea {
     /// failures are swallowed to their log there, so no failure throws here either.
     static func livePricesDetailed(
         _ investments: [Investment], now: Double, service: PricesService, database: BackendDatabase,
-        cachedPrices: [Int: Double]  // lint:allow raw-id investment ids, as above
+        cachedPrices: [Int: Double]
     ) async -> Resolved {
         var results = Resolved()
         var quotes: [(investment: Investment, quote: PriceProviders.Quote)] = []
@@ -345,12 +346,12 @@ enum PricesArea {
                 results.set(investment.id, price: cachedPrice, source: "cached")
             }
         }
-        let fallbackIDs: [Int] = investments.filter {  // lint:allow raw-id as above
+        let fallbackIDs: [Int] = investments.filter {
             results[$0.id] == nil && $0.providerOrManual != "manual"
         }.map { $0.id }
         if !fallbackIDs.isEmpty {
-            let latest = try? await database.run { session in
-                try latestStoredPoints(session, fallbackIDs)
+            let latest = await DiagnosticLog.shared.attempt("stored prices") {
+                try await database.run { session in try latestStoredPoints(session, fallbackIDs) }
             }
             for id in fallbackIDs {
                 if let entry = latest?[id], let price = entry.price, PriceHistory.isValid(price) {
@@ -413,7 +414,7 @@ enum PricesArea {
 
     /// One provider's answer for the holdings it was asked about, by investment id.
     struct ProviderAnswer: Sendable {
-        var quotes: [Int: PriceProviders.Quote] = [:]  // lint:allow raw-id investment ids, as above
+        var quotes: [Int: PriceProviders.Quote] = [:]
         /// Why nothing came back, nil when the provider answered.
         var failure: (any Error)?
     }
@@ -480,7 +481,7 @@ enum PricesArea {
     /// `PROVIDERS.custom` over one bucket: the SSRF-guarded latest fetch with its history
     /// fallbacks. The address is the user's own, so nobody's health depends on it.
     static func customQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
-        let found = await forEachConcurrent(bucket) { investment -> Found<Int, Double>? in  // lint:allow raw-id investment ids, as above
+        let found = await forEachConcurrent(bucket) { investment -> Found<Int, Double>? in
             let latest = PriceProviders.customLatest(investment.settings)
             let history = PriceProviders.customHistory(investment.settings)
             var price: Double?
@@ -517,7 +518,7 @@ enum PricesArea {
 
     /// `PROVIDERS.kinesis` over one bucket: the latest price of the trendline answer.
     static func kinesisQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
-        typealias Turn = (id: Int, quote: PriceProviders.Quote?, failure: (any Error)?)  // lint:allow raw-id investment ids, as above
+        typealias Turn = (id: Int, quote: PriceProviders.Quote?, failure: (any Error)?)
         let turns = await forEachConcurrent(bucket) { investment -> Turn? in
             let config = PriceProviders.kinesis(
                 investment.settings,
@@ -719,8 +720,10 @@ enum PricesArea {
             let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
             let changed = PriceHistory.changedPrices(cached, sanitized)
             if changed > 0 {
-                _ = try? await database.run { session in
-                    try storePoints(session, investment.id, sanitized, "kinesis")
+                await DiagnosticLog.shared.attempt("sanitized price history") {
+                    try await database.run { session in
+                        try storePoints(session, investment.id, sanitized, "kinesis")
+                    }
                 }
             }
             return filter(sanitized, from: from, to: to)
@@ -932,7 +935,7 @@ enum PricesArea {
         }
     }
 
-    static func bookedUnits(_ session: BackendSession, _ id: Int) throws -> BookedUnits {  // lint:allow raw-id as above
+    static func bookedUnits(_ session: BackendSession, _ id: Int) throws -> BookedUnits {
         let transactions = try session.rows(
             """
             SELECT id, type, date, COALESCE(units, '0') AS units FROM portfolio_transactions \
@@ -1038,7 +1041,7 @@ enum PricesArea {
 
     /// `loadHistoricalPointsFromDatabase`: the day-bounded rows, normalized.
     static func storedPoints(
-        _ session: BackendSession, _ id: Int, from: Double?, to: Double?  // lint:allow raw-id as above
+        _ session: BackendSession, _ id: Int, from: Double?, to: Double?
     ) throws -> [PricePoint] {
         var sql = "SELECT price_date, close_price FROM asset_price_history WHERE investment_id = ?"
         var arguments: [SQLValue] = [.integer(Int64(id))]
@@ -1065,7 +1068,7 @@ enum PricesArea {
     /// Whether the rows stored on the days of `points` are as many as the points and all carry
     /// `source`: re-saving unchanged points would then rewrite nothing (consolidated-95 #37).
     static func isStored(
-        _ session: BackendSession, _ id: Int, _ points: [PricePoint], source: String  // lint:allow raw-id as above
+        _ session: BackendSession, _ id: Int, _ points: [PricePoint], source: String
     ) throws -> Bool {
         guard let first = points.first, let last = points.last,
             let firstDay = try PriceHistory.dateOnly(first.timestampMs),
@@ -1081,10 +1084,10 @@ enum PricesArea {
     }
 
     /// `loadLatestHistoricalPointByInvestmentIds`: the newest persisted point per investment.
-    static func latestStoredPoints(  // lint:allow raw-id as above
+    static func latestStoredPoints(
         _ session: BackendSession, _ ids: [Int]
     ) throws -> [Int: (timestampMs: Double, price: Double?)] {
-        let unique = Set(ids).sorted()  // lint:allow raw-id as above
+        let unique = Set(ids).sorted()
         guard !unique.isEmpty else { return [:] }
         let idsJSON = "[\(unique.map(String.init).joined(separator: ","))]"
         // One step into the unique (investment_id, price_date) index per investment, instead of
@@ -1099,7 +1102,7 @@ enum PricesArea {
                ORDER BY newest.price_date DESC LIMIT 1)
             """,
             [.text(idsJSON)])
-        var latest: [Int: (timestampMs: Double, price: Double?)] = [:]  // lint:allow raw-id as above
+        var latest: [Int: (timestampMs: Double, price: Double?)] = [:]
         for row in rows {
             latest[try row.integerId("investment_id")] = (
                 timestampMs: PriceHistory.noon(try row.text("price_date")),
@@ -1113,7 +1116,7 @@ enum PricesArea {
     /// normalization, rewriting only the rows whose price or source changed.
     static func storePoints(
         _ session: BackendSession, _ id: Int, _ points: [PricePoint], _ source: String?
-    ) throws {  // lint:allow raw-id as above
+    ) throws {
         let normalized = try PriceHistory.normalize(points)
         guard !normalized.isEmpty else { return }
         var rowsJSON = ""

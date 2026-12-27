@@ -32,6 +32,7 @@ final class MenuController: NSObject, NSMenuItemValidation, NSMenuDelegate {
         let context = openingContext ?? shell.menuContext
         if openingContext == nil {
             openingContext = context
+            // lint:allow fire-and-forget-task runs once this menu pass has ended
             Task { [weak self] in self?.openingContext = nil }
         }
         let state = ApplicationMenu.state(of: box.command, in: context)

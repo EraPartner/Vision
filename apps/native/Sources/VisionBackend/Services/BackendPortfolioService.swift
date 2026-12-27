@@ -73,7 +73,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 for index in events.indices { events[index].accountId = nil }
             }
             let replay = try PortfolioCustody.projectAssetTransferPartitions(
-                events, method: PortfolioSummaryService.costBasisMethod(session), includeOpenLots: true)
+                events, method: try PortfolioSummaryService.costBasisMethod(session), includeOpenLots: true)
             var remaining: [PortfolioOpenLot] = []
             for entry in replay.openLots {
                 guard let units = Decimal(string: entry.lot.units.description, locale: Locale(identifier: "en_US_POSIX"))

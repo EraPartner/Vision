@@ -50,7 +50,7 @@ final class SQLiteFile {
             throw ToolError("\(lastError) (\(sql))")
         }
         defer { sqlite3_finalize(statement) }
-        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)  // lint:allow unsafe-bitcast SQLITE_TRANSIENT: SQLite copies the bytes before the call returns
         for (index, argument) in arguments.enumerated() {
             guard sqlite3_bind_text(statement, Int32(index + 1), argument, -1, transient) == SQLITE_OK else {
                 throw ToolError(lastError)
@@ -65,7 +65,7 @@ final class SQLiteFile {
             out.append((0..<columns).map { column in
                 guard let text = sqlite3_column_text(statement, column) else { return nil }
                 let count = Int(sqlite3_column_bytes(statement, column))
-                return String(decoding: UnsafeBufferPointer(start: text, count: count), as: UTF8.self)
+                return String(decoding: UnsafeBufferPointer(start: text, count: count), as: UTF8.self)  // lint:allow unsafe-pointer the column text of the current row, copied at once
             })
         }
         return out

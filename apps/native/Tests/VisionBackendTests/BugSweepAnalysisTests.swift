@@ -71,7 +71,7 @@ import VisionNativeCore
                     cancelled.withLock { $0 = true }
                     return
                 }
-                Thread.sleep(forTimeInterval: 0.005)
+                Thread.sleep(forTimeInterval: 0.005)  // lint:allow test-sleep polls until the query is there or has ended
             }
         }
         await #expect {

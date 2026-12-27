@@ -134,19 +134,20 @@ import Observation
             guard stamp == revision else { return }
             noticeKey = "research.mapping.removed"
             await loadExisting(force: true)
-        } catch {}
+        } catch { if stamp == revision { noticeKey = "research.mapping.removeError" } }
     }
     public func runAudit() async {
         guard !existing.isEmpty, !isAuditing else { return }
         let stamp = revision
         let body = TaxValue.object(scope)
         isAuditing = true
+        noticeKey = nil
         defer { if stamp == revision { isAuditing = false } }
         do {
             let value = try await service.researchAuditMappings(body)
             guard stamp == revision else { return }
             audit = value.data
             await loadExisting(force: true)
-        } catch {}
+        } catch { if stamp == revision { noticeKey = "research.mapping.auditError" } }
     }
 }

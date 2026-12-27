@@ -635,11 +635,16 @@ struct TransactionAttachmentsPanel: View {
         }
     }
 
+    private func preview(_ item: OpenAPI.Attachment) async {
+        await attachments.preview(item)
+        model.reportAttachmentDownloadFailure()
+    }
+
     /// The menu of a right click on a file.
     @ViewBuilder private func fileActions(_ item: OpenAPI.Attachment) -> some View {
         Button(strings.t(.contextMenuQuickLook), systemImage: "eye") {
             // lint:allow fire-and-forget-task ends with one read of the file
-            Task { await attachments.preview(item) }
+            Task { await preview(item) }
         }
         Button(strings.t(.commonShare), systemImage: "square.and.arrow.up") {
             // lint:allow fire-and-forget-task ends with one read of the file
@@ -691,7 +696,7 @@ struct TransactionAttachmentsPanel: View {
         HStack(spacing: 8) {
             if TransactionAttachmentsModel.isImage(item) {
                 Button {
-                    Task { await attachments.preview(item) }
+                    Task { await preview(item) }
                 } label: {
                     thumbnail(item)
                 }
@@ -705,7 +710,7 @@ struct TransactionAttachmentsPanel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Button(item.filename) {
-                    Task { await attachments.preview(item) }
+                    Task { await preview(item) }
                 }
                 .buttonStyle(.visionLink)
                 .lineLimit(1)

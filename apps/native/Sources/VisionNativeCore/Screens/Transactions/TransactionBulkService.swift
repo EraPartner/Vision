@@ -16,7 +16,7 @@ public protocol TransactionBulkService: Sendable {
     /// `createRecipient({ name })`: the existing payee when the name is taken.
     func createRecipient(name: String) async throws -> CreatedRecipient
     /// Records a transfer in one step: the payees named after the accounts (reused when they
-    /// exist), the outflow, the inflow and the link between them.
+    /// exist), the outflow, the inflow and the link between them. A failure leaves none of them.
     func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs
 }
 
@@ -119,17 +119,16 @@ extension APIClient: TransactionBulkService {
         _ = try await send(OpenAPIOperations.MarkTransfer(body: .init(aId: first, bId: second)))
     }
 
+    /// No route writes a transfer as one operation, and three requests could leave half of one.
+    /// The app's own service is `BackendTransactionsService`; this client serves the print previews.
     public func createRecipient(name: String) async throws -> CreatedRecipient {
         try await send(OpenAPIOperations.CreateRecipient(body: OpenAPI.RecipientCreate(name: name)))
     }
 
+    /// No route writes a transfer as one operation, and three requests could leave half of one.
+    /// The app's own service is `BackendTransactionsService`.
     public func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
-        let toPayee = try await createRecipient(name: transfer.to.accountName).id
-        let fromPayee = try await createRecipient(name: transfer.from.accountName).id
-        let outflow = try await createTransaction(transfer.outflow(payee: toPayee)).id
-        let inflow = try await createTransaction(transfer.inflow(payee: fromPayee)).id
-        try await markTransfer(outflow, inflow)
-        return TransferLegs(outflow: outflow, inflow: inflow)
+        throw APIError.backendUnavailable
     }
 }
 

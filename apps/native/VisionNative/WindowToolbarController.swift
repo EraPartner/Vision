@@ -63,6 +63,7 @@ final class WindowToolbarController: NSObject, NSToolbarDelegate, NSToolbarItemV
     }
 
     /// The buttons stay beside the sidebar, whatever the user moves.
+    // lint:allow dead-declaration AppKit calls it
     func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> {
         [Self.sidebarEdge]
     }
@@ -86,7 +87,7 @@ final class WindowToolbarController: NSObject, NSToolbarDelegate, NSToolbarItemV
             group.label = title
             group.paletteLabel = title
             return group
-        default:
+        default:  // lint:allow switch-default toolbar identifiers are strings
             return WindowToolbarItem(rawValue: identifier.rawValue).map(makeButton)
         }
     }

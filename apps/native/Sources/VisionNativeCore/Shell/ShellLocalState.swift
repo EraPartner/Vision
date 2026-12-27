@@ -138,20 +138,28 @@ extension ShellLocalState {
 
     /// Home, Tax and Analysis documents (`NativeShellStorage.componentDocuments`).
     public func document(_ field: NativeShellState.TextField) async -> JSONValue? {
-        try? await read { await $0.document(field, writing: nil) }
+        await DiagnosticLog.shared.attempt("read a page document") {
+            try await read { await $0.document(field, writing: nil) }
+        } ?? nil
     }
 
     public func setDocument(_ value: JSONValue, for field: NativeShellState.TextField) async {
-        _ = try? await write { await $0.document(field, writing: value) }
+        await DiagnosticLog.shared.attempt("save a page document") {
+            try await write { await $0.document(field, writing: value) }
+        }
     }
 
     /// Import checkpoints are session values and contain metadata only.
     public func sessionDocument(key: String) async -> JSONValue? {
-        try? await read { await $0.sessionDocument(key: key, writing: nil) }
+        await DiagnosticLog.shared.attempt("read an import checkpoint") {
+            try await read { await $0.sessionDocument(key: key, writing: nil) }
+        } ?? nil
     }
 
     public func setSessionDocument(_ value: JSONValue, key: String) async {
-        _ = try? await write { await $0.sessionDocument(key: key, writing: value) }
+        await DiagnosticLog.shared.attempt("save an import checkpoint") {
+            try await write { await $0.sessionDocument(key: key, writing: value) }
+        }
     }
 
     public func chartLayouts() async throws -> Data? {

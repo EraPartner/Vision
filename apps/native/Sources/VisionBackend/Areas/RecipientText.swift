@@ -55,7 +55,7 @@ enum RecipientText {
                 [.text(flag)])
             try connection.execute("COMMIT")
         } catch {
-            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }
+            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }  // lint:allow discarded-error the first error is thrown
             throw error
         }
     }

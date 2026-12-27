@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// Batches a crash or a force quit cut off, settled once per start. An import runs as one unit
 /// of work on the database actor, so an unfinished status that another unit of work can read
@@ -19,20 +20,24 @@ enum InterruptedImports {
         for (batches, withErrors) in [
             ("import_batches", "complete"), ("portfolio_import_batches", "complete_with_errors"),
         ] {
-            _ = try? session.rows(
-                """
-                UPDATE \(batches)
-                   SET status = CASE WHEN \(holds("matched", batches)) THEN 'awaiting_review'
-                                     WHEN \(holds("error", batches)) THEN '\(withErrors)' ELSE 'complete' END,
-                       completed_at = CASE WHEN \(holds("matched", batches)) THEN completed_at ELSE now() END
-                 WHERE status = 'committing'
-                """)
-            _ = try? session.rows(
-                """
-                UPDATE \(batches) SET status = 'failed', completed_at = now(), error_summary = ?
-                 WHERE status IN ('pending', 'staging', 'validating', 'matching')
-                """,
-                [.text(message)])
+            DiagnosticLog.shared.attempt("interrupted bookings") {
+                try session.rows(
+                    """
+                    UPDATE \(batches)
+                       SET status = CASE WHEN \(holds("matched", batches)) THEN 'awaiting_review'
+                                         WHEN \(holds("error", batches)) THEN '\(withErrors)' ELSE 'complete' END,
+                           completed_at = CASE WHEN \(holds("matched", batches)) THEN completed_at ELSE now() END
+                     WHERE status = 'committing'
+                    """)
+            }
+            DiagnosticLog.shared.attempt("interrupted imports") {
+                try session.rows(
+                    """
+                    UPDATE \(batches) SET status = 'failed', completed_at = now(), error_summary = ?
+                     WHERE status IN ('pending', 'staging', 'validating', 'matching')
+                    """,
+                    [.text(message)])
+            }
         }
     }
 }

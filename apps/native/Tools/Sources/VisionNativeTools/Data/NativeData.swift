@@ -24,7 +24,7 @@ public enum NativeData {
         /// The app's name in /Applications and its Application Support folder.
         public let name: String
         /// The runtime id under `native/`, where attachments live.
-        public let runtimeId: String
+        public let runtimeId: String  // lint:allow raw-id the name of a runtime directory
         /// A Demo: it keeps a reset request file and resets to synthetic data.
         public let demo: Bool
     }
@@ -91,13 +91,13 @@ public enum NativeData {
     public static func pendingSwitch(_ paths: DataPaths) throws -> String? {
         for file in [paths.state, join(paths.root, "native", "runtime-state.json")] {
             guard let data = fileManager.contents(atPath: file) else { continue }
-            let state: Any
+            let state: Any  // lint:allow explicit-any the JSON object Foundation returns
             do {
                 state = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
             } catch {
                 throw ToolError("\(file) is not valid JSON")
             }
-            guard let object = state as? [String: Any] else { continue }
+            guard let object = state as? [String: Any] else { continue }  // lint:allow string-any-dict the JSON object Foundation returns
             for key in ["pendingDatabaseSwitch", "pendingAttachmentSwitch"] {
                 if let value = object[key], isTruthy(value) { return key }
             }
@@ -106,7 +106,7 @@ public enum NativeData {
     }
 
     /// JavaScript truthiness of a parsed JSON value.
-    private static func isTruthy(_ value: Any) -> Bool {
+    private static func isTruthy(_ value: Any) -> Bool {  // lint:allow explicit-any the JSON object Foundation returns
         switch value {
         case is NSNull: return false
         case let number as NSNumber: return number.doubleValue != 0 && !number.doubleValue.isNaN
@@ -281,12 +281,16 @@ public enum NativeData {
                 try move(stagingAttachments, destination.attachments)
             } catch {
                 // Put the previous pair back, so the destination keeps a matching pair.
-                if let previousAttachments, !fileManager.fileExists(atPath: destination.attachments) {
-                    try? move(previousAttachments, destination.attachments)
-                }
-                if let previousDatabase {
-                    try? move(destination.database, "\(destination.database).failed-\(suffix)")
-                    try? move(previousDatabase, destination.database)
+                do {
+                    if let previousAttachments, !fileManager.fileExists(atPath: destination.attachments) {
+                        try move(previousAttachments, destination.attachments)
+                    }
+                    if let previousDatabase {
+                        try move(destination.database, "\(destination.database).failed-\(suffix)")
+                        try move(previousDatabase, destination.database)
+                    }
+                } catch let restoreError {
+                    throw ToolError("\(error). The previous data could not be put back: \(restoreError)")
                 }
                 throw error
             }
@@ -313,10 +317,10 @@ public enum NativeData {
     /// Records the copied database as the Swift Demo's current data in its runtime state
     /// (`demoSeed`, as `NativeDemo.prepare` writes it), keeping every other key. Written
     /// through a rename, mode 0600.
-    static func recordCopiedDemo(_ paths: DataPaths, runtimeId: String, schemaVersion: Int, now: Date) throws {
-        var state: [String: Any] = [:]
+    static func recordCopiedDemo(_ paths: DataPaths, runtimeId: String, schemaVersion: Int, now: Date) throws {  // lint:allow raw-id the name of a runtime directory
+        var state: [String: Any] = [:]  // lint:allow string-any-dict the JSON object Foundation returns
         if let data = fileManager.contents(atPath: paths.state) {
-            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {  // lint:allow string-any-dict the JSON object Foundation returns
                 throw ToolError("\(paths.state) is not a JSON object")
             }
             state = object
@@ -330,7 +334,7 @@ public enum NativeData {
         state["demoSeed"] = [
             "generatorVersion": demoSeedGeneratorVersion, "schemaVersion": schemaVersion,
             "referenceDate": String(timestamp.prefix(10)), "appliedAt": timestamp,
-        ] as [String: Any]
+        ] as [String: Any]  // lint:allow string-any-dict the JSON object Foundation returns
         state.removeValue(forKey: "demoSeedInProgress")
         state["updatedAt"] = timestamp
         let data = try JSONSerialization.data(withJSONObject: state, options: [.sortedKeys])

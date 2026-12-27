@@ -424,6 +424,7 @@ enum ReportFinancialSections {
         switch pace {
         case let pace? where pace > 1.15: paceBadge = Cell(.words(.reportRollingOver), tone: .negative, look: .badge)
         case let pace? where pace < 0.85: paceBadge = Cell(.words(.reportRollingUnder), tone: .positive, look: .badge)
+        // lint:allow switch-default a number
         default: paceBadge = Cell(.words(.reportRollingOnTrack), look: .badge)
         }
         let varianceText = NativeReportText.money(variance, currency)

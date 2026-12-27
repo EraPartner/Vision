@@ -100,7 +100,7 @@ public final class PickerDataModel {
     @ObservationIgnored private let service: any PickerDataService
     /// The tags seam: the pickers' own service unless the app passes a native one (ADR-275).
     @ObservationIgnored private let tagsService: any TagsService
-    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var loading: Task<Bool, Never>?
     /// Counts `reset`, so a load that a reset overtook does not pass for a fresh one.
     @ObservationIgnored private var resets = 0
 
@@ -109,19 +109,20 @@ public final class PickerDataModel {
         self.tagsService = tags ?? service
     }
 
-    /// Loads every list once; a second caller awaits the first.
+    /// Loads every list once; a second caller awaits the first. When a list failed, the lists that
+    /// arrived are shown and the next call reads again.
     public func load() async {
         if isLoaded { return }
         if let loading {
-            await loading.value
+            _ = await loading.value
             return
         }
         let resets = resets
         let task = Task { await fetchAll() }
         loading = task
-        await task.value
+        let arrived = await task.value
         loading = nil
-        isLoaded = resets == self.resets
+        isLoaded = arrived && resets == self.resets
     }
 
     /// Forgets the lists, so the next visit refetches them. The payees looked up by id stay for
@@ -133,17 +134,26 @@ public final class PickerDataModel {
         searchedRecipients = [:]
     }
 
-    private func fetchAll() async {
+    /// Whether every list arrived.
+    private func fetchAll() async -> Bool {
         let service = service
         let tagsService = tagsService
-        async let accounts = service.accounts()
-        async let categories = service.categories()
-        async let tags = tagsService.tags()
-        async let recipients = service.recipients(search: nil, limit: Self.baseRecipientLimit)
-        self.accounts = (try? await accounts) ?? []
-        self.categories = (try? await categories) ?? []
-        self.tags = (try? await tags) ?? []
-        baseRecipients = (try? await recipients) ?? []
+        let log = DiagnosticLog.shared
+        async let accounts = log.attempt("picker accounts") { try await service.accounts() }
+        async let categories = log.attempt("picker categories") { try await service.categories() }
+        async let tags = log.attempt("picker tags") { try await tagsService.tags() }
+        async let recipients = log.attempt("picker recipients") {
+            try await service.recipients(search: nil, limit: Self.baseRecipientLimit)
+        }
+        let loadedAccounts = await accounts
+        let loadedCategories = await categories
+        let loadedTags = await tags
+        let loadedRecipients = await recipients
+        self.accounts = loadedAccounts ?? self.accounts
+        self.categories = loadedCategories ?? self.categories
+        self.tags = loadedTags ?? self.tags
+        baseRecipients = loadedRecipients ?? baseRecipients
+        return loadedAccounts != nil && loadedCategories != nil && loadedTags != nil && loadedRecipients != nil
     }
 
     // MARK: Recipients

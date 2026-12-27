@@ -290,7 +290,7 @@ import Observation
                         try await sleep(.seconds(1))
                         guard active, visit == scope, revisions[lane] == revision, !Task.isCancelled else { return }
                         try await performRead(lane, scope: scope, revision: revision)
-                    } catch {}
+                    } catch {}  // lint:allow discarded-error the last provider status stays; the service logs its failure
                 } else if active, visit == scope, revisions[lane] == revision {
                     if lane == .status { statusFailed = true }
                 }

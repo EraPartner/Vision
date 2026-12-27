@@ -33,7 +33,9 @@ private struct ChartImageActions<Chart: View>: View {
                     Button(strings.t(.chartCopyImage), systemImage: "doc.on.doc") { copy() }
                     Button(strings.t(.chartSaveImage), systemImage: "square.and.arrow.down") { save() }
                     Button(strings.t(.chartShareImage), systemImage: "square.and.arrow.up") {
-                        if let data = image()?.png { try? share.present(data, name: fileName) }
+                        if let data = image()?.png {
+                            DiagnosticLog.shared.attempt("share a chart") { try share.present(data, name: fileName) }
+                        }
                     }
                 }
             }
