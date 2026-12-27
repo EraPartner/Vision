@@ -154,6 +154,50 @@ import VisionNativeCore
             #expect(result.content == "Your  5" && result.done)
             await server.value
         }
+
+        /// Answers each connection with `answer` over a real loopback socket while `body` runs.
+        private func serving(_ answer: Data, _ body: (URL) async throws -> Void) async throws {
+            let (ports, ready) = AsyncStream.makeStream(of: UInt16.self)
+            let listener = try NWListener(using: .tcp, on: .any)
+            listener.newConnectionHandler = { connection in
+                connection.start(queue: .global())
+                connection.send(
+                    content: answer, contentContext: .finalMessage, isComplete: true,
+                    completion: .contentProcessed { _ in })
+            }
+            listener.stateUpdateHandler = { state in
+                if case .ready = state, let port = listener.port { ready.yield(port.rawValue) }
+            }
+            listener.start(queue: .global())
+            defer { listener.cancel() }
+            let port = try #require(await ports.first { _ in true })
+            try await body(try #require(URL(string: "http://127.0.0.1:\(port)/api/chat")))
+        }
+
+        /// The question is the request's body: a 307 would send it on whole.
+        @Test(.timeLimit(.minutes(15))) func aLocalServerCannotSendAQuestionOn() async throws {
+            let redirect = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://ai.invalid/api/chat\r\n"
+                + "Content-Length: 0\r\nConnection: close\r\n\r\n"
+            try await serving(Data(redirect.utf8)) { url in
+                let answer = try await URLSessionProviderFetcher()
+                    .post(url, json: Data("{}".utf8), timeoutMs: 600_000)
+                #expect(answer.status == 307)
+            }
+        }
+
+        @Test(.timeLimit(.minutes(15))) func anEndlessPriceAnswerIsGivenUp() async throws {
+            let limit = URLSessionProviderFetcher.customAnswerLimit
+            let head = Data("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".utf8)
+            try await serving(head + Data(repeating: UInt8(ascii: "1"), count: limit + 1)) { url in
+                await #expect(throws: URLError.self) {
+                    try await URLSessionProviderFetcher().getWithoutRedirects(url, timeout: 600)
+                }
+            }
+            try await serving(head + Data("12".utf8)) { url in
+                let answer = try await URLSessionProviderFetcher().getWithoutRedirects(url, timeout: 600)
+                #expect(answer.ok && answer.text == "12")
+            }
+        }
     #endif
 
     /// A generation that stops in the middle is ended; a model that is still loading is not.

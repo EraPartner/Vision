@@ -106,7 +106,8 @@ final class MenuController: NSObject, NSMenuItemValidation, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === recentFilesMenu, let shell else { return }
         menu.removeAllItems()
-        let files = NSDocumentController.shared.recentDocumentURLs
+        // The names of statements and backups are not for a locked window.
+        let files = AppLock.shared.isLocked ? [] : NSDocumentController.shared.recentDocumentURLs
         for file in files {
             let item = NSMenuItem(
                 title: FileManager.default.displayName(atPath: file.path), action: #selector(openRecentFile(_:)),
@@ -128,7 +129,7 @@ final class MenuController: NSObject, NSMenuItemValidation, NSMenuDelegate {
     }
 
     @objc private func openRecentFile(_ sender: NSMenuItem) {
-        guard let file = sender.representedObject as? URL else { return }
+        guard !AppLock.shared.isLocked, let file = sender.representedObject as? URL else { return }
         shell?.openFiles([file])
     }
 

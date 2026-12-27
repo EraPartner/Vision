@@ -60,6 +60,28 @@ public enum BackupFiles: Sendable {
         return bytes
     }
 
+    /// The work folders of a backup and of a restore. They hold an unencrypted copy of the database.
+    static let backupPrefix = "vision_bak_"
+    static let restorePrefix = "vision_restore_"
+
+    /// Removes the work folders that a crash or a forced quit left behind. macOS itself clears the
+    /// temporary folder days later. Vision and its Demo share that folder, so one changed within the
+    /// last hour stays: the other app may be using it.
+    public static func clearLeftovers(in parent: String = NSTemporaryDirectory(), now: Date = Date()) {
+        let folder = URL(fileURLWithPath: parent, isDirectory: true)
+        let entries = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey])
+        for entry in entries ?? [] {
+            let name = entry.lastPathComponent
+            guard name.hasPrefix(backupPrefix) || name.hasPrefix(restorePrefix),
+                let values = try? entry.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey]),
+                values.isDirectory == true, let changed = values.contentModificationDate,
+                now.timeIntervalSince(changed) > 3600
+            else { continue }
+            remove(entry.path)
+        }
+    }
+
     /// `fs.promises.mkdtemp(path.join(os.tmpdir(), prefix))`, private (0700).
     public static func makeTemporaryDirectory(prefix: String, in parent: String? = nil) throws -> String {
         let base = parent ?? NSTemporaryDirectory()

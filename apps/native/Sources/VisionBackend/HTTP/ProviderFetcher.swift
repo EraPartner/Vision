@@ -53,7 +53,22 @@ public struct URLSessionProviderFetcher: ProviderFetching, Sendable {
     struct TimedOut: Error {}
 
     /// Internal so the Ollama `post` extension shares the same ephemeral session.
-    static let session = URLSession(configuration: .ephemeral)
+    static let session = URLSession(configuration: .ephemeral, delegate: HomeBoundRedirects(), delegateQueue: nil)
+
+    /// Follows a redirect only while it stays on its side of this Mac's edge. The privacy settings
+    /// judge the address that was asked for, so an AI server on this Mac must not be able to send a
+    /// question on to another computer, and no web server may reach a service on this Mac.
+    static func followsRedirect(from: URL?, to: URL?) -> Bool {
+        guard let from, let to else { return false }
+        return NetworkPolicyFetcher.isLoopback(from) == NetworkPolicyFetcher.isLoopback(to)
+    }
+
+    private final class HomeBoundRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+        ) async -> URLRequest? { followsRedirect(from: response.url, to: request.url) ? request : nil }
+    }
 
     /// Refuses every redirect, so the 3xx answer itself is returned.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
@@ -72,16 +87,40 @@ public struct URLSessionProviderFetcher: ProviderFetching, Sendable {
         try await Self.fetch(url, timeout: timeout, session: Self.session)
     }
 
+    /// The most a price address of the user's own choice may answer.
+    static let customAnswerLimit = 5 * 1024 * 1024
+
     public func getWithoutRedirects(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
-        try await Self.fetch(url, timeout: timeout, session: Self.manualRedirectSession)
+        try await Self.fetch(
+            url, timeout: timeout, session: Self.manualRedirectSession, limit: Self.customAnswerLimit)
+    }
+
+    /// Reads an answer and gives up once it is larger than `limit` bytes, before the rest arrives.
+    private static func read(
+        _ request: URLRequest, session: URLSession, limit: Int
+    ) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return (data, response)
     }
 
     private static func fetch(
-        _ url: URL, timeout: TimeInterval, session: URLSession
+        _ url: URL, timeout: TimeInterval, session: URLSession, limit: Int? = nil
     ) async throws -> ProviderResponse {
         try await withThrowingTaskGroup(of: ProviderResponse.self) { group in
             group.addTask {
-                let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: timeout))
+                let request = URLRequest(url: url, timeoutInterval: timeout)
+                let (data, response) =
+                    if let limit {
+                        try await read(request, session: session, limit: limit)
+                    } else {
+                        try await session.data(for: request)
+                    }
                 let http = response as? HTTPURLResponse
                 var headers: [String: String] = [:]
                 for (key, value) in http?.allHeaderFields ?? [:] {

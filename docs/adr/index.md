@@ -318,6 +318,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/303-no-counted-exceptions-in-the-swift-lint|ADR-303]] brings the ten counted rules of the Swift lint from 2,577 hits to none and makes them strict. It extends ADR-290.
 
+[[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
+
 ### 2026-12-27 · Backend messages in the language of the app
 
 [[docs/adr/305-backend-messages-in-the-language-of-the-app|ADR-305]] shows the messages of the backend, the backup code and the imports in Dutch in the Dutch app. They stay English in the code, the database and the log. It supersedes the English texts of ADR-298.

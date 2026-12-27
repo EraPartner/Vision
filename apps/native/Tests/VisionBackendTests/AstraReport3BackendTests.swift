@@ -221,6 +221,23 @@ import VisionNativeCore
         }
     }
 
+    /// The system reads `0177.0.0.1` as 127.0.0.1, so a part with a leading zero is refused.
+    @Test func ambiguousAndSpecialAddressesAreBlocked() {
+        for blocked in [
+            "0177.0.0.1", "010.0.0.1", "+8.8.8.8", "8.8.8.08", "224.0.0.1", "255.255.255.255",
+            "64:ff9b::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "ff02::1",
+        ] {
+            #expect(URLSafety.isBlockedAddress(blocked), "\(blocked)")
+        }
+        // A network without IPv4 reaches public hosts through NAT64 addresses.
+        for allowed in ["8.8.8.8", "100.0.0.1", "223.255.255.254", "64:ff9b::808:808", "2002:808:808::"] {
+            #expect(!URLSafety.isBlockedAddress(allowed), "\(allowed)")
+        }
+        #expect(throws: URLSafety.Blocked.self) {
+            try URLSafety.assertPublicHTTPWithoutDNS("http://0177.0.0.1/price")
+        }
+    }
+
     /// Answers every request with the same body.
     struct FixedBody: ProviderFetching {
         let body: String

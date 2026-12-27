@@ -550,6 +550,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         fitSidebar(of: model)
         model.reloadPage = { [weak self] in self?.run(.reload) }
         model.openFiles = { [weak self] files in self?.openFiles(files) }
+        model.isWindowLocked = { AppLock.shared.isLocked }
         model.system = macSettings
         model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)
@@ -1194,6 +1195,8 @@ final class ShellController: NSObject, NSWindowDelegate {
         self.launchView = launchView
         let appLock = AppLockController(lock: .shared, model: launchModel) { [weak self] in
             self?.updateShellVisibility()
+            // What was asked from outside while the window was locked.
+            self?.shellModel.nativeIntentReadinessDidChange()
         }
         self.appLock = appLock
         window.makeKeyAndOrderFront(nil)

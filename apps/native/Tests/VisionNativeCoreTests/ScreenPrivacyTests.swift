@@ -20,6 +20,21 @@ import Testing
         #expect(BalancePrivacy.amount("12") == "12")
     }
 
+    /// The address of a logo or a news picture names a holding, so it follows the prices switch.
+    @Test func marketImagesNeedThePricesSwitch() async throws {
+        let access = NetworkAccess()
+        #expect(access.allowsMarketImages)
+        var policy = NetworkPolicy()
+        policy.marketData = false
+        access.apply(policy)
+        #expect(!access.allowsMarketImages)
+        let request = URLRequest(url: try #require(URL(string: "https://logos.invalid/ACME.png")))
+        await #expect(throws: NetworkBlockedError.self) { try await access.marketImage(for: request) }
+        policy.offlineMode = true
+        access.apply(policy)
+        await #expect(throws: NetworkBlockedError(.offline)) { try await access.data(for: request) }
+    }
+
     /// A kept text would otherwise show the amount again, or the dots for good.
     @Test func keptTextsFollowTheSwitch() {
         let memo = ChartDerivedMemo<Int, String>()

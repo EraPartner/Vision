@@ -64,13 +64,13 @@ final class AssetLogoStore {
     func image(for url: URL) async -> NSImage? {
         if let image = cached(url) { return image }
         if failed.contains(url) { return nil }
-        // Offline mode (Settings › Privacy): no request, and nothing marked as failed.
-        if NetworkAccess.shared.isOffline { return nil }
+        // Settings › Privacy forbids it: no request, and nothing marked as failed.
+        guard NetworkAccess.shared.allowsMarketImages else { return nil }
         let task =
             pending[url]
             ?? Task<Data?, Never> {
                 let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
-                guard let result = try? await NetworkAccess.shared.data(for: request) else { return nil }
+                guard let result = try? await NetworkAccess.shared.marketImage(for: request) else { return nil }
                 let (data, response) = result
                 guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
                 return data

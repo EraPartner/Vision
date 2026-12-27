@@ -292,7 +292,7 @@ public enum BackupBundle: Sendable {
     public static func open(_ bundlePath: String, passphrase: String?, temporaryParent: String? = nil) throws
         -> OpenedBundle
     {
-        let temporary = try BackupFiles.makeTemporaryDirectory(prefix: "vision_restore_", in: temporaryParent)
+        let temporary = try BackupFiles.makeTemporaryDirectory(prefix: BackupFiles.restorePrefix, in: temporaryParent)
         do {
             var zipPath = bundlePath
             if isEncrypted(bundlePath) {

@@ -4155,7 +4155,7 @@
  "settings.privacy.inflationHint": "Statbel and Eurostat. Nothing about you or your money is sent.",
  "settings.privacy.localOnly": "Local AI only",
  "settings.privacy.marketData": "Prices and research",
- "settings.privacy.marketDataHint": "Yahoo Finance, Binance, Kinesis, your custom price addresses and the research providers. These requests contain the tickers of your holdings.",
+ "settings.privacy.marketDataHint": "Yahoo Finance, Binance, Kinesis, your custom price addresses and the research providers. These requests contain the tickers of your holdings. Company logos and news pictures load only while this is on.",
  "settings.privacy.offlineBlocked": "Offline mode is on. Turn it off in Settings <> Privacy to go online.",
  "settings.privacy.offlineMode": "Offline mode",
  "settings.privacy.offlineModeHint": "Vision sends nothing over the internet: no prices, exchange rates, inflation figures, research, update checks, logos or news images. Everything on this Mac keeps working, with prices and rates as last fetched. AI keeps working when Ollama runs on this Mac.",

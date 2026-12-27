@@ -55,8 +55,12 @@ enum XLSWorkbook {
             }
         }
         // Sheets stand in the order of their position in the stream, as SheetJS lists them.
+        // Many names can point at one position, so the limit counts the cells of all of them.
+        var cells = 0
         let sheets = try bound.sorted { $0.position < $1.position }.map { entry in
             var sheet = try self.sheet(stream, at: entry.position, strings: strings)
+            cells += sheet.cells.count
+            guard cells <= PortfolioUpload.maxWorkbookCells else { throw StatementWorkbook.TooManyCells() }
             sheet.name = entry.name
             sheet.isHidden = entry.hidden
             return sheet

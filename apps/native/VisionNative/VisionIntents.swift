@@ -62,7 +62,8 @@ struct NewTransactionIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult {
         let shell = VisionNativeMain.delegate.shell
         shell.showWindow()
-        shell.run(.action(.newTransaction))
+        // Waits for the unlock when Vision is locked.
+        _ = shell.shellModel.newTransaction()
         return .result()
     }
 }
