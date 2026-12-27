@@ -25,8 +25,10 @@ public struct AIChatView: View, Sendable {
             && model.streamSnapshot.assistantDraft.isEmpty && model.streamSnapshot.toolMessages.isEmpty
     }
     private var conversationTitle: String {
-        guard let title = model.detail?.conversation.title, !title.isEmpty else { return strings.t(.aiChatModeChat) }
-        return title
+        guard let conversation = model.detail?.conversation, !conversation.title.isEmpty else {
+            return strings.t(.aiChatModeChat)
+        }
+        return conversation.shownTitle(strings)
     }
 
     public var body: some View {

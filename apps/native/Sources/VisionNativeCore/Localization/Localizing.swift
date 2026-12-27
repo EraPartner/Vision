@@ -7,9 +7,13 @@ public protocol Localizing: Sendable {
     /// The text for `key` with its `{name}` placeholders filled in; the key itself when
     /// the catalog has no text.
     func t(_ key: String, _ variables: [String: String]) -> String
+    /// A message Vision wrote in English (`AuthoredTexts`), in this language.
+    func authored(_ message: String) -> String
 }
 
 extension Localizing {
+    public func authored(_ message: String) -> String { message }
+
     public func t(_ key: String) -> String { t(key, [:]) }
 
     /// `tc(key, count, vars)` (LanguageHydration): `key.<category>` for the CLDR plural

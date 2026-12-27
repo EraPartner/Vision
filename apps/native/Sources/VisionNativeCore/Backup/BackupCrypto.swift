@@ -22,7 +22,7 @@ public struct KeychainError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         let text = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
-        return "Keychain: \(text)"
+        return AuthoredTexts.shown("Keychain: \(text)")
     }
 }
 

@@ -318,6 +318,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/303-no-counted-exceptions-in-the-swift-lint|ADR-303]] brings the ten counted rules of the Swift lint from 2,577 hits to none and makes them strict. It extends ADR-290.
 
+### 2026-12-27 · Backend messages in the language of the app
+
+[[docs/adr/305-backend-messages-in-the-language-of-the-app|ADR-305]] shows the messages of the backend, the backup code and the imports in Dutch in the Dutch app. They stay English in the code, the database and the log. It supersedes the English texts of ADR-298.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.

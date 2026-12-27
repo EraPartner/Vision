@@ -24,8 +24,8 @@ struct ResearchChartBuilderSeriesView: View {
                         ChartSeriesSwatch(
                             color: ResearchCompareStyle.color(index, palette: theme.palette),
                             pattern: withoutColor && series.type == .line ? .line(index) : nil)
-                        Text(series.macro?.title ?? series.symbol).font(.visionCallout.weight(.medium)).lineLimit(2).help(
-                            series.macro?.title ?? series.symbol)
+                        Text(strings.authored(series.label)).font(.visionCallout.weight(.medium)).lineLimit(2).help(
+                            strings.authored(series.label))
                         if series.field == .volume {
                             Text(strings.t(.researchBuilderVolume)).font(.visionCaption).foregroundStyle(
                                 theme.secondaryLabel)
@@ -123,7 +123,7 @@ struct ResearchChartBuilderSeriesView: View {
             set: { value in model.updateSeries(id: series.id) { $0[keyPath: path] = value } })
     }
     private func label(_ series: ResearchChartBuilderSeries) -> String {
-        (series.macro?.title ?? series.symbol)
+        strings.authored(series.label)
             + (series.field == .volume ? " (" + strings.t(.researchBuilderVolume) + ")" : "")
     }
 }

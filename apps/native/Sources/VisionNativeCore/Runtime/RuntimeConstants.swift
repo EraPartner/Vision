@@ -59,7 +59,7 @@ public struct NativeRuntimeError: Error, Equatable, Sendable, LocalizedError, Cu
         self.message = message
     }
 
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
     public var description: String { "\(message) [\(code)]" }
 }
 

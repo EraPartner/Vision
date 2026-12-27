@@ -206,7 +206,7 @@ import Observation
             }
         } catch {
             if directory == backupDir { lastManualFailure = Date() }
-            enqueue("settings.backup.failed", kind: .error, detail: error.message)
+            enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription)
         }
         if directory == backupDir { await refreshHistory() }
     }
@@ -229,7 +229,7 @@ import Observation
                 return
             }
             guard result.success else {
-                enqueue("settings.backup.passphrase.saveFailed", kind: .error, detail: result.error)
+                enqueue("settings.backup.passphrase.saveFailed", kind: .error, detail: result.error.map(AuthoredTexts.shown))
                 return
             }
             let refreshed = try await service.backupEncryptionStatus()
@@ -328,8 +328,8 @@ import Observation
                         kind: .error)
                 }
                 return
-            case .newerVersion: enqueue("settings.restore.schemaMismatch", kind: .error, detail: error.message)
-            case .other: enqueue("settings.restore.failed", kind: .error, detail: error.message)
+            case .newerVersion: enqueue("settings.restore.schemaMismatch", kind: .error, detail: error.localizedDescription)
+            case .other: enqueue("settings.restore.failed", kind: .error, detail: error.localizedDescription)
             }
         }
         finishWorkflow(captured)

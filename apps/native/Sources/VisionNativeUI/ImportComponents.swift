@@ -619,7 +619,7 @@ struct ImportHistoryCard: View {
                 }
                 .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
-                if let summary = batch.errorSummary, !summary.isEmpty {
+                if let summary = batch.errorSummary.map(strings.authored), !summary.isEmpty {
                     Text(verbatim: summary)
                         .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)

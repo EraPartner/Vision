@@ -83,7 +83,7 @@ struct NativeSettingsAboutView: View {
                     Text(summary).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(2)
                 }
                 if let error = status.error, !error.isEmpty {
-                    Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
+                    Text(strings.authored(error)).font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

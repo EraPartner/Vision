@@ -412,6 +412,14 @@ public struct ImportProgress: Equatable, Sendable, Decodable {
         }
     }
 
+    /// The phase in words, for a panel that names the backend's own phases too.
+    public func label(_ strings: any Localizing) -> String {
+        if let labelKey { return strings.t(labelKey) }
+        let key = NativeTextFamily.importPagePhase.key(phase.rawValue)
+        let text = strings.t(key)
+        return text == key ? phase.rawValue.capitalized : text
+    }
+
     /// The row and count line shows only while `importing` with a known total.
     public var showsCounts: Bool { phase == .importing && total > 0 }
 

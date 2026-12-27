@@ -290,6 +290,12 @@ public struct ResearchScorecardFlag: Codable, Equatable, Sendable, Identifiable 
     public let reason: String
     public let benchmark: String
     public var id: String { code + "|" + reasonKey + "|" + metric }
+    /// The reason in the language of `strings`; the backend's own text for a reason without one.
+    public func reasonText(_ strings: any Localizing) -> String {
+        let key = "research.scorecard.reason." + reasonKey
+        let text = strings.t(key)
+        return text == key ? reason : text
+    }
 
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)

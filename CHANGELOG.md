@@ -59,6 +59,9 @@ app was in development are not listed.
 - **Holdings without a known value or rate** (#570, #584, #594): a holding without a price shows "No
   price" instead of a full loss, and one without an exchange rate is left out instead of counted 1:1.
 - **Insights** opens on All time ([ADR-266], #402).
+- **Dutch error messages** ([ADR-305]): messages about imports, backups and wrong input are in Dutch in
+  the Dutch app.
+- **VoiceOver** says the names of table rows, column handles, sort order and rating changes.
 - **Bank imports detect the format** of the file ([ADR-268], #405) and refuse one without the
   columns they need instead of guessing (#584).
 - **First start** takes currency, formats, first day of the week and language from the Mac
@@ -372,3 +375,4 @@ planned/recurring transactions, en/nl i18n, and an Electron desktop build.
 [ADR-295]: docs/adr/295-mac-app-second-pass.md
 [ADR-300]: docs/adr/300-returns-that-follow-the-money.md
 [ADR-301]: docs/adr/301-exact-prices-and-stored-choices.md
+[ADR-305]: docs/adr/305-backend-messages-in-the-language-of-the-app.md

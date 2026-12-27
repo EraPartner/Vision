@@ -2058,7 +2058,7 @@ extension ShellController {
         updates.didNotice = { notice in _ = notices.publish(notice, source: source) }
         updates.openURL = { url in NSWorkspace.shared.open(url) }
         updates.preUpdateBackup = { [weak self] in
-            guard let self else { return NativePreUpdateBackupResult(success: false, error: "Vision is closing") }
+            guard let self else { return NativePreUpdateBackupResult(success: false, error: AuthoredTexts.shown("Vision is closing")) }
             return await self.runPreUpdateBackup()
         }
         return updates

@@ -79,10 +79,10 @@ struct ResearchChartBuilderSearchView: View {
                                 Image(systemName: "plus").foregroundStyle(theme.secondaryLabel).accessibilityHidden(
                                     true)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title).font(.visionCallout)
+                                    Text(strings.authored(item.title)).font(.visionCallout)
                                     HStack {
                                         if let region = item.region { Text(region) }
-                                        if let units = item.units { Text(units) }
+                                        if let units = item.units { Text(strings.authored(units)) }
                                     }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 Spacer()

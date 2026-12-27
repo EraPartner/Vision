@@ -5,7 +5,7 @@ public import Foundation
 public struct AnalysisInterchangeError: Error, LocalizedError, Equatable, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
 }
 
 /// Swift port of packages/shared-utils/src/analysis/interchange.ts (scenario CSV import, result CSV

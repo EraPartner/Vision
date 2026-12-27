@@ -114,7 +114,7 @@ public struct ProviderHealthView: View, Sendable {
                 Button {
                     model.toggleExpanded(row.provider)
                 } label: {
-                    Text(error)
+                    Text(strings.authored(error))
                         .font(.visionFootnote)
                         .underline()
                         .lineLimit(1)

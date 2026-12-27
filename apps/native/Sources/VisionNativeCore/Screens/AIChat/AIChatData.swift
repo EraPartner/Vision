@@ -17,6 +17,12 @@ public struct AIChatMessage: Codable, Equatable, Sendable, Identifiable {
     public let toolPresentation: TaxValue?
     public let status: OpenAPI.AiMessage.Status?
     public let createdAt: String?
+    /// The answer; one that Vision wrote in place of the model, because the turn failed, in the
+    /// language of `strings`.
+    public func shownContent(_ strings: any Localizing) -> String {
+        let content = content ?? ""
+        return role == .assistant && status == .error ? strings.authored(content) : content
+    }
     public var isOptimistic: Bool { id.rawValue.hasPrefix("__optimistic_user__") }
     public init(raw: TaxValue, sparse: Bool = false) throws {
         try ResearchDecode.requireObject(raw)
@@ -49,6 +55,12 @@ public struct AIChatConversation: Codable, Equatable, Sendable, Identifiable {
         model = try ResearchDecode.string(raw["model"])
         createdAt = try ResearchDecode.optionalString(raw["createdAt"])
         updatedAt = try ResearchDecode.optionalString(raw["updatedAt"])
+    }
+    /// The title the backend gives a conversation until its first question.
+    private static let defaultTitle = "New conversation"
+    public func shownTitle(_ strings: any Localizing) -> String {
+        if title.isEmpty { return strings.t(.aiChatUntitled) }
+        return title == Self.defaultTitle ? strings.t(.aiChatNewConversation) : title
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
@@ -259,9 +271,9 @@ public enum AIChatStreamError: Error, Equatable, Sendable, LocalizedError {
     case terminal(detail: String, code: String?)
     public var errorDescription: String? {
         switch self {
-        case .timedOut: return "Chat stream timed out"
-        case .missingTerminal: return "Stream ended without terminal event"
-        case .terminal(let detail, _): return detail
+        case .timedOut: return AuthoredTexts.shown("Chat stream timed out")
+        case .missingTerminal: return AuthoredTexts.shown("Stream ended without terminal event")
+        case .terminal(let detail, _): return AuthoredTexts.shown(detail)
         }
     }
 }

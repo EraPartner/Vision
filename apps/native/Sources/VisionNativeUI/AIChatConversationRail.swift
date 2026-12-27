@@ -47,7 +47,7 @@ struct AIChatConversationRail: View {
                         }
                     } else if model.conversations.isEmpty {
                         VStack(spacing: 10) {
-                            Image(systemName: "bubble.left").font(.title2)
+                            Image(systemName: "bubble.left").font(.title2).accessibilityHidden(true)
                             Text(strings.t(.aiChatNoConversations)).font(.visionCallout).multilineTextAlignment(.center)
                         }.foregroundStyle(theme.secondaryLabel).padding(.vertical, 30).frame(maxWidth: .infinity)
                     }
@@ -61,7 +61,7 @@ struct AIChatConversationRail: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "bubble.left").font(.visionCaption)
                                         .foregroundStyle(active ? theme.primary : theme.secondaryLabel)
-                                    Text(conversation.title.isEmpty ? strings.t(.aiChatUntitled) : conversation.title)
+                                    Text(conversation.shownTitle(strings))
                                         .font(.visionCallout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                         .foregroundStyle(active ? theme.foreground : theme.secondaryLabel)
                                     if model.streamingIDs.contains(conversation.id) {

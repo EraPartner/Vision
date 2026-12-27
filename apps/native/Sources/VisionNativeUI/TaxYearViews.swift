@@ -83,9 +83,9 @@ struct TaxYearSwitcherView: View {
         Text(verbatim: String(year))
         if let status = status(year) { Text(strings.t(status)) }
         if meta(year)["filing"]?.objectValue != nil {
-            Image(systemName: "lock")
+            Image(systemName: "lock").accessibilityHidden(true)
         } else if meta(year)["frozenCalculation"]?.objectValue != nil {
-            Image(systemName: "snowflake")
+            Image(systemName: "snowflake").accessibilityHidden(true)
         }
     }
     private func meta(_ year: Int) -> TaxValue {
@@ -274,6 +274,7 @@ struct TaxHistorySheet: View {
             if entries.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath").font(.title2).foregroundStyle(theme.tertiaryLabel)
+                        .accessibilityHidden(true)
                     Text(shell.strings.t(.taxHistoryEmpty)).font(.headline).foregroundStyle(theme.foreground)
                 }.frame(maxWidth: .infinity).padding(.vertical, 32)
             } else {

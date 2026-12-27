@@ -96,13 +96,13 @@ struct PortfolioImportProgressView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if progress.phase == .complete {
-                    Image(systemName: "checkmark.circle").foregroundStyle(theme.success)
+                    Image(systemName: "checkmark.circle").foregroundStyle(theme.success).accessibilityHidden(true)
                 } else if progress.phase == .error {
-                    Image(systemName: "xmark.circle").foregroundStyle(theme.destructive)
+                    Image(systemName: "xmark.circle").foregroundStyle(theme.destructive).accessibilityHidden(true)
                 } else {
                     ProgressView().controlSize(.small)
                 }
-                Text(progress.labelKey.map { strings.t($0) } ?? progress.phase.rawValue.capitalized)
+                Text(progress.label(strings))
                 Spacer()
                 Text("\(Int(progress.percent))%").monospacedDigit()
             }

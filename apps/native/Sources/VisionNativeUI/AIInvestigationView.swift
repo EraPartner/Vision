@@ -186,7 +186,7 @@ struct AIInvestigationView: View {
     }
     private var clarification: some View {
         ResearchCard {
-            Text(model.job?.plan?["ambiguity"]?["question"]?.stringValue ?? strings.t(.aiResearchClarificationNeeded))
+            Text(model.job?.plan?["ambiguity"]?["question"]?.stringValue.map(strings.authored) ?? strings.t(.aiResearchClarificationNeeded))
                 .font(.visionCallout).foregroundStyle(theme.warning)
             HStack(spacing: 10) {
                 TextField(strings.t(.aiResearchClarificationPlaceholder), text: field(\.clarification))

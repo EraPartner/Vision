@@ -26,16 +26,18 @@ public struct BackupFailure: Error, Equatable, Sendable, LocalizedError, CustomS
         self = error as? BackupFailure ?? BackupFailure(backupErrorMessage(error))
     }
 
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
     public var description: String { message }
 }
 
-/// `err.message`.
+/// The message of `error` as the code wrote it, for the log and for a failure that wraps it.
 public func backupErrorMessage(_ error: any Error) -> String {
     switch error {
     case let failure as BackupFailure: return failure.message
     case let runtime as NativeRuntimeError: return runtime.message
     case let process as ProcessRunError: return process.message
+    case let zip as ZipError: return zip.message
+    case let database as DatabaseFileFailure: return database.message
     case let localized as any LocalizedError: return localized.errorDescription ?? String(describing: error)
     default: return (error as NSError).localizedDescription
     }

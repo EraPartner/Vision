@@ -198,7 +198,8 @@ struct AIChatBubble: View {
                     .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(theme.border.opacity(0.6)))
             }
         } else {
-            AIChatTextBubble(role: message.role, content: message.content ?? "", streaming: false, shell: shell)
+            AIChatTextBubble(
+                role: message.role, content: message.shownContent(shell.strings), streaming: false, shell: shell)
         }
     }
 }
