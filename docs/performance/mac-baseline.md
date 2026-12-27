@@ -2,8 +2,8 @@
 title: Mac Performance Baseline
 type: performance
 status: active
-date: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+last_modified: 2026-12-23
 tags: [performance, macos, gpu, energy, measurement, electron]
 description: Repeatable before/after measurement of the installed Vision apps on a Mac (memory, CPU, GPU, power, launch, frames) across the three UI tiers
 aliases: [mac baseline, performance baseline, powermetrics run]
@@ -11,6 +11,12 @@ related_code: ["scripts/mac-baseline.ts", "scripts/lib/mac-baseline/"]
 ---
 
 # Mac Performance Baseline
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 `scripts/mac-baseline.ts` measures the installed `Vision.app` and `Vision Demo.app` so every
 optimisation can report before/after numbers from the same procedure. It runs in your own

@@ -386,6 +386,10 @@ CHECK constraint, and the OpenAPI contract. The frontend picker gets its normal 
 the backend catalog instead of maintaining separate Add and Edit dialog lists. It also keeps a
 compact offline/loading fallback catalog in `usePriceProviderCatalog.ts`. The current touchpoints:
 
+> [!note] The steps name files of the archived backend and frontend ([[docs/adr/287-archive-the-javascript-code|ADR-287]]).
+> The Swift counterparts are in `apps/native/Sources/VisionBackend/`; find each by its type name. The
+> database and contract steps apply unchanged.
+
 **Backend**
 
 1. Add the fetch strategy to `PROVIDERS` in `services/prices/priceProviderRegistry.ts`.
@@ -397,14 +401,13 @@ compact offline/loading fallback catalog in `usePriceProviderCatalog.ts`. The cu
    health probe.
 
 **Database** 6. Add the value to the `investments_price_provider__vtype` CHECK on
-`investments.price_provider` via a **new** numbered `db/migrations/` file
-(`bun run db:new -- add_<provider>_price_provider`). The column is `TEXT` with
+`investments.price_provider` via a **new** numbered `db/migrations/` file. The column is `TEXT` with
 `CHECK (price_provider IN (...))`, defined in `db/migrations/0001_baseline.sql`. SQLite cannot alter
-a CHECK in place, so the migration rebuilds the `investments` table. Then run `bun run db:codegen`.
+a CHECK in place, so the migration rebuilds the `investments` table.
 See [[docs/guides/migrations#What ALTER TABLE can and cannot do|Database Migration Guide]] and
 [[docs/adr/263-sqlite-replaces-postgresql|ADR-263]].
 
-**Contract + frontend** 7. Add the value to the `price_provider` enum in `openapi.yaml`, run `bun run generate:types`, and
+**Contract + frontend** 7. Add the value to the `price_provider` enum in `openapi.yaml`, and
 update the hand-written `PriceProvider` union in `apps/frontend/src/types/api.ts`. 8. Add the provider to `FALLBACK_CATALOG` in `features/portfolio/usePriceProviderCatalog.ts` so an
 existing holding remains editable while the catalog request is loading or unavailable. Add an
 `addInv.provider.hint.*` localization key and `HINT_KEYS` mapping when the backend's English

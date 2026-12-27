@@ -2,7 +2,7 @@
 title: ExportDialog Component
 type: component
 status: active
-date: 2026-10-20
+date: 2026-12-23
 tags:
   [
     component,
@@ -27,6 +27,12 @@ related_code:
 ---
 
 # ExportDialog Component
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > Reusable dialog component for configuring and downloading PDF reports across the Vision app. Supports three report types (financial, portfolio, tax), five period presets (YTD, rolling 3/12, year, custom), per-type section toggles, and currency selection.

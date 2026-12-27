@@ -2,12 +2,18 @@
 title: Codebase audit implementation delivery
 type: testing
 status: active
-date: 2026-10-20
+date: 2026-12-23
 tags: [audit, implementation, verification, recovery, performance]
 description: Implementation ledger for the October 2026 audit and the user-authorized waiver of further optional live acceptance checks.
 ---
 
 # Codebase audit implementation delivery
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 On 2026-10-13 the user asked to finish the remaining implementation without further verification.
 This changes the completion boundary for this delivery: implementation and essential code checks

@@ -1,6 +1,6 @@
 ---
 name: update-vision-docs
-description: Evaluate documentation impact from completed Vision implementation diffs and synchronize the Obsidian knowledge base, PlantUML diagrams, and flow visualizer. Use when a change may alter documented behavior, APIs, architecture, schema, environment or configuration, integrations, security, workflows, packaging, public interfaces, or code locations, and when the user asks to review or update docs. Do not invoke for clearly docs-neutral formatting, tests-only work, generated outputs, or internal refactors unless they expose stale documentation.
+description: Evaluate documentation impact from completed Vision implementation diffs and synchronize the Obsidian knowledge base and PlantUML diagrams. Use when a change may alter documented behavior, APIs, architecture, schema, environment or configuration, integrations, security, workflows, packaging, public interfaces, or code locations, and when the user asks to review or update docs. Do not invoke for clearly docs-neutral formatting, tests-only work, generated outputs, or internal refactors unless they expose stale documentation.
 ---
 
 # Update Vision documentation

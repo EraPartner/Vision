@@ -1,12 +1,18 @@
 ---
 title: Codebase Improvement Audit — May 2026
 type: reference
-date: 2026-05-29
+date: 2026-12-23
 tags: [audit, security, performance, architecture, correctness, accessibility, technical-debt]
 description: 105 verified findings from a 19-dimension multi-agent audit (find → adversarial verify). 0 critical, 18 high, 44 medium, 43 low.
 ---
 
 # Codebase Improvement Audit — May 2026
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!info] Method
 > 19 review dimensions, each finding produced by an independent reviewer and then **independently re-checked by an adversarial verifier** against the actual code (false positives rejected). 37 agents. All 105 findings below survived verification. Each item cites `file:line` with evidence and a concrete fix.

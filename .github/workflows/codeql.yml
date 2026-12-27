@@ -1,23 +1,16 @@
 name: CodeQL
 
+# Scans the workflows (script injection, unpinned actions, permission mistakes). The JavaScript
+# and TypeScript analysis went with the archived app (ADR-287); codeql-swift.yml scans the Swift app
+# weekly. The branch ruleset requires results from the CodeQL tool, so this workflow has no paths
+# filter.
 on:
   push:
     branches: [main]
-    # NOTE: if CodeQL is a required check, a diff matching every pattern here
-    # skips the workflow and the required check can stay pending, blocking
-    # merge. Keep the markdown ignore ROOT-ONLY ("*.md", not "**/*.md") so
-    # nested-doc-only PRs don't strand the check. The weekly schedule below
-    # still guarantees a full scan regardless.
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
   schedule:
-    - cron: "0 3 * * 1"  # weekly, Monday 03:00 UTC — full scan even without code changes
+    - cron: "0 3 * * 1"  # weekly, Monday 03:00 UTC
 
 concurrency:
   group: codeql-${{ github.ref }}
@@ -35,11 +28,8 @@ jobs:
       contents: read
       security-events: write
     strategy:
-      fail-fast: false
       matrix:
-        # JS/TS app code + the CI workflows themselves (actions — script
-        # injection, unpinned actions, permission misconfig).
-        language: [javascript-typescript, actions]
+        language: [actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
@@ -49,9 +39,8 @@ jobs:
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           languages: ${{ matrix.language }}
-          # JS/TS needs no compilation; skip autobuild entirely.
           build-mode: none
-          config-file: ./.github/codeql/codeql-config.yml
+          queries: security-extended
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4

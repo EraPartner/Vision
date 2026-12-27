@@ -1,7 +1,7 @@
 ---
 title: Backend Configuration & Infrastructure
 type: guide
-date: 2026-11-03
+date: 2026-12-23
 tags:
   [guide, backend, configuration, logging, database, infrastructure, phase-1]
 status: active
@@ -16,6 +16,12 @@ related_code:
 ---
 
 # Backend Configuration & Infrastructure
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 ## Configuration Management
 

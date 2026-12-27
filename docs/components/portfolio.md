@@ -2,8 +2,8 @@
 title: Portfolio Components
 type: component
 status: active
-date: 2026-11-05
-updated: 2026-11-05
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     components,
@@ -28,6 +28,12 @@ related_code:
 ---
 
 # Portfolio Components
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 Components for managing investment portfolios, including stocks, crypto, metals, real estate, and savings.
 
