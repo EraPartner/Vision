@@ -541,6 +541,20 @@ jobs:
             # Issue comments follow their "recorded an issue" line, so keep a few lines after it.
             grep -E -A40 '(error|fatal error): |✘|Fatal error' "$1" | grep -v -E 'warning: |^--$' \
               | sed "s#^$GITHUB_WORKSPACE/##" | awk '!seen[$0]++' | head -800
+            # A crash of the test process fails no test: show what was running and where it crashed.
+            if grep -q 'unexpected signal' "$1"; then crash "$1" || true; fi
+          }
+          crash() {
+            echo "--- started, not finished ---"
+            sed -nE 's/^◇ Test ([^ ]+) started\.$/\1/p' "$1" | sort -u > "$RUNNER_TEMP/started"
+            sed -nE 's/^(✔|✘) Test ([^ ]+) .*(passed|failed) after .*/\2/p' "$1" | sort -u > "$RUNNER_TEMP/finished"
+            comm -23 "$RUNNER_TEMP/started" "$RUNNER_TEMP/finished" | head -100
+            sleep 15 # The system writes the crash report after the process has ended.
+            report=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
+            [ -n "$report" ] || { echo "no crash report"; return 0; }
+            echo "--- $(basename "$report") ---"
+            tail -n +2 "$report" | jq -r '.exception, .termination, .asi,
+              (.threads[] | select(.triggered) | .queue, (.frames[:40][] | .symbol // "\(.imageOffset)"))'
           }
           # Both suites run even when the first fails, so one round reports every failure.
           status=0
