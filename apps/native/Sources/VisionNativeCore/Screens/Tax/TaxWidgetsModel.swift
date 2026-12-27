@@ -101,7 +101,10 @@ public final class TaxWidgetsModel {
         isSaving = true
         error = nil
         do {
-            let record = try await service.saveTaxWidgets(value: visibility.json, expected: baseline)
+            let record = try await InsightWidgetVisibility.save(
+                visibility, change: change, expected: baseline,
+                read: { try await service.readTaxWidgets() },
+                write: { try await service.saveTaxWidgets(value: $0, expected: $1) })
             try validate(record)
             baseline = record.expected.json
             visibility = InsightWidgetVisibility(record.value)

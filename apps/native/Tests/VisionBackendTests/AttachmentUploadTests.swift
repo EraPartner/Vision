@@ -111,7 +111,7 @@ import VisionNativeCore
         } catch let error as BackendHTTPError {
             #expect(
                 error.message
-                    == "Unsupported file extension .exe. Allowed: .png, .jpg, .jpeg, .gif, .webp, .pdf.")
+                    == "Unsupported file extension .exe. Allowed: .png, .jpg, .jpeg, .heic, .heif, .tif, .tiff, .gif, .webp, .pdf.")
         }
         do {
             _ = try AttachmentsArea.verifyAttachmentContent(bytes: Self.png, filename: "x.pdf")

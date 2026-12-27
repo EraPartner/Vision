@@ -29,6 +29,7 @@ struct VisionCardBackground: View {
     /// the compositor culls what lies under the card.
     private var opaque: Bool { reduceTransparency || visualEffects == .reduced }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -51,7 +52,9 @@ struct VisionCardBackground: View {
         // `.premium-frame` sets `--border`/0.7, but in dark mode `.dark .glass-regular` (two
         // classes) outranks it with `--glass-border`/0.08; the hover frame outranks both.
         let restingFrame: Color =
-            dark && !opaque
+            contrast == .increased
+            ? theme.foreground.opacity(DesignTokens.Glass.highContrastBorderAlpha)
+            : dark && !opaque
             ? Color(token: palette.color(material.border.color), opacity: material.border.alpha)
             : theme.border.opacity(0.7)
         // `.premium-frame-interactive:hover` frame: `--primary` at 0.4, dark 0.5.
@@ -121,6 +124,7 @@ struct VisionGlassBoxBackground: View {
     @Environment(\.visionTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.visionVisualEffects) private var visualEffects
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let palette = theme.palette
@@ -129,7 +133,10 @@ struct VisionGlassBoxBackground: View {
         let opaque = reduceTransparency || visualEffects == .reduced
         let card = NSColor(Color(token: palette.card, opacity: DesignTokens.Glass.reducedTransparencyOpacity)).cgColor
         let inset = look.shadows.first(where: \.inset)
-        let border = frame ?? Color(token: palette.color(look.border.color), opacity: look.border.alpha)
+        let border =
+            contrast == .increased
+            ? theme.foreground.opacity(DesignTokens.Glass.highContrastBorderAlpha)
+            : frame ?? Color(token: palette.color(look.border.color), opacity: look.border.alpha)
         VisionCardLayers(
             style: VisionCardLayerStyle(
                 cornerRadius: cornerRadius,

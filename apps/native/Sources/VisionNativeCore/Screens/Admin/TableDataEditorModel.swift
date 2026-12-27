@@ -69,8 +69,10 @@ public final class TableDataEditorModel {
     public private(set) var newRows: [NewRow] = []
 
     /// The cell whose inline editor is open, and its text.
-    public private(set) var editingCell: Cell?
-    public var editingText = ""
+    public private(set) var editingCell: Cell? { didSet { updateOpenEdit() } }
+    public var editingText = "" { didSet { updateOpenEdit() } }
+    /// The open editor holds a text that is not staged yet.
+    private var hasOpenEdit = false
     /// The text the editor opened with: leaving it as it was stages nothing.
     @ObservationIgnored private var editingPrefill = ""
 
@@ -318,10 +320,23 @@ public final class TableDataEditorModel {
 
     public var pendingCount: Int {
         let counts = operationCounts
-        return counts.inserts + counts.updates + counts.deletes
+        let staged = counts.inserts + counts.updates + counts.deletes
+        guard hasOpenEdit, let cell = editingCell, !cell.isNew, !hasStagedEdit(cell.row) else { return staged }
+        return staged + 1
     }
-    /// Paging, sorting and filtering pause, the pending bar shows and leaving asks first.
-    public var hasPending: Bool { pendingCount > 0 }
+    /// Paging, sorting and filtering pause, the pending bar shows and leaving asks first. A text
+    /// still open in its cell counts too: a click on a button does not close the editor.
+    public var hasPending: Bool { hasOpenEdit || pendingCount > 0 }
+
+    private func updateOpenEdit() {
+        let open = editingCell != nil && editingText != editingPrefill
+        if open != hasOpenEdit { hasOpenEdit = open }
+    }
+
+    private func hasStagedEdit(_ key: String) -> Bool {
+        guard let row = rowsByKey[key], let edited = edits[key] else { return false }
+        return edited.contains { !TableCellValue.equal(row.values[$0.key], $0.value) }
+    }
 
     /// The kinds in `changes`, counted from the staged state alone: every enabled button asks,
     /// and most rows are untouched.
@@ -330,10 +345,7 @@ public final class TableDataEditorModel {
         counts.inserts = newRows.count
         guard !(page?.primaryKey ?? []).isEmpty else { return counts }
         counts.deletes = deletes.count { rowsByKey[$0] != nil }
-        counts.updates = edits.count { key, edited in
-            guard !deletes.contains(key), let row = rowsByKey[key] else { return false }
-            return edited.contains { !TableCellValue.equal(row.values[$0.key], $0.value) }
-        }
+        counts.updates = edits.count { key, _ in !deletes.contains(key) && hasStagedEdit(key) }
         return counts
     }
 
@@ -530,6 +542,8 @@ public final class TableDataEditorModel {
         guard !isReviewLocked, hasPending else { return }
         if editingCell != nil { commitEditing() }
         let sent = changes
+        // The open text was the stored value after all.
+        guard !sent.isEmpty else { return }
         clearPreview()
         isPreviewing = true
         do {

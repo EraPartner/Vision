@@ -177,8 +177,8 @@ import Observation
         if let value, !value.isCSV { return }
         file = value
     }
-    public func unreadableFile() {
-        show(.error, "onboarding.toast.importFailed", ["msg": strings.t(.apiErrorUnknown)])
+    public func unreadableFile(_ failure: ImportFile.ReadFailure) {
+        show(.error, failure.messageKey, failure.messageValues)
     }
     public func toggleCategory(_ index: Int) {
         guard isPresented, !isCompleting, NativeOnboardingPreset.categories.indices.contains(index) else { return }

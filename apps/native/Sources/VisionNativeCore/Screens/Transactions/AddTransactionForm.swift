@@ -118,6 +118,8 @@ public final class AddTransactionModel {
     @ObservationIgnored private let pickers: PickerDataModel
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let today: @MainActor () -> PlannedDay
+    /// The day the form was made, which a fresh form takes as its date.
+    @ObservationIgnored private let createdDay: PlannedDay
 
     public init(
         defaultCurrency: CurrencyCode, pickers: PickerDataModel, calendar: Calendar,
@@ -127,7 +129,8 @@ public final class AddTransactionModel {
         self.pickers = pickers
         self.calendar = calendar
         self.today = today
-        draft = AddTransactionDraft(defaultCurrency: defaultCurrency, today: today())
+        createdDay = today()
+        draft = AddTransactionDraft(defaultCurrency: defaultCurrency, today: createdDay)
     }
 
     // MARK: Editing
@@ -185,6 +188,13 @@ public final class AddTransactionModel {
         edit { $0.categoryId = usual }
         categoryAuto = usual != nil
         usualCategorySource = usual == nil ? nil : recipient
+    }
+
+    /// The kept form opens again: a category its payee filled is asked for once more, as the
+    /// payee's usual category may have changed since (A17-1).
+    public func refreshUsualCategory() async {
+        guard categoryAuto, let id = draft.recipientId else { return }
+        await selectRecipient(id)
     }
 
     /// A category pick stops the auto-fill.
@@ -287,6 +297,13 @@ public final class AddTransactionModel {
     /// The form differs from a fresh one of the same kind (`useUnsavedChanges`).
     public var isDirty: Bool {
         draft != AddTransactionDraft(defaultCurrency: defaultCurrency, kind: draft.kind, today: today())
+    }
+
+    /// The kept form was made on an earlier day and nothing was entered: its date would book
+    /// today's purchase on that day (A17-12).
+    var isOutdated: Bool {
+        createdDay != today()
+            && draft == AddTransactionDraft(defaultCurrency: defaultCurrency, kind: draft.kind, today: createdDay)
     }
 
     /// The parsed magnitude, when the amount reads as a non-zero number.

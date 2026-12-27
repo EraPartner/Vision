@@ -4565,6 +4565,11 @@ export interface components {
             /** @description `grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`. */
             householdGrossIncome: number;
             employeeSocialSecurity: number;
+            /**
+             * @description Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out when
+             *     none are entered.
+             */
+            selfEmployedContributions?: number;
             specialSocialSecurityContribution: number;
             personalExemptionAmount: number;
             netIncomeAfterSS: number;
@@ -4818,6 +4823,11 @@ export interface components {
             /** @description `grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`. */
             householdGrossIncome?: number;
             employeeSocialSecurity?: number;
+            /**
+             * @description Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out when
+             *     none are entered.
+             */
+            selfEmployedContributions?: number;
             specialSocialSecurityContribution?: number;
             personalExemptionAmount?: number;
             netIncomeAfterSS?: number;
@@ -5102,6 +5112,8 @@ export interface components {
             estimatedTax: number;
             netAfterTax: number;
             isApproximated: boolean;
+            /** @description Additive (ADR-216). The year whose tax table was used, when this year has none of its own. */
+            tableYear?: number;
         };
         BelgianTaxDashboardMonthlyIncome: {
             period: string;
@@ -5126,6 +5138,8 @@ export interface components {
             unconvertedCurrencies: string[];
             /** @description Additive (ADR-216). Response fields that miss such an amount, from yearlyIncome, monthlyIncomeTax, recordedIncomeByPartner, portfolioTaxesForYear, totalTaxIncludingPortfolio and totalTaxIncludingPropertyEstimate. */
             incompleteFigures: string[];
+            /** @description Additive (ADR-216). The year whose tax table was used, when the viewed year has none of its own. */
+            tableYear?: number;
             year: number;
             currency: string;
             isHistorical: boolean;

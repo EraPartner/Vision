@@ -158,6 +158,7 @@ struct ResearchMarketChartView: View {
     /// Everything the marks and axes show, for `SteadyChart`.
     private nonisolated struct PlotKey: Equatable, Sendable {
         let points: [ResearchChartPoint]
+        let currency: String?
         let range: String
         let positive: Bool
         let dateTickCount: Int
@@ -167,7 +168,7 @@ struct ResearchMarketChartView: View {
 
     private var plotKey: PlotKey {
         PlotKey(
-            points: data.points, range: range, positive: positive, dateTickCount: dateTickCount,
+            points: data.points, currency: data.currency, range: range, positive: positive, dateTickCount: dateTickCount,
             language: shell.strings.language, look: ChartLook(theme, shell.settings))
     }
 
@@ -210,8 +211,9 @@ struct ResearchMarketChartView: View {
             }
         }
         .visionChartYAxis(domain: domain) { amount in
-            amount.formatted(
-                .number.locale(shell.settings.numberFormat.locale).precision(.fractionLength(0...2)))
+            // In whole pounds for a share quoted in pence, as the heading and the tooltip.
+            (amount / axisUnit).formatted(
+                .number.locale(shell.settings.numberFormat.locale).precision(.fractionLength(0...axisDigits(domain))))
         }
     }
 
@@ -235,6 +237,13 @@ struct ResearchMarketChartView: View {
         let date = ResearchMarketDisplay.date(data.points[index].time)
         return VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current) + " "
             + VisionFormat.time(date, locale: shell.settings.numberFormat.locale, timeZone: .current)
+    }
+    private var axisUnit: Double { data.currency.flatMap { ResearchMoney.minorUnits[$0] } == nil ? 1 : 100 }
+    /// Two decimals, and more for a price that moves by less than a cent.
+    private func axisDigits(_ domain: ClosedRange<Double>) -> Int {
+        let span = (domain.upperBound - domain.lowerBound) / axisUnit
+        guard span > 0, span < 0.1 else { return 2 }
+        return min(10, Int((-log10(span)).rounded(.up)) + 1)
     }
     private func money(_ value: Decimal) -> String {
         ResearchMarketDisplay.money(value, currency: data.currency ?? "USD", shell: shell, digits: 2)

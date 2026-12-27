@@ -28,6 +28,8 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
     public private(set) var isWatchlistLoading = false
     public private(set) var isWatchlistQuotesLoading = false
     public private(set) var isNewsLoading = false
+    /// How often the news was read, so a picture that failed is asked for again.
+    public private(set) var newsReads = 0
     public private(set) var errors: [String: String] = [:]
     public var isOnline = true { didSet { search.isOnline = isOnline } }
     public var watchlistPreview: [ResearchWatchlistItem] { Array(watchlist.prefix(9)) }
@@ -140,6 +142,7 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
             ) { try await service.marketNews(symbols: symbols, count: 6) }
             guard generation == newsRevision, symbols == newsSymbols else { return }
             news = values
+            newsReads += 1
             errors["news"] = nil
         } catch { if generation == newsRevision { errors["news"] = error.localizedDescription } }
     }

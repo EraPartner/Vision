@@ -507,8 +507,12 @@ public final class ImportReviewModel {
     public private(set) var isFetching = false
     /// `useAccounts({ active: "all" })`; `nil` until loaded.
     public private(set) var accounts: [OpenAPI.Account]?
-    /// The groups the user changed, by `ImportPreviewGroup.key`.
+    /// The groups with a change on its way, by `ImportPreviewGroup.key`: what the user picked, until
+    /// the preview is read again. A payee change moves the rows to another group, so nothing stays
+    /// here afterwards (the group's payee is the one the import books).
     public private(set) var groupStates: [String: ImportReviewGroupState] = [:]
+    /// Save as the payee's default, where the user switched it.
+    private var persistDefaults: [String: Bool] = [:]
     /// The open accordion items (all start collapsed).
     public private(set) var expandedGroups: Set<String> = []
     public private(set) var isCommitting = false
@@ -556,7 +560,9 @@ public final class ImportReviewModel {
             error = nil
             accounts = nil
             groupStates = [:]
+            persistDefaults = [:]
             expandedGroups = []
+            editFailures = []
         }
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.load() }
@@ -569,6 +575,7 @@ public final class ImportReviewModel {
     /// cached for the next visit.
     public func disappear() {
         groupStates = [:]
+        persistDefaults = [:]
         expandedGroups = []
         isDiscardConfirmationPresented = false
         pickers.reset()
@@ -663,6 +670,7 @@ public final class ImportReviewModel {
         guard !isCommitting else { throw APIError.invalidRequest("Import review edits are being committed") }
         pendingEdits += 1
         let previous = editTail
+        let batch = batchId
         let operation = Task { @MainActor [weak self] () throws -> Void in
             await previous?.value
             guard let self else { return }
@@ -671,7 +679,7 @@ public final class ImportReviewModel {
                 try await work()
                 self.editFailures.remove(key)
             } catch {
-                self.editFailures.insert(key)
+                if self.batchId == batch { self.editFailures.insert(key) }
                 throw error
             }
         }
@@ -707,10 +715,13 @@ public final class ImportReviewModel {
         await load(force: true)
         editFailures = []
         groupStates = [:]
+        persistDefaults = [:]
     }
 
     public func state(for group: ImportPreviewGroup) -> ImportReviewGroupState {
-        groupStates[group.key] ?? ImportReviewGroupState(group: group)
+        var state = groupStates[group.key] ?? ImportReviewGroupState(group: group)
+        if let on = persistDefaults[group.key] { state.persistAsDefault = on }
+        return state
     }
 
     /// The group's heading: its payee, `importReview.newRecipient` for a new one without a
@@ -739,10 +750,14 @@ public final class ImportReviewModel {
         groupStates[group.key] = next
     }
 
-    /// What the preview just read again says about the group's rows.
-    private func savedState(of group: ImportPreviewGroup) -> ImportReviewGroupState? {
-        guard let first = group.rows.first?.id else { return nil }
-        return preview?.groups.first { $0.rows.contains { $0.id == first } }.map(ImportReviewGroupState.init(group:))
+    /// A saved change is in the preview that was just read again: the local state goes, unless
+    /// another change of the group is still on its way.
+    private func settle(_ group: ImportPreviewGroup, _ change: (inout ImportReviewGroupState) -> Void) {
+        guard groupStates[group.key] != nil else { return }
+        update(group, change)
+        if let state = groupStates[group.key], !state.recipientSaving, !state.categorySaving {
+            groupStates[group.key] = nil
+        }
     }
 
     // MARK: Payee
@@ -768,14 +783,7 @@ public final class ImportReviewModel {
                     try await service.overrideImportRow(batchId: batchId, rowId: $0, recipientId: recipientId)
                 }
             }
-            let saved = recipientId == nil ? savedState(of: group) : nil
-            update(group) { state in
-                state.recipientSaving = false
-                if let saved {
-                    state.recipientId = saved.recipientId
-                    state.recipientName = saved.recipientName
-                }
-            }
+            settle(group) { $0.recipientSaving = false }
         } catch {
             importNotices.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
             groupStates[group.key] = nil
@@ -812,14 +820,7 @@ public final class ImportReviewModel {
             groupStates[group.key] = nil
             return
         }
-        let saved = categoryId == nil ? savedState(of: group) : nil
-        update(group) { state in
-            state.categorySaving = false
-            if let saved {
-                state.categoryId = saved.categoryId
-                state.categoryLabel = saved.categoryLabel
-            }
-        }
+        settle(group) { $0.categorySaving = false }
         if before.persistAsDefault, let recipientId = before.recipientId, let categoryId {
             do {
                 try await edit("default:\(recipientId.rawValue)") {
@@ -834,7 +835,7 @@ public final class ImportReviewModel {
 
     /// Save as the payee's default: only remembered for the next category pick.
     public func setPersistDefault(_ on: Bool, for group: ImportPreviewGroup) {
-        update(group) { $0.persistAsDefault = on }
+        persistDefaults[group.key] = on
     }
 
     // MARK: Discard
@@ -916,7 +917,9 @@ public final class ImportReviewModel {
     /// A committed or discarded batch is not reviewed again.
     private func forget(_ id: ImportBatchID) {
         guard batchId == id else { return }
+        editFailures = []
         groupStates = [:]
+        persistDefaults = [:]
         expandedGroups = []
     }
 }

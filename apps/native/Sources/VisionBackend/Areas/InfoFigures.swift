@@ -205,11 +205,15 @@ enum InfoFiguresArea {
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
-    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
-    static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) -> [JSONValue] {
-        live.summaries.map { summary in
+    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary. A
+    /// holding without a quote or an exchange rate has no value or return: it is left out, or
+    /// marked for a reader that names it.
+    static func breakdownSummary(
+        _ live: PortfolioSummaryResponse.Result, markingUnvalued: Bool = false
+    ) -> [JSONValue] {
+        live.summaries.filter { markingUnvalued || !$0.valuationUnavailable }.map { summary in
             let s = summary.json
-            return .object([
+            var row: [String: JSONValue] = [
                 "id": .int(summary.id),
                 "name": s["name"] ?? .null,
                 "symbol": s["symbol"] ?? .null,
@@ -223,7 +227,9 @@ enum InfoFiguresArea {
                 "fxGain": number(summary.fxGain),
                 "nativeCurrentValue": number(summary.nativeCurrentValue),
                 "usedFallbackRate": .bool(summary.usedFallbackRate),
-            ])
+            ]
+            if summary.valuationUnavailable { row["valuationUnavailable"] = .bool(true) }
+            return .object(row)
         }
     }
 

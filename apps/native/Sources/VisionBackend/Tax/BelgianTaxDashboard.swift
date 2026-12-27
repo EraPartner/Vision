@@ -127,7 +127,7 @@ enum BelgianTaxDashboard {
     }
 
     /// `buildTaxDashboard(overview, months, pivot, investments, convert, currency,
-    /// monthlyUnconverted)`.
+    /// monthlyUnconverted)`; `endDate` is the last day of the window the months cover.
     static func build(
         overview: WireObject,
         months: [WireObject],
@@ -135,7 +135,8 @@ enum BelgianTaxDashboard {
         investments: [WireObject],
         convert: @escaping MaybeConvert,
         currency: String,
-        monthlyUnconverted: (count: Double, currencies: [String])
+        monthlyUnconverted: (count: Double, currencies: [String]),
+        endDate: String
     ) throws -> WireValue {
         let missing = Missing()
         let profile = try HouseholdMigration.project(
@@ -210,14 +211,9 @@ enum BelgianTaxDashboard {
                 return (frozen["totalPIT"]?.wireNumber ?? 0) * (gross / frozenGross)
             }
             let household = householdForYear(year)
-            let attributed = try RecordedIncomeAttribution.household(
-                household, total: gross, byOwner: owners)
-            var next = attributed ?? household
-            if attributed == nil {
-                next = try HouseholdMigration.apply(
-                    patch: WireObject([("grossAnnualIncome", .number(gross))]), to: household,
-                    jointFiling: HouseholdTaxSettings.filesJointly)
-            }
+            var next =
+                try RecordedIncomeAttribution.household(household, total: gross, byOwner: owners)
+                ?? RecordedIncomeAttribution.household(household, partnerA: gross)
             next["taxYear"] = .number(year)
             let result = try HouseholdTax.compute(TaxHousehold(next))
             return TaxJSON.number(BelgianTaxCalculation.totalPIT(result)).wireNumber
@@ -246,23 +242,22 @@ enum BelgianTaxDashboard {
                     hasIncomeSources
                         ? ownersFor(ownersOrder.filter { $0.hasPrefix("\(NumberText.text(year))-") })
                         : nil)
-                return .object(
-                    WireObject([
-                        ("year", .string(NumberText.text(year))),
-                        ("income", TaxJSON.number(income)),
-                        ("estimatedTax", TaxJSON.number(estimatedTax)),
-                        ("netAfterTax", TaxJSON.number(max(income - estimatedTax, 0))),
-                        ("isApproximated", .bool(BelgianTaxTable.isApproximated(year: year))),
-                    ]))
+                var row = WireObject([
+                    ("year", .string(NumberText.text(year))),
+                    ("income", TaxJSON.number(income)),
+                    ("estimatedTax", TaxJSON.number(estimatedTax)),
+                    ("netAfterTax", TaxJSON.number(max(income - estimatedTax, 0))),
+                    ("isApproximated", .bool(BelgianTaxTable.isApproximated(year: year))),
+                ])
+                row["tableYear"] = BelgianTaxTable.substitute(year: year).map(WireValue.number)
+                return .object(row)
             }
-        let filtered = monthly
-            .filter { hasIncomeSources ? incomeByMonth[$0.period] != nil : $0.income > 0 }
-            .filter { month in
-                let isHistorical = overview.flag("isHistorical")
-                let yearText = NumberText.text(overview["year"]?.wireNumber ?? 0)
-                return !isHistorical || month.period.hasPrefix("\(yearText)-")
-            }
-        let series = (overview.flag("isHistorical") ? filtered : Array(filtered.suffix(12)))
+        // The reserve is one year's tax: a past year's months, or the last twelve calendar months.
+        // Months without income count as months, or two years of quarterly pay would be taxed as one.
+        let yearPrefix = "\(NumberText.text(overview["year"]?.wireNumber ?? 0))-"
+        let firstPeriod = String(BelgianTaxArea.firstOfMonthYmd(endDate, -11).prefix(7))
+        let series = monthly
+            .filter { overview.flag("isHistorical") ? $0.period.hasPrefix(yearPrefix) : $0.period >= firstPeriod }
             .map { month -> (period: String, income: Double) in
                 (
                     month.period,
@@ -456,35 +451,37 @@ enum BelgianTaxDashboard {
             missing.figures.formUnion(figures)
         }
 
-        return .object(
-            WireObject([
-                ("year", TaxJSON.number(yearOfOverview)),
-                ("currency", .string(currency)),
-                ("isHistorical", overview["isHistorical"] ?? .bool(false)),
-                ("hasIncomeSources", .bool(hasIncomeSources)),
-                ("hasStatsData", .bool(hasStatsData)),
-                (
-                    "isEmpty",
-                    .bool(!(overview.flag("hasProfile")) && !hasStatsData)
-                ),
-                ("portfolioTaxesForYear", TaxJSON.number(portfolioTaxesForYear)),
-                ("totalTaxIncludingPortfolio", TaxJSON.number(totalTaxIncludingPortfolio)),
-                ("totalTaxIncludingPropertyEstimate", totalTaxIncludingPropertyEstimate ?? .null),
-                ("yearlyIncome", .array(yearlyIncome)),
-                ("monthlyIncomeTax", .array(monthlyIncomeTax)),
-                ("recordedIncomeByPartner", recordedIncomeByPartner ?? .null),
-                ("yearCalculations", .array(yearCalculations)),
-                ("currentInputs", .object(profile)),
-                ("exportProfile", .object(profile)),
-                ("suggestions", .array(
-                    try suggestions(
-                        liveProfile, marginalRate: marginalRate,
-                        netProfessionalIncome: livePartner?.netProfessionalIncome ?? 0))),
-                ("householdBreakdownRows", .array(householdBreakdownRows)),
-                ("rules", .array(rules)),
-                ("unconvertedCurrencies", .array(missing.currencies.sorted().map(WireValue.string))),
-                ("incompleteFigures", .array(missing.figures.sorted().map(WireValue.string))),
-            ]))
+        var dashboard = WireObject([
+            ("year", TaxJSON.number(yearOfOverview)),
+            ("currency", .string(currency)),
+            ("isHistorical", overview["isHistorical"] ?? .bool(false)),
+            ("hasIncomeSources", .bool(hasIncomeSources)),
+            ("hasStatsData", .bool(hasStatsData)),
+            (
+                "isEmpty",
+                .bool(!(overview.flag("hasProfile")) && !hasStatsData)
+            ),
+            ("portfolioTaxesForYear", TaxJSON.number(portfolioTaxesForYear)),
+            ("totalTaxIncludingPortfolio", TaxJSON.number(totalTaxIncludingPortfolio)),
+            ("totalTaxIncludingPropertyEstimate", totalTaxIncludingPropertyEstimate ?? .null),
+            ("yearlyIncome", .array(yearlyIncome)),
+            ("monthlyIncomeTax", .array(monthlyIncomeTax)),
+            ("recordedIncomeByPartner", recordedIncomeByPartner ?? .null),
+            ("yearCalculations", .array(yearCalculations)),
+            ("currentInputs", .object(profile)),
+            ("exportProfile", .object(profile)),
+            ("suggestions", .array(
+                try suggestions(
+                    liveProfile, marginalRate: marginalRate,
+                    netProfessionalIncome: livePartner?.netProfessionalIncome ?? 0))),
+            ("householdBreakdownRows", .array(householdBreakdownRows)),
+            ("rules", .array(rules)),
+            ("unconvertedCurrencies", .array(missing.currencies.sorted().map(WireValue.string))),
+            ("incompleteFigures", .array(missing.figures.sorted().map(WireValue.string))),
+        ])
+        // Which year's amounts a year without its own table is computed with, for the page's note.
+        dashboard["tableYear"] = BelgianTaxTable.substitute(year: yearOfOverview).map(WireValue.number)
+        return .object(dashboard)
     }
 
     /// `buildDashboardSuggestions(profile, marginalRate)`; the income limits the life-insurance

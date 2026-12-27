@@ -68,6 +68,10 @@ struct TaxProfileSheet: View {
                         Button(strings.t(.commonRetry)) { Task { await model.flush() } }
                             .buttonStyle(.visionOutline)
                     }
+                    if model.canCloseWithoutSaving {
+                        Button(strings.t(.taxProfileCloseWithoutSaving)) { model.closeWithoutSaving() }
+                            .buttonStyle(.visionOutline)
+                    }
                     Group {
                         switch model.step {
                         case .household: householdStep
@@ -97,6 +101,12 @@ struct TaxProfileSheet: View {
     }
 
     @ViewBuilder var notices: some View {
+        if let estimated = model.estimatedYear {
+            callout(
+                strings.t(.taxProfileEditsLiveTitle, ["liveYear": String(model.year)]),
+                strings.t(
+                    .taxProfileEditsLiveDesc, ["liveYear": String(model.year), "year": String(estimated)]))
+        }
         if model.editingHistorical && !model.isFiled {
             note("tax.historical.editWarning.title", "tax.historical.editWarning.desc", year: model.year)
         }
@@ -161,6 +171,8 @@ struct TaxProfileSheet: View {
                     if path.first == "home" { $0.set(["home", "mortgageRegion"], nil) }
                 }
             }
+            // The other partner's amount is another field: one with the cursor in it keeps its text.
+            .id(path)
         }
     }
     func toggle(_ key: String, path: [String], fallback: Bool = false, variables: [String: String] = [:]) -> some View {
@@ -240,10 +252,13 @@ struct TaxProfileSheet: View {
         }
     }
     func note(_ title: String, _ body: String, year: Int) -> some View {
+        callout(strings.t(title), strings.t(body, ["year": String(year)]))
+    }
+    func callout(_ title: String, _ body: String) -> some View {
         // `Alert variant="warning"`: a tinted, bordered callout.
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t(title)).font(.visionCallout.weight(.medium)).foregroundStyle(theme.foreground)
-            Text(strings.t(body, ["year": String(year)])).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+            Text(title).font(.visionCallout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(body).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 theme.warning.opacity(0.08),

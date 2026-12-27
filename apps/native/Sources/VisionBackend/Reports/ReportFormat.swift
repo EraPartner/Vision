@@ -112,6 +112,11 @@ enum ReportFormat {
         return "\(percent < 0 ? "-" : "+")\(NumberText.toFixed(Swift.abs(percent), digits))%"
     }
 
+    /// A rate or a share of a total: no change, so no plus sign.
+    static func rate(_ value: Double, raw: Bool = false, digits: Int = 1) -> String {
+        "\(NumberText.toFixed(raw ? value : value * 100, digits))%"
+    }
+
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static let longMonths = [
         "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",

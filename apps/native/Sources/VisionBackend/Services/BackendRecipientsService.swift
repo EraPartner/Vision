@@ -37,7 +37,8 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
         let input = RecipientsArea.CreateInput(name: name, notes: notes.map { .some($0) })
         return try await call { session in
-            try RecipientsArea.create(session, input).data
+            try RecipientsArea.assertNamed(name)
+            return try RecipientsArea.create(session, input).data
                 .decode(OpenAPIOperations.CreateRecipient.Response.self).created
         }
     }

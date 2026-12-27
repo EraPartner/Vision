@@ -59,11 +59,16 @@ actor FakePlannedService: PlannedPaymentsService {
     private(set) var totalsCurrencies: [CurrencyCode] = []
     private var totalsAnswer: OpenAPI.PlannedTotals?
 
+    private var totalsGate: CallGate?
+
+    func holdTotals(_ gate: CallGate?) { totalsGate = gate }
     func setTotals(_ totals: OpenAPI.PlannedTotals?) { totalsAnswer = totals }
 
     func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         totalsCurrencies.append(currency)
-        return totalsAnswer
+        let answer = totalsAnswer
+        if let totalsGate { await totalsGate.wait() }
+        return answer
     }
 
     func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction] {

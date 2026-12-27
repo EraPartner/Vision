@@ -2,8 +2,8 @@
 title: "Native parity inventory: Budgeting CSV import and import review"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-21
+date: 2026-12-25
+updated: 2026-12-25
 tags: [reference, swift-rewrite, native-parity, import, csv, review]
 description: "Every action, region and dialog on the budgeting import page (/import) and the import review page (/import/:batchId/review), plus the frontend side of the Electron CSV handoff."
 aliases: [native parity imports]
@@ -266,7 +266,7 @@ No `useHotkeys` or page-specific shortcuts exist in this scope.
 
 - **Page title conflict (unverified intent).** [[docs/features/import]] and [[docs/adr/183-remaining-screens-redesign|ADR-183]] say the page is titled "Import", but `importPage.title` in `en.json` is "Import & export". The code renders "Import & export".
 - **Progress phase labels do not match the backend (unverified at runtime).** The progress panel labels only the phases `counting`, `parsing`, `importing` and `connecting`, and shows the row, imported and duplicate counts only for `importing` (`apps/frontend/src/features/imports/TransactionImportCard.tsx:709`, `:723`). The backend emits `staging`, `validating`, `matching` and `committing` (`apps/node-backend/src/lib/importProgress.ts:21`). During a real import the phase label may therefore be blank and the row counts may never show. Only the percentage and the bar would move.
-- **Cancel is a no-op for custom imports (unverified at runtime).** The Cancel button appears whenever `loading` is true, but `abortRef` is set only on the SSE path. During a custom or saved-parser import, clicking Cancel does nothing (`apps/frontend/src/features/imports/TransactionImportCard.tsx:362`).
+- **Cancel is a no-op for custom imports (unverified at runtime).** The Cancel button appears whenever `loading` is true, but `abortRef` is set only on the SSE path. During a custom or saved-parser import, clicking Cancel does nothing (`apps/frontend/src/features/imports/TransactionImportCard.tsx:362`). The Swift app differs (2026-12-25): Cancel stops these imports too, until the booking starts.
 - **Handoff is pre-fill, not auto-start.** [[docs/features/import]] says the card "begins the import flow automatically". The code only sets the file, and the user must still choose a bank and click Import (`apps/frontend/src/features/imports/TransactionImportCard.tsx:218`).
 - **Bank Select option labels come from the backend.** Adapter display names (`adapter.name`) come from `GET /api/info/supported-adapters`, not from i18n. The adapter set (Belfius, Revolut, ING, KBC, BNP Paribas Fortis, SABB, Wise, Vision, per the feature doc) was not confirmed from code in this inventory.
 - **Parked batches in history have no discard.** An `awaiting_review` batch shows only Resume review. Discarding is possible only from the review page, and Roll back requires status `complete` (`apps/frontend/src/features/imports/ImportHistoryCard.tsx:81`, `:198`).

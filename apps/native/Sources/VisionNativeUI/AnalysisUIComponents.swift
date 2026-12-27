@@ -1,6 +1,27 @@
 import SwiftUI
 import VisionNativeCore
 
+/// Work on the page that a click would replace, asked about first.
+struct PendingReplacement: Identifiable {
+    let id = UUID()
+    let proceed: @MainActor () -> Void
+}
+extension View {
+    /// Discard unsaved changes? The same question for every list that opens something over an edit.
+    func discardChangesAlert(_ pending: Binding<PendingReplacement?>, strings: any Localizing) -> some View {
+        visionAlert(
+            title: strings.t(.dossiersDiscardChangesTitle),
+            message: { _ in strings.t(.unsavedChangesReplace) }, item: pending
+        ) { replacement in
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { pending.wrappedValue = nil }
+            VisionDialogAction(strings.t(.dossiersDiscardChanges), role: .destructive) {
+                pending.wrappedValue = nil
+                replacement.proceed()
+            }
+        }
+    }
+}
+
 struct AnalysisPanel<Content: View>: View {
     var title: String? = nil
     var description: String? = nil

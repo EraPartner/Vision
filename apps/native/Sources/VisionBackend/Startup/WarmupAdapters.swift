@@ -320,7 +320,11 @@ public enum WarmupAdapters {
             refreshMaterializedViews: { try await services.views.refresh() },
             pruneOldImportBatches: {
                 await DiagnosticLog.shared.attempt("import batch pruning") {
-                    try await database.run { InterruptedImports.settle($0); ImportBatchPruning.prune($0) }
+                    try await database.run {
+                        InterruptedImports.settle($0)
+                        SavedAnalysisRuns.settleInterrupted($0)
+                        ImportBatchPruning.prune($0)
+                    }
                 }
             },
             isInternetReachable: { await internetReachable(database: database) },

@@ -289,7 +289,7 @@ struct OllamaClient: Sendable {
         _ method: String, _ path: String, body: WireValue, chat: String?, timeoutMs: Int,
         onLine: (Data) async throws -> Void
     ) async throws {
-        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body, chat: chat) {
+        if Self.isChatPost(method, path), let apple = try await AppleFoundationModel.chatAnswer(body, chat: chat, timeoutMs: timeoutMs) {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
@@ -321,7 +321,7 @@ struct OllamaClient: Sendable {
         _ method: String, _ path: String, body: WireValue?, chat: String? = nil, timeoutMs: Int,
         maxResponseBytes: Int = 8 * 1024 * 1024
     ) async throws -> WireValue? {
-        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body, chat: chat) {
+        if Self.isChatPost(method, path), let apple = try await AppleFoundationModel.chatAnswer(body, chat: chat, timeoutMs: timeoutMs) {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
@@ -508,7 +508,7 @@ struct OllamaClient: Sendable {
     /// The chat body `chat` and `chatStream` share, in the TypeScript key order.
     private func chatBody(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, stream: Bool, format: String? = nil
+        keepAlive: KeepAlive?, stream: Bool, format: WireValue? = nil
     ) -> WireValue {
         var body = WireObject()
         body["model"] = .string(model)
@@ -518,7 +518,7 @@ struct OllamaClient: Sendable {
         if let options { body["options"] = .object(options) }
         if let keepAlive { body["keep_alive"] = keepAlive.json }
         // `if (format) body.format = format`.
-        if let format, !format.isEmpty { body["format"] = .string(format) }
+        if let format { body["format"] = format }
         return .object(body)
     }
 
@@ -549,7 +549,7 @@ struct OllamaClient: Sendable {
     /// Apple model's session; Ollama does not get it.
     func chat(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, format: String? = nil, chat: String? = nil
+        keepAlive: KeepAlive?, format: WireValue? = nil, chat: String? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chat requires a non-empty messages array", code: "INVALID_INPUT")

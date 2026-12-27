@@ -274,6 +274,14 @@ struct PlannedLinkSheet: View {
             let rows = visible.filter { suggested.contains($0.id) } + visible.filter { !suggested.contains($0.id) }
             if link.isLoading {
                 placeholder("plannedPage.link.loading")
+            } else if let error = link.loadError {
+                HStack(spacing: 12) {
+                    Text(error).foregroundStyle(theme.destructive)
+                    Button(strings.t(.commonRetry)) {
+                        Task { await link.load() }  // lint:allow fire-and-forget-task one read, ends by itself
+                    }
+                    .buttonStyle(.visionOutline)
+                }
             } else if rows.isEmpty {
                 placeholder("plannedPage.link.empty")
             } else {
@@ -292,6 +300,10 @@ struct PlannedLinkSheet: View {
                 .listStyle(.bordered)
                 .frame(height: min(256, CGFloat(rows.count) * 46 + 8))
                 .accessibilityLabel(strings.t(.plannedPageLinkCandidates))
+            }
+            if link.isLimited && !link.isLoading {
+                Text(strings.t(.plannedPageLinkLimited, ["count": String(PlannedLinkModel.candidateLimit)]))
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }

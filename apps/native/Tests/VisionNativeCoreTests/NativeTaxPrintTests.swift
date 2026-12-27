@@ -73,9 +73,21 @@ private actor NativeTaxPrintTransport: APITransport {
         let value = try snapshot()
         var settings = value.settings
         settings.defaultCurrency = "USD"
-        #expect(throws: APIError.self) {
+        // The page works in euros, so it prints with any default currency.
+        #expect(
             try NativeTaxPrintSnapshot(
                 overview: value.overview, dashboard: value.dashboard,
+                settings: settings, strings: value.strings, theme: value.theme, visibleWidgets: []
+            ).dashboard.currency == TaxScreens.currency)
+        let dollars = try JSONDecoder().decode(
+            TaxDashboardData.self,
+            from: Data(
+                NativeTaxPrintFixtures.dashboard
+                    .replacingOccurrences(of: "\"currency\":\"EUR\"", with: "\"currency\":\"USD\"").utf8))
+        try #require(dollars.currency != TaxScreens.currency)
+        #expect(throws: APIError.self) {
+            try NativeTaxPrintSnapshot(
+                overview: value.overview, dashboard: dollars,
                 settings: settings, strings: value.strings, theme: value.theme, visibleWidgets: [])
         }
     }

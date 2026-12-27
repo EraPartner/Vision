@@ -308,11 +308,11 @@ enum PortfolioImportBatchesArea {
             throw BackendHTTPError.validation("Cannot rollback a batch that is still in progress")
         }
         let outcome = try rollbackOutcome(session, id)
-        // `rollbackBatch`'s tail: the aggregation refresh after removed cash or an IBKR cash
-        // correction undone, and the transfer reconcile after the latter (Astra consolidated C13).
+        // The same tail as a bank import's rollback. Swift only for removed cash: a broker cash row
+        // can be one leg of a transfer, and its bank row is a payment again once it is gone.
         if let followUps {
-            if outcome.deletedCash > 0 || outcome.cashScope { followUps.views.schedule() }
-            if outcome.cashScope { followUps.scheduleReconcile() }
+            LedgerFollowUps.afterImportRollback(
+                session, changed: outcome.deletedCash > 0 || outcome.cashScope, views: followUps.views)
         }
         return HandlerResult(data: .object(["deleted": .int(outcome.deleted)]))
     }

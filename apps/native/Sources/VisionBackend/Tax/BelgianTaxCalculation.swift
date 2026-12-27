@@ -44,19 +44,12 @@ enum BelgianTaxCalculation {
         }
         let householdGross = gross + spouseIncome + lineNetAmounts
         let employeeSS = TaxMath.sum(all, \.employeeSocialSecurity)
-        let netAfterSS = gross - employeeSS
+        let contributions = TaxMath.sum(all, \.socialContributionsPaid)
+        let netAfterSS = gross - employeeSS - contributions
         let expenses = TaxMath.sum(all, \.professionalExpenses)
         let otherDeductions = TaxMath.sum(all, \.alimonyDeduction)
         let unionDues = TaxMath.sum(all, \.unionDuesApplied)
-        let lineTaxable = lines.map { partner -> Double in
-            let netAmount = TaxMath.sum(
-                partner.activities.filter { $0.kind == .netProfessionalAmount }, \.netProfessionalIncome)
-            return netAmount > 0
-                ? TaxMath.clampAtZero(
-                    partner.netProfessionalIncome - netAmount + partner.otherTaxableIncome - partner.alimonyDeduction)
-                : partner.taxableIncomeBeforeQuotient
-        }
-        let taxableIncome = TaxMath.sum(lineTaxable) { $0 }
+        let taxableIncome = TaxMath.sum(lines, \.taxableIncomeBeforeQuotient)
         let bracketTax = all.reduce(BracketTax()) { $0 + $1.bracketTax }
         let exemptionBenefit = TaxMath.sum(all, \.exemptionBenefit)
         let appliedCredits = TaxMath.sum(all, \.reductionsApplied)
@@ -69,11 +62,12 @@ enum BelgianTaxCalculation {
         let specialSS = result.csss.total
         let propertyTax = result.propertyTaxEstimate
         let totalPIT = Self.totalPIT(result)
-        let burden = totalPIT + employeeSS + specialSS + propertyTax
+        let burden = totalPIT + employeeSS + contributions + specialSS + propertyTax
         let effectiveRate = householdGross > 0 ? (burden / householdGross) * 100 : 0
         var marginalRate = table.brackets[0].rate * 100
-        for taxable in lineTaxable {
-            marginalRate = TaxMath.max(marginalRate, PersonalIncomeTax.marginalRate(taxable, table.brackets))
+        for partner in lines {
+            marginalRate = TaxMath.max(
+                marginalRate, PersonalIncomeTax.marginalRate(partner.taxableIncomeBeforeQuotient, table.brackets))
         }
         let netTakeHome = householdGross - burden
         let quotientTransfer = result.quotient.applied ? result.quotient.transfer : 0
@@ -91,6 +85,7 @@ enum BelgianTaxCalculation {
         if spouseIncome > 0 { breakdown.append(row("Spouse professional income", spouseIncome)) }
         if lineNetAmounts > 0 { breakdown.append(row("Net professional amount", lineNetAmounts)) }
         breakdown.append(row("Employee Social Security", -employeeSS, rate: table.employeeSSRate * 100))
+        if contributions > 0 { breakdown.append(row("Self-employed social contributions", -contributions)) }
         breakdown.append(row("Net after Social Security", netAfterSS))
         breakdown.append(row("Professional Expenses Deduction", -expenses))
         if household.partners.contains(where: { TaxMath.isNonZero($0.alimonyPaid) }) {
@@ -138,6 +133,7 @@ enum BelgianTaxCalculation {
         return TaxJSON.object([
             ("grossIncome", number(gross)), ("spouseProfessionalIncome", number(spouseIncome)),
             ("householdGrossIncome", number(householdGross)), ("employeeSocialSecurity", number(employeeSS)),
+            ("selfEmployedContributions", contributions > 0 ? number(contributions) : nil),
             ("specialSocialSecurityContribution", number(specialSS)),
             ("personalExemptionAmount", number(TaxMath.sum(lines) { $0.exemption.ownTotal })),
             ("netIncomeAfterSS", number(netAfterSS)), ("professionalExpenses", number(expenses)),

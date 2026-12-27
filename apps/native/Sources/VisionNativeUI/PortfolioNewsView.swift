@@ -46,7 +46,7 @@ struct PortfolioNewsView: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(articles.enumerated()), id: \.offset) { index, article in
                             PortfolioNewsRow(
-                                article: article, last: index == articles.count - 1,
+                                article: article, last: index == articles.count - 1, reads: model.newsReads,
                                 timeAgo: article.publishedAt.flatMap { $0 == 0 ? nil : relative($0) })
                         }
                     }
@@ -96,6 +96,7 @@ private struct PortfolioNewsRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let article: PortfolioNewsArticle
     let last: Bool
+    let reads: Int
     let timeAgo: String?
     @Environment(\.openURL) private var openURL
     @Environment(\.visionTheme) private var theme
@@ -110,7 +111,7 @@ private struct PortfolioNewsRow: View {
             HStack(alignment: .top, spacing: 12) {
                 if let thumbnail = article.thumbnail.flatMap(PortfolioOverviewURL.safe) {
                     // 96 by 64 pt filled: 3x the longer side covers a wide source on Retina.
-                    PreparedAsyncImage(url: thumbnail, pixels: 288) { phase in
+                    PreparedAsyncImage(url: thumbnail, pixels: 288, attempt: reads) { phase in
                         if case .success(let image) = phase {
                             image.resizable().scaledToFill().frame(width: 96, height: 64).clipped()
                                 .clipShape(

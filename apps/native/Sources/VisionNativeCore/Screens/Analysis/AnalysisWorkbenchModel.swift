@@ -32,6 +32,8 @@ public final class AnalysisWorkbenchModel {
     public var target = "0"
     public var lower = "0"
     public var upper = "1"
+    /// The format the goal's numbers are typed in.
+    @ObservationIgnored public var numberFormat: NumberFormat = .us
     @ObservationIgnored private let service: any AnalysisService
     @ObservationIgnored private let previewDelay: Duration
     @ObservationIgnored private var context = ""
@@ -216,7 +218,9 @@ public final class AnalysisWorkbenchModel {
             operation: "goal",
             fields: [
                 "outcomeId": .string(outcomeId), "variableId": .string(variableId),
-                "target": .string(target), "lower": .string(lower), "upper": .string(upper),
+                "target": .string(AnalysisNumberText.canonical(target, format: numberFormat)),
+                "lower": .string(AnalysisNumberText.canonical(lower, format: numberFormat)),
+                "upper": .string(AnalysisNumberText.canonical(upper, format: numberFormat)),
             ])
     }
 }

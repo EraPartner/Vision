@@ -84,7 +84,7 @@ struct NativeSettingsScreenView: View {
         }
         .onChange(of: shell.settingsSection, initial: true) { _, next in if let next { lastSection = next } }
         .onChange(of: section) { old, new in
-            if old == "ai", new != "ai" { ai.didDisappear() }
+            if old == "ai", new != "ai" { ai.didDisappear { model.setAppValue("analysisBenchmark", $0) } }
             if old == "backup", new != "backup" { backup.didDisappear() }
         }
         .onChange(of: model.appRaw) { _, raw in ai.configure(appRaw: raw) }
@@ -92,7 +92,7 @@ struct NativeSettingsScreenView: View {
         .onDisappear {
             visible = false
             connectivity.stop()
-            ai.didDisappear()
+            ai.didDisappear { model.setAppValue("analysisBenchmark", $0) }
             backup.didDisappear()
         }
     }

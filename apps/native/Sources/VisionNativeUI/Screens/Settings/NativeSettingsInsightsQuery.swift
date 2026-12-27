@@ -51,7 +51,7 @@ nonisolated enum NativeSettingsInsightsQuery {
         let excluded = Set(excluded)
         // Excluding a payee covers those merged into it; an already excluded one stays to untick.
         let offered = source.filter { $0.primaryRecipientId == nil || excluded.contains($0.id) }
-        return offered.prefix(1000).enumerated().filter { query.isEmpty || $0.element.name.lowercased().contains(query) }
+        return offered.enumerated().filter { query.isEmpty || $0.element.name.lowercased().contains(query) }
             .sorted { left, right in
                 let leftExcluded = excluded.contains(left.element.id)
                 let rightExcluded = excluded.contains(right.element.id)

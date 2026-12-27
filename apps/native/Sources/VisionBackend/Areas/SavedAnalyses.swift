@@ -104,9 +104,16 @@ enum SavedAnalysesArea {
         return value.envelopeValue
     }
 
+    /// A stored list. A JSON null in its place, as an AI proposal could store before, reads as the
+    /// empty list: one such row must not hide the whole library.
+    static func list(_ row: SQLRow, _ column: String) throws -> WireValue {
+        let value = WireValue.parse(try row.optionalText(column) ?? "null") ?? .null
+        return value == .null ? .array([]) : value
+    }
+
     /// `mapSaved`: the joined row as the routes answer it.
     static func savedJSON(_ row: SQLRow) throws -> JSONValue {
-        .object([
+        var fields: [String: JSONValue] = [
             "id": .string(try row.text("id")),
             "definitionId": .string(try row.text("definition_id")),
             "name": .string(try row.text("name")),
@@ -114,8 +121,8 @@ enum SavedAnalysesArea {
             "version": .int(Int(try row.int64("current_version"))),
             "refreshMode": .string(try row.text("refresh_mode")),
             "parameters": try json(row, "parameters_json"),
-            "charts": try json(row, "charts_json"),
-            "sourceReferences": try json(row, "source_references_json"),
+            "charts": try list(row, "charts_json").envelopeValue,
+            "sourceReferences": try list(row, "source_references_json").envelopeValue,
             "refreshStatus": .string(try row.text("refresh_status")),
             "lastSuccessfulRunId": (try row.optionalText("last_successful_run_id")).map(JSONValue.string) ?? .null,
             "lastError": try json(row, "last_error_json"),
@@ -123,7 +130,11 @@ enum SavedAnalysesArea {
             "updatedAt": .string(try row.instant("updated_at").text),
             "definition": try json(row, "definition_json"),
             "lastResult": try json(row, "result_json"),
-        ])
+        ]
+        if fields["lastResult"] != .null {
+            fields["lastResultCurrent"] = .bool(try row.optionalInt64("result_current") == 1)
+        }
+        return .object(fields)
     }
 
     /// One saved analysis as the write flows and the proposals read it: the stored jsonb
@@ -152,23 +163,35 @@ enum SavedAnalysesArea {
                 version: Int(try row.int64("current_version")),
                 refreshMode: try row.text("refresh_mode"),
                 parameters: WireValue.parse(try row.text("parameters_json")) ?? .null,
-                charts: WireValue.parse(try row.text("charts_json")) ?? .null,
-                sourceReferences: WireValue.parse(try row.text("source_references_json")) ?? .null,
+                charts: try list(row, "charts_json"),
+                sourceReferences: try list(row, "source_references_json"),
                 definition: WireValue.parse(try row.text("definition_json")) ?? .null)
         }
     }
 
     /// `selectSaved()`: the current definition version inner-joined, the last
-    /// successful run's result left-joined.
+    /// successful run's result left-joined. `result_current` tells whether that run asked what the
+    /// current version asks: an edit or a restore keeps the older version's result, and only a new
+    /// run answers the new question. A rename, another chart or other notes ask the same.
     static let selectSaved = """
         SELECT sa.id, sa.definition_id, sa.name, sa.workspace, sa.current_version, sa.refresh_mode,
           sa.parameters_json, sa.charts_json, sa.source_references_json, sa.refresh_status,
           sa.last_successful_run_id, sa.last_error_json, sa.created_at, sa.updated_at,
-          versions.definition_json, runs.result_json
+          versions.definition_json, runs.result_json,
+          runs.definition_version = sa.current_version OR (
+            json_remove(run_versions.definition_json -> 'source', '$.visualOrigin')
+              IS json_remove(versions.definition_json -> 'source', '$.visualOrigin')
+            AND run_versions.definition_json -> 'calculations' IS versions.definition_json -> 'calculations'
+            AND \(["sqlValues", "financialPlan", "workbench", "scenarioModel", "formulaModel"].map {
+                "runs.parameters_json -> '\($0)' IS sa.parameters_json -> '\($0)'"
+            }.joined(separator: " AND "))
+          ) AS result_current
         FROM saved_analyses AS sa
         INNER JOIN saved_analysis_definition_versions AS versions
           ON versions.saved_analysis_id = sa.id AND versions.version = sa.current_version
         LEFT JOIN saved_analysis_runs AS runs ON runs.id = sa.last_successful_run_id
+        LEFT JOIN saved_analysis_definition_versions AS run_versions
+          ON run_versions.saved_analysis_id = sa.id AND run_versions.version = runs.definition_version
         """
 
     /// One saved analysis by id, or nil without a current version row.
@@ -287,13 +310,13 @@ extension SavedAnalysesArea {
         fields.workspace = try workspaceField(keys)
         fields.querySpec = try querySpecField(keys)
         try checkFieldKinds(keys)
-        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
-        fields.charts = keys["charts"]
-        fields.sourceReferences = keys["sourceReferences"]
+        fields.parameters = withFinancialPlan(given(keys, "parameters"), fields.querySpec)
+        fields.charts = given(keys, "charts")
+        fields.sourceReferences = given(keys, "sourceReferences")
         fields.refreshMode = keys["refreshMode"]?.stringValue
-        fields.formulas = keys["formulas"]
-        fields.assumptions = keys["assumptions"]
-        fields.assumptionValues = keys["assumptionValues"]
+        fields.formulas = given(keys, "formulas")
+        fields.assumptions = given(keys, "assumptions")
+        fields.assumptionValues = given(keys, "assumptionValues")
         return fields
     }
 
@@ -313,16 +336,19 @@ extension SavedAnalysesArea {
         if keys["workspace"] != nil { fields.workspace = try workspaceField(keys) }
         fields.querySpec = try querySpecField(keys)
         try checkFieldKinds(keys)
-        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
-        fields.charts = keys["charts"]
-        fields.sourceReferences = keys["sourceReferences"]
+        fields.parameters = withFinancialPlan(given(keys, "parameters"), fields.querySpec)
+        fields.charts = given(keys, "charts")
+        fields.sourceReferences = given(keys, "sourceReferences")
         fields.refreshMode = keys["refreshMode"]?.stringValue
-        fields.formulas = keys["formulas"]
-        fields.assumptions = keys["assumptions"]
-        fields.assumptionValues = keys["assumptionValues"]
+        fields.formulas = given(keys, "formulas")
+        fields.assumptions = given(keys, "assumptions")
+        fields.assumptionValues = given(keys, "assumptionValues")
         fields.expectedVersion = keys["expectedVersion"]
         return fields
     }
+
+    /// The keys of a financial report's plan that its definition does not keep.
+    static let financialPlanKeys = ["reportingCurrency", "from", "to", "symbol", "range", "costBasisMethod"]
 
     /// The financial plan keys a visual `querySpec.plan` carries, copied into
     /// `parameters.financialPlan` (whose own keys win): the stored definition keeps only the
@@ -334,7 +360,7 @@ extension SavedAnalysesArea {
             AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
         else { return parameters }
         var financial = WireObject()
-        for key in ["reportingCurrency", "from", "to", "symbol", "range", "costBasisMethod"] {
+        for key in financialPlanKeys {
             if let value = plan[key], value != .null { financial[key] = value }
         }
         guard !financial.entries.isEmpty else { return parameters }
@@ -344,9 +370,14 @@ extension SavedAnalysesArea {
         return .object(object)
     }
 
+    /// A body field, nil when it is absent or null: a null charts list is never stored.
+    private static func given(_ keys: WireObject, _ key: String) -> WireValue? {
+        keys[key].flatMap { $0 == .null ? nil : $0 }
+    }
+
     /// `savedAnalysisFieldsShape`'s kinds: a wrongly typed chart list, reference list,
     /// parameter object or formula field is refused instead of saved (Astra audit-102 #66).
-    /// Null stays absent, as the Swift routes always read it.
+    /// Null stays absent (`given`).
     private static func checkFieldKinds(_ keys: WireObject) throws {
         func check(_ key: String, _ expected: String, _ matches: (WireValue) -> Bool) throws {
             guard let value = keys[key], value != .null, !matches(value) else { return }
@@ -447,8 +478,8 @@ extension SavedAnalysesArea {
                 currentVersion: Int(try row.int64("current_version")),
                 refreshMode: try row.text("refresh_mode"),
                 parameters: try document(row, "parameters_json"),
-                charts: try document(row, "charts_json"),
-                sourceReferences: try document(row, "source_references_json"))
+                charts: try list(row, "charts_json"),
+                sourceReferences: try list(row, "source_references_json"))
         }
     }
 

@@ -2,7 +2,7 @@
 title: Settings Feature
 type: feature
 status: active
-date: 2026-12-22
+date: 2026-12-24
 updated: 2026-11-26
 tags:
   [
@@ -452,7 +452,8 @@ The **BackupSection** integrates encrypted backup restore with a **passphrase mo
 [[docs/adr/173-conditional-settings-replacement|ADR-173]] defines conditional whole-value
 replacement. Reads retain persisted baselines separately from defaults. A stale save fails with
 409; nested values are not merged, and omitted fields are removed. After any uncertain or failed
-save, reload Vision before saving that key again. Browser queues and Electron's backup/services
+save, reload Vision before saving that key again. In the Swift app a save that never reached the
+database, because a backup had closed it, does not count: the next save of that key goes through. Browser queues and Electron's backup/services
 writer advance their baselines only after acknowledged persistence. Failed preload or an offline
 local mirror does not authorize overwriting database state.
 

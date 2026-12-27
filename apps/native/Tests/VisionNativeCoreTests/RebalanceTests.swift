@@ -252,6 +252,30 @@ struct RebalanceModelTests {
         let saved = try #require(await service.writes.last?.plans.first)
         #expect(saved.cashCap == 250 && saved.cashCapCurrency == "EUR")
     }
+    /// A20-1: a saved cap is the typed one, not today's cash, and not 0 while the cash is unknown.
+    @Test(arguments: [true, false]) func savingAPlanKeepsTheTypedCap(cashIsKnown: Bool) async throws {
+        let service = try RebalanceFixtureService()
+        if !cashIsKnown { await service.failInputs() }
+        let model = RebalanceModel(service: service)
+        await model.load(route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst")!, settings: .defaults)
+        #expect(model.availableCash == (cashIsKnown ? 1000 : 0))
+        model.updateDraft { $0.cap = "5000" }
+        await model.savePlan()
+        #expect(await service.writes.last?.plans.first?.cashCap == 5000)
+    }
+    /// A20-3: an unsaved cap and reserve floor are converted with the reporting currency, and
+    /// emptied without a rate.
+    @Test func anUnsavedCapAndFloorFollowTheCurrency() async throws {
+        let model = RebalanceModel(service: try RebalanceFixtureService())
+        await model.load(
+            route: DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A20&cap=100")!,
+            settings: .defaults)
+        model.setReserveFloor("50")
+        await model.load(draft: model.draft, settings: .init(defaultCurrency: "JPY"))
+        #expect(model.draft.cap == "10000" && model.reserveFloor == "5000")
+        await model.load(draft: model.draft, settings: .init(defaultCurrency: "USD"))
+        #expect(model.draft.capEnabled && model.draft.cap.isEmpty && model.reserveFloor.isEmpty)
+    }
     @Test func editedWeightsInvalidateInFlightResultsButRenamingDoesNot() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
@@ -409,6 +433,8 @@ private actor RebalanceFixtureService: RebalanceService {
             key: "rebalance_plans", value: value, expected: .wire(.object(["exists": .bool(true), "value": value])))
     }
     func setFailure(_ value: Bool) { fails = value }
+    private var inputsFail = false
+    func failInputs() { inputsFail = true }
     func pauseCompute() { pause = "compute" }
     func pauseInputs() { pause = "inputs" }
     func pausePlans() { pause = "plans" }
@@ -432,6 +458,7 @@ private actor RebalanceFixtureService: RebalanceService {
         let kind = request.availableCash == nil ? "inputs" : "compute"
         events.append(kind)
         await waitIfPaused(kind)
+        if inputsFail { throw APIError.network("Synthetic inputs failure") }
         return .init(
             currency: request.currency,
             targetWeights: ["stocks": Decimal(string: "0.6")!, "bonds": Decimal(string: "0.4")!],

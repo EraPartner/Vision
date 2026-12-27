@@ -4,6 +4,9 @@ import Observation
 public struct HomeCategorySlice: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
+    /// The name the colour follows: the category's root, so the slice matches the dots of the
+    /// recent transactions and Statistics.
+    public let root: String
     public let count: Int
     /// The drill-down the slice opens.
     public let destination: Destination
@@ -367,27 +370,39 @@ public final class HomeModel {
         let sorted = groups.sorted {
             $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count
         }
-        var slices = sorted.prefix(5).map { id, rows in
+        let otherLabel = strings.t(.dashboardOther)
+        let uncategorisedLabel = strings.t(.txPageFieldUncategorized)
+        func capitalised(_ text: Substring) -> String { text.prefix(1) + text.dropFirst().lowercased() }
+        let shown = sorted.prefix(5).map { id, rows in
             let name = rows.first?.categoryName ?? ""
-            let detail = name.split(separator: ":", maxSplits: 1).last.map(String.init) ?? name
-            let label = String(detail.prefix(1)) + detail.dropFirst().lowercased()
+            let short = capitalised(name.split(separator: ":", maxSplits: 1).last ?? Substring(name))
+            return (id: id, rows: rows, name: name, short: short)
+        }
+        // A short name that two slices would share, or that reads as the collected rest, gets its
+        // parents in front.
+        let taken = Dictionary(
+            grouping: shown.map { $0.short } + [otherLabel, uncategorisedLabel], by: { $0.lowercased() })
+        var slices = shown.map { id, rows, name, short in
+            let parts = name.split(separator: ":")
+            let label = (taken[short.lowercased()]?.count ?? 0) > 1
+                ? parts.map(capitalised).joined(separator: " › ") : short
             return HomeCategorySlice(
-                id: String(id.rawValue), name: label, count: rows.count,
+                id: String(id.rawValue), name: label, root: parts.first.map(String.init) ?? name, count: rows.count,
                 destination: InsightsRoutes.drill(categoryIds: [id], label: name))
         }
         if !uncategorisedRows.isEmpty {
-            let label = strings.t(.txPageFieldUncategorized)
+            let label = uncategorisedLabel
             slices.append(
                 HomeCategorySlice(
-                    id: "uncategorised", name: label, count: uncategorisedRows.count,
+                    id: "uncategorised", name: label, root: label, count: uncategorisedRows.count,
                     destination: InsightsRoutes.drill(uncategorised: true, label: label)))
         }
         let others = sorted.dropFirst(5)
         if !others.isEmpty {
-            let label = strings.t(.dashboardOther)
+            let label = otherLabel
             slices.append(
                 HomeCategorySlice(
-                    id: "other", name: label, count: others.reduce(0) { $0 + $1.value.count },
+                    id: "other", name: label, root: label, count: others.reduce(0) { $0 + $1.value.count },
                     destination: InsightsRoutes.drill(categoryIds: others.map(\.key), label: label)))
         }
         return slices
@@ -486,7 +501,10 @@ public final class HomeModel {
         widgetRevision = UUID()
         widgetError = nil
         do {
-            let saved = try await service.saveHomeWidgets(widgets.json, expected: widgetBaseline)
+            let saved = try await InsightWidgetVisibility.save(
+                widgets, change: change, expected: widgetBaseline,
+                read: { try await service.homeWidgetSetting() },
+                write: { try await service.saveHomeWidgets($0, expected: $1) })
             widgetBaseline = saved.expected.json
             widgets = InsightWidgetVisibility(saved.value)
         } catch {

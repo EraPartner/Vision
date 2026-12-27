@@ -2097,14 +2097,15 @@
       "body": {
         "name": ""
       },
-      "status": 500,
+      "status": 400,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "VALIDATION_ERROR",
+          "message": "Payee name is required"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-13: an empty name is a validation error, not a server error."
     },
     {
       "operationId": "updateRecipient",
@@ -6948,11 +6949,14 @@
       "response": {
         "ok": true,
         "data": {
-          "matchCount": 0,
-          "recipientIds": [],
+          "matchCount": 1,
+          "recipientIds": [
+            2
+          ],
           "truncated": false
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-16: a case-sensitive preview matches the text as it is written."
     },
     {
       "operationId": "previewRecipientPattern",

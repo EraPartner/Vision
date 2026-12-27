@@ -7,7 +7,7 @@ struct AIChatScreenView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var connectivity = PortfolioConnectivity()
     @State private var visible = false
-    private let path = "/ai-chat"
+    private let path = AIChatScreens.path
 
     private var visitKey: String {
         DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
@@ -21,11 +21,10 @@ struct AIChatScreenView: View {
         return settings
     }
     private var pollKey: String {
-        String(visible) + "|" + String(describing: scenePhase) + "|" + String(screens.isOnline)
-            + "|" + String(screens.chat.statusPollInterval ?? -1)
+        String(visible) + "|" + String(describing: scenePhase) + "|" + String(screens.chat.statusPollInterval ?? -1)
     }
     private var canPoll: Bool {
-        visible && scenePhase == .active && screens.isOnline && isShown && !UserPresence.shared.isAway
+        visible && scenePhase == .active && isShown && !UserPresence.shared.isAway
     }
 
     /// The shell shows the chat page.
@@ -53,6 +52,7 @@ struct AIChatScreenView: View {
             .onChange(of: scenePhase, initial: true) { _, phase in screens.chat.isForeground = phase == .active }
             .onAppear {
                 visible = true
+                shell.setLeaveGuard(screens.leaveGuard)
                 connectivity.start { online in
                     guard visible else { return }
                     let reconnecting = !screens.isOnline && online
@@ -68,6 +68,7 @@ struct AIChatScreenView: View {
             .onDisappear {
                 visible = false
                 connectivity.stop()
+                shell.removeLeaveGuard(id: path)
                 if !shell.isTemporarilyCovered(path) { screens.didDisappear() }
             }
     }

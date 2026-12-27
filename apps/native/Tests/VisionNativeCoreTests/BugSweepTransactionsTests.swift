@@ -38,4 +38,37 @@ import Testing
         await model.export(.csv)
         #expect(await service.exports.map(\.includeExcluded) == [false, true])
     }
+
+    // MARK: - A01-12
+
+    /// Undo puts the deleted row back, not a copy, also when a search or a reload sent the held
+    /// delete, and while that delete is still on its way.
+    @Test func undoPutsTheRowBackAfterTheDeleteWasSent() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(3))
+        let (model, shell) = try await TxFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        model.requestDelete(try #require(model.row(2)))
+        await model.confirmDelete()
+        model.searchText = "payee"
+        await model.commitSearch()
+        #expect(await service.deleted == [2])
+        await model.clearSearch()
+        #expect(model.rows?.map(\.id) == [1, 3])
+        await model.performPendingAction()
+        #expect(model.notice?.key == "transactions.restored")
+        #expect(model.rows?.map(\.id) == [1, 2, 3])
+        #expect(await service.restored == [2])
+        #expect(await service.created.isEmpty)
+        // A delete that failed put the row back itself: nothing is left to undo.
+        await service.failDeletes(true)
+        model.requestDelete(try #require(model.row(3)))
+        await model.confirmDelete()
+        let undo = try #require(model.pendingAction)
+        await model.flushDeferredDeletes()
+        #expect(model.pendingAction == undo)
+        await model.performPendingAction()
+        #expect(model.notice?.key == "transactions.deleteFailedTitle")
+        #expect(model.rows?.map(\.id) == [1, 2, 3])
+        #expect(await service.restored == [2])
+    }
 }

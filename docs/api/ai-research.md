@@ -2,7 +2,7 @@
 title: AI Research API
 type: api
 status: active
-date: 2026-10-20
+date: 2026-12-24
 updated: 2026-10-20
 tags: [api, ai, research, jobs, documents, ollama]
 description: Recoverable AI investigations on the configured Ollama endpoint and the local research document library.
@@ -68,6 +68,17 @@ text fields. A missing file returns `400`. A field sent twice arrives as an arra
 Passage retrieval has no HTTP operation. The AI chat research tool and investigation steps call
 `searchResearchDocuments` in `apps/node-backend/src/services/aiResearchDocuments.ts` in-process
 (`hybrid` by default, `keyword` or `semantic`; at most 20 passages, default 8).
+When no passage holds every word of the query, passages with any of its content words count.
+
+A passage holds at most 1,800 characters and a document at most 512 passages; `extractionError` on a
+`ready` document says that its end is not searched. Uploading the same document again adds the
+embeddings it misses for the current model.
+
+The model writes the text of the answer against a JSON schema that Vision sends with the request.
+Vision fills in `schemaVersion`, `depth`, `language`, `evidence` and `analysisReference` itself.
+The model reads the tool results up to what its window holds, with a mark where they are cut.
+Public web search is not available in the Swift backend: a `public-web` investigation runs without
+it and says so in `missingInformation`.
 
 ## Analysis extensions
 

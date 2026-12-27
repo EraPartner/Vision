@@ -50,7 +50,7 @@ struct ResearchForecastTests {
     }
     @Test func localeInputsInvalidationAndDebounceSendOnlyTheFinalValidDraft() async throws {
         let transport = ForecastTransport()
-        let model = ResearchForecastModel(service: client(transport), debounceMilliseconds: 5)
+        let model = ResearchForecastModel(service: client(transport), cache: .stopped(), debounceMilliseconds: 5)
         await model.load()
         #expect(model.visibleForecast?.available == true)
         model.contributionText = "1.234,50"
@@ -87,14 +87,12 @@ struct ResearchForecastTests {
         model.returnSource = .blended
         model.didDisappear()
         #expect(model.contributionText.isEmpty && model.returnSource == .historical && model.blendPct == 50)
-        model.isOnline = false
-        model.isOnline = true
         for _ in 0..<20 { await Task.yield() }
         #expect(await transport.forecasts.count == 2)
     }
     @Test func lateOldForecastCannotReplaceTheCurrentWindowOrRestoreExitedDraft() async throws {
         let transport = ForecastTransport()
-        let model = ResearchForecastModel(service: client(transport), debounceMilliseconds: 0)
+        let model = ResearchForecastModel(service: client(transport), cache: .stopped(), debounceMilliseconds: 0)
         await transport.pauseNextForecast()
         let first = Task { await model.load() }
         await transport.waitForPause()

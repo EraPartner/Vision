@@ -45,6 +45,18 @@ struct NativeSettingsBackupView: View {
                     model.cancelRestoreConfirmation()
                 })
         }
+        .sheet(isPresented: $model.isClearPassphrasePresented) {
+            NativeSettingsConfirmSheet(
+                title: strings.t(.settingsBackupPassphraseClearConfirmTitle),
+                message: strings.t(.settingsBackupPassphraseClearConfirmDescription),
+                confirmLabel: strings.t(.settingsBackupPassphraseClear),
+                cancelLabel: strings.t(.commonCancel),
+                onConfirm: {
+                    model.isClearPassphrasePresented = false
+                    Task { await model.clearPassphrase() }  // lint:allow fire-and-forget-task the model posts the result
+                },
+                onCancel: { model.isClearPassphrasePresented = false })
+        }
         .sheet(
             isPresented: Binding(
                 get: { model.restorePassphrasePresented }, set: { if !$0 { model.cancelRestorePassphrase() } })
@@ -211,8 +223,9 @@ struct NativeSettingsBackupView: View {
                             Text(strings.t(.settingsBackupPassphraseSave))
                         }
                     }.buttonStyle(.visionOutline)
-                    Button(strings.t(.settingsBackupPassphraseClear)) { Task { await model.clearPassphrase() } }
+                    Button(strings.t(.settingsBackupPassphraseClear)) { model.requestClearPassphrase() }
                         .buttonStyle(NativeSettingsGhostButtonStyle())
+                        .disabled(!model.canClearPassphrase)
                 }.disabled(model.passphraseControlsDisabled)
                 if model.encryptionStatus?.secureStorageAvailable != true {
                     Text(strings.t(.settingsBackupPassphraseUnavailable)).font(.visionCaption).foregroundStyle(

@@ -32,7 +32,7 @@ struct ResearchChartBuilderTests {
         let raw = Data(
             #"{"version":2,"activeLayoutId":"saved","draft":{"range":"1y","logLeft":false,"rebase":false,"series":[],"indicators":[],"oscillator":"none","oscillatorSeriesId":null},"layouts":[{"id":"saved","name":"  Synthetic  ","state":{"range":"max","logLeft":true,"rebase":false,"series":[],"indicators":[],"oscillator":"none","oscillatorSeriesId":null},"createdAt":"created","updatedAt":"updated"}]}"#
                 .utf8)
-        let library = ResearchChartLayoutCodec.load(raw)
+        let library = try ResearchChartLayoutCodec.load(raw)
         #expect(library.activeLayout?.name == "Synthetic")
         #expect(library.activeState.range == "max")
         let encoded = try JSONDecoder().decode(TaxValue.self, from: ResearchChartLayoutCodec.save(library))
@@ -50,7 +50,7 @@ struct ResearchChartBuilderTests {
         #expect(throws: APIError.self) { try missing.validate() }
         var unknown = library.raw
         unknown["legacy"] = .bool(true)
-        #expect(ResearchChartLayoutCodec.load(try APIBody.encode(unknown)) == .empty)
+        #expect(throws: (any Error).self) { try ResearchChartLayoutCodec.load(APIBody.encode(unknown)) }
     }
     @Test func utf16LoadBoundAndUtf8WriteBoundRemainDistinctWithoutSavingChartRows() throws {
         let state = chartLargeUnicodeState()
@@ -63,7 +63,7 @@ struct ResearchChartBuilderTests {
         let bytes = try APIBody.encode(library)
         #expect(bytes.count > 250_000)
         #expect(String(decoding: bytes, as: UTF8.self).utf16.count <= 250_000)
-        #expect(ResearchChartLayoutCodec.load(bytes).layouts.count == 20)
+        #expect(try ResearchChartLayoutCodec.load(bytes).layouts.count == 20)
         #expect(throws: APIError.self) { try ResearchChartLayoutCodec.save(library) }
         #expect(throws: APIError.self) { try ResearchChartLayoutCodec.encodeShared(state) }
         #expect(!String(decoding: bytes, as: UTF8.self).contains("\"points\""))
@@ -97,7 +97,7 @@ struct ResearchChartBuilderTests {
         await model.flushStorage()
         #expect(model.state == library.draft)
         #expect(model.storageStatus == .saved)
-        #expect(ResearchChartLayoutCodec.load(store.data) == library)
+        #expect(try ResearchChartLayoutCodec.load(store.data) == library)
     }
     @Test func leaveDuringInitialReadNeverWritesOldSnapshotAndReentryReadsNewWebState() async throws {
         let old = ResearchChartBuilderLibrary(draft: chartTestState())
@@ -119,7 +119,7 @@ struct ResearchChartBuilderTests {
         await model.load(route: chartTestRoute)
         await model.flushStorage()
         #expect(model.state.range == "3mo")
-        #expect(ResearchChartLayoutCodec.load(store.data) == updated)
+        #expect(try ResearchChartLayoutCodec.load(store.data) == updated)
     }
     @Test func autosavesSerializeAndAcknowledgeOnlyLatestConcreteLibraryWithoutBlockingEdits() async throws {
         let store = ChartTestStore()
@@ -139,8 +139,8 @@ struct ResearchChartBuilderTests {
         store.releaseWrite()
         await model.flushStorage()
         #expect(store.writes.count == 3)
-        #expect(ResearchChartLayoutCodec.load(store.writes[1]).draft.range == "3mo")
-        #expect(ResearchChartLayoutCodec.load(store.data).draft.range == "6mo")
+        #expect(try ResearchChartLayoutCodec.load(store.writes[1]).draft.range == "3mo")
+        #expect(try ResearchChartLayoutCodec.load(store.data).draft.range == "6mo")
         #expect(model.storageStatus == .saved)
     }
     @Test func actualReentryReadsChangedWebLibraryBeforeAnyNewAutosave() async throws {
@@ -160,7 +160,7 @@ struct ResearchChartBuilderTests {
         #expect(store.reads == 2)
         #expect(model.state == changedByWeb.draft)
         #expect(store.writes.count == previousWrites + 1)
-        #expect(ResearchChartLayoutCodec.load(store.writes.last) == changedByWeb)
+        #expect(try ResearchChartLayoutCodec.load(store.writes.last) == changedByWeb)
     }
     @Test func saveAsRequiresAcknowledgementAndFailureKeepsConcreteDraftAndName() async throws {
         let store = ChartTestStore()
@@ -184,7 +184,7 @@ struct ResearchChartBuilderTests {
         #expect(model.activeLayout?.name == "Synthetic saved")
         #expect(model.state.range == "5y")
         #expect(model.activeLayout?.createdAt == "2026-01-01T00:00:00.000Z")
-        #expect(ResearchChartLayoutCodec.load(store.data) == model.library)
+        #expect(try ResearchChartLayoutCodec.load(store.data) == model.library)
     }
     @Test func unknownExplicitWriteAcknowledgementReadsCommittedLibraryBeforeRetrying() async throws {
         let store = ChartTestStore()
@@ -197,12 +197,12 @@ struct ResearchChartBuilderTests {
         #expect(await model.saveAs() == false)
         #expect(!model.canEdit)
         #expect(model.library.layouts.isEmpty)
-        #expect(ResearchChartLayoutCodec.load(store.data).layouts.first?.name == model.layoutName)
+        #expect(try ResearchChartLayoutCodec.load(store.data).layouts.first?.name == model.layoutName)
         store.writeSucceeds = true
         await model.retryStorageLoad()
         await model.flushStorage()
         #expect(model.activeLayout?.name == "Committed without acknowledgement")
-        #expect(ResearchChartLayoutCodec.load(store.data).layouts.count == 1)
+        #expect(try ResearchChartLayoutCodec.load(store.data).layouts.count == 1)
     }
     @Test func saveAcknowledgementAfterLeavingCannotRestoreOldPageOrClearNewDialog() async throws {
         let store = ChartTestStore()
@@ -221,7 +221,7 @@ struct ResearchChartBuilderTests {
         #expect(model.library.layouts.isEmpty)
         #expect(model.layoutName == "New dialog")
         #expect(model.isSaveDialogPresented)
-        #expect(ResearchChartLayoutCodec.load(store.data).layouts.first?.name == "Saved before leave")
+        #expect(try ResearchChartLayoutCodec.load(store.data).layouts.first?.name == "Saved before leave")
         await model.load(route: chartTestRoute)
         #expect(model.activeLayout?.name == "Saved before leave")
     }
@@ -265,7 +265,7 @@ struct ResearchChartBuilderTests {
         model.didDisappear()
         #expect(!model.isStorageLoaded)
         #expect(await center.consumeUndo())
-        #expect(ResearchChartLayoutCodec.load(store.data) == previous)
+        #expect(try ResearchChartLayoutCodec.load(store.data) == previous)
         #expect(!model.isStorageLoaded)
         #expect(await center.consumeUndo() == false)
     }
@@ -289,7 +289,7 @@ struct ResearchChartBuilderTests {
             let writes = store.writes.count
             #expect(await center.consumeUndo())
             #expect(store.writes.count == writes)
-            #expect(ResearchChartLayoutCodec.load(store.data) == external)
+            #expect(try ResearchChartLayoutCodec.load(store.data) == external)
             #expect(!center.hasUndo)
         }
     }
@@ -419,6 +419,19 @@ struct ResearchChartBuilderTests {
         model.didDisappear()
         await model.load(route: chartTestRoute)
         #expect(await transport.chartReads == 2)
+    }
+    /// A24-4: a chart setting over loaded prices needs no internet.
+    @Test func aLoadedChartFollowsItsSettingsOffline() async throws {
+        let transport = ChartTestTransport()
+        let store = ChartTestStore(data: try ResearchChartLayoutCodec.save(.init(draft: chartTestState())))
+        let model = chartTestModel(transport, store: store)
+        await model.load(route: chartTestRoute)
+        #expect(model.presentation != nil)
+        model.isOnline = false
+        model.state.rebase = true
+        await model.loadSeries()
+        #expect(model.presentation != nil)
+        model.didDisappear()
     }
     @Test func reconnectLoadsCurrentScopeAfterOfflineEntryWithoutStartingHiddenProviderReads() async throws {
         let transport = ChartTestTransport()

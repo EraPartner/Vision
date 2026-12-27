@@ -47,6 +47,8 @@ public final class AnalysisMonitorsModel {
         newDraft.kind == .threshold
             ? eligibleAnalyses.contains { $0.id == newDraft.savedAnalysisId } : newDraft.dossierId != nil
     }
+    /// The shown rule has changes that were not saved.
+    public var hasUnsavedEdit: Bool { editDirty }
     public var unreadCount: Int? { notifications?.unreadCount }
     @ObservationIgnored public var didMutate: (@MainActor () async -> Void)?
     @ObservationIgnored public var unreadDidChange: (@MainActor (Int) -> Void)?
@@ -56,9 +58,17 @@ public final class AnalysisMonitorsModel {
     @ObservationIgnored private var editRevision: String?
     @ObservationIgnored private var editDirty = false
     @ObservationIgnored private var noticeID = 0
+    @ObservationIgnored private var numberFormat: NumberFormat = .us
     private enum Lane: Hashable { case rules, analyses, dossiers, observations, notifications }
 
     public init(service: any AnalysisMonitorsService) { self.service = service }
+    /// The format the thresholds are typed and shown in.
+    public func configure(numberFormat: NumberFormat) {
+        guard numberFormat != self.numberFormat else { return }
+        self.numberFormat = numberFormat
+        newDraft.convert(to: numberFormat)
+        editDraft?.convert(to: numberFormat)
+    }
     public func invalidate() {
         for lane in [Lane.rules, .analyses, .dossiers, .observations, .notifications] { revisions[lane] = UUID() }
         loaded = []
@@ -217,7 +227,7 @@ public final class AnalysisMonitorsModel {
     }
     public func chooseKind(_ kind: AnalysisMonitorKind) {
         guard !isBusy else { return }
-        newDraft = AnalysisMonitorDraft()
+        newDraft = AnalysisMonitorDraft(numberFormat: numberFormat)
         newDraft.kind = kind
         validation = nil
     }
@@ -248,14 +258,14 @@ public final class AnalysisMonitorsModel {
         }
         await perform {
             let created = try await service.monitorCreate(input)
-            newDraft = AnalysisMonitorDraft()
+            newDraft = AnalysisMonitorDraft(numberFormat: numberFormat)
             rulesOffset = 0
             selectedId = created.id
             observationOffset = 0
             observations = nil
             observationsError = nil
             editDirty = false
-            editDraft = AnalysisMonitorDraft(rule: created)
+            editDraft = AnalysisMonitorDraft(rule: created, numberFormat: numberFormat)
             editRevision = created.id.rawValue + ":" + created.updatedAt
             publish("monitors.created")
         }
@@ -273,7 +283,7 @@ public final class AnalysisMonitorsModel {
             let saved = try await service.monitorUpdate(id: rule.id, patch: payload)
             if selectedId == rule.id {
                 editDirty = false
-                editDraft = AnalysisMonitorDraft(rule: saved)
+                editDraft = AnalysisMonitorDraft(rule: saved, numberFormat: numberFormat)
                 editRevision = saved.id.rawValue + ":" + saved.updatedAt
             }
             publish("monitors.saved")
@@ -289,7 +299,7 @@ public final class AnalysisMonitorsModel {
                 if editDirty {
                     editDraft?.enabled = updated.enabled
                 } else {
-                    editDraft = AnalysisMonitorDraft(rule: updated)
+                    editDraft = AnalysisMonitorDraft(rule: updated, numberFormat: numberFormat)
                 }
                 editRevision = updated.id.rawValue + ":" + updated.updatedAt
             }
@@ -360,7 +370,7 @@ public final class AnalysisMonitorsModel {
         if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             invalid = .title
         } else if draft.kind == .threshold
-            && (!AnalysisMonitorDraft.exactDecimal(draft.threshold) || (!edit && !newColumns.contains(draft.fieldId)))
+            && (!AnalysisMonitorDraft.exactDecimal(draft.thresholdValue) || (!edit && !newColumns.contains(draft.fieldId)))
         {
             invalid = .threshold
         } else if draft.kind == .evidence && !edit && draft.dossierId == nil {
@@ -383,7 +393,7 @@ public final class AnalysisMonitorsModel {
         }
         let revision = rule.id.rawValue + ":" + rule.updatedAt
         guard revision != editRevision, !editDirty else { return }
-        editDraft = AnalysisMonitorDraft(rule: rule)
+        editDraft = AnalysisMonitorDraft(rule: rule, numberFormat: numberFormat)
         editRevision = revision
     }
     private func clearAction() {

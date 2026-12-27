@@ -82,16 +82,40 @@ public struct ImportFile: Sendable, Identifiable, Equatable {
         mimeType == "text/csv" || name.lowercased().hasSuffix(".csv")
     }
 
-    /// Reads a file the user picked or dropped. `nil` for a folder, an unreadable file or one
-    /// above `CSVHandoff.maximumBytes`.
-    public static func read(_ url: URL) async -> ImportFile? {
+    /// Why a picked or dropped file cannot be used.
+    public enum ReadFailure: Error, Equatable, Sendable {
+        /// A folder, or a file that is gone or may not be opened.
+        case unreadable
+        /// Larger than `CSVHandoff.maximumBytes`.
+        case tooLarge
+
+        public var messageKey: String {
+            switch self {
+            case .unreadable: "importPage.toast.fileUnreadable"
+            case .tooLarge: "importPage.toast.fileTooLarge"
+            }
+        }
+        public var messageValues: [String: String] {
+            switch self {
+            case .unreadable: [:]
+            case .tooLarge: ["limit": String(CSVHandoff.maximumBytes / (1024 * 1024))]
+            }
+        }
+    }
+
+    /// Reads a file the user picked or dropped.
+    public static func read(_ url: URL) async -> Result<ImportFile, ReadFailure> {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentTypeKey])
-        guard values?.isRegularFile == true, let size = values?.fileSize, size <= CSVHandoff.maximumBytes,
-            let data = try? Data(contentsOf: url)
-        else { return nil }
-        return ImportFile(name: url.lastPathComponent, data: data, mimeType: values?.contentType?.preferredMIMEType)
+        guard values?.isRegularFile == true, let size = values?.fileSize else {
+            return .failure(.unreadable)
+        }
+        guard size <= CSVHandoff.maximumBytes else { return .failure(.tooLarge) }
+        // The reason goes to the user as a notice; the system's error text adds nothing they can use.
+        guard let data = try? Data(contentsOf: url) else { return .failure(.unreadable) }
+        return .success(
+            ImportFile(name: url.lastPathComponent, data: data, mimeType: values?.contentType?.preferredMIMEType))
     }
 }
 

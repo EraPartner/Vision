@@ -322,7 +322,8 @@ import VisionNativeCore
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
         let fetcher = StubFetcher(stubs: corpus.fetch ?? [:])
-        let backend = InProcessBackend.live(.init(database: database, fetcher: fetcher))
+        let services = InProcessBackend.AppDependencies(database: database, fetcher: fetcher)
+        let backend = InProcessBackend.live(services)
         let transport = RoutingAPITransport(backend: backend)
         let seedTimes = seedTimestamps(corpus.seed)
         // The bodies go out as `JSON.stringify` wrote them: key order decides issue order.
@@ -379,6 +380,8 @@ import VisionNativeCore
             }
             #expect(matched.0.operationId == expectedOperationId, "\(label)")
             let response = try await transport.send(request)
+            // The recorder read an investigation only once its background run had finished.
+            await services.investigations.finishRuns()
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
             } else if response.status != step.status, response.status >= 400 {

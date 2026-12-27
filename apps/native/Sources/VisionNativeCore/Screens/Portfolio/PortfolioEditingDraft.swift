@@ -168,6 +168,8 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
     public var symbol = ""
     public var currency: CurrencyCode
     public var currentPrice = ""
+    /// The edited investment had a price, so an emptied field takes it away.
+    private var hadPrice = false
     public var interestRate = ""
     public var maturityDate = ""
     public var location = ""
@@ -217,6 +219,7 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
         // A quote belongs to the raw investment currency. A display-converted summary price
         // cannot be relabelled with that currency in an editor.
         currentPrice = LocaleNumber.editable(investment.currentPrice, format: settings.numberFormat)
+        hadPrice = !currentPrice.isEmpty
         interestRate = LocaleNumber.editable(investment.interestRate, format: settings.numberFormat)
         maturityDate = String((investment.maturityDate ?? "").prefix(10))
         location = investment.location ?? ""
@@ -259,8 +262,12 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
         if !symbol.isEmpty, !isEditing || PortfolioAssetKinds.unitBased(assetClass) {
             fields["symbol"] = .string(isEditing ? symbol.uppercased() : symbol)
         }
-        if provider.provider == .manual, PortfolioAssetKinds.unitBased(assetClass), !currentPrice.isEmpty {
-            fields["current_price"] = .number(try Self.numeric(currentPrice, field: "currentPrice", format: format))
+        if provider.provider == .manual, PortfolioAssetKinds.unitBased(assetClass) {
+            if !currentPrice.isEmpty {
+                fields["current_price"] = .number(try Self.numeric(currentPrice, field: "currentPrice", format: format))
+            } else if hadPrice {
+                fields["current_price"] = .null
+            }
         }
         // An edit sends an emptied field as `null`, so a wrong rate, date or note can be taken away.
         func send(_ key: String, _ value: PortfolioWriteValue?) {

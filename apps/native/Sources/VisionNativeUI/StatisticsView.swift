@@ -174,6 +174,7 @@ public struct StatisticsView: View {
             }
         }
         .onChange(of: model.recipientQuery) { _, _ in model.recipientVisibleCount = settings.defaultPageSize }
+        .onChange(of: TableValueDisplay(settings), initial: true) { _, display in model.tableDisplay = display }
     }
 
     @ViewBuilder private var content: some View {
@@ -614,8 +615,7 @@ public struct StatisticsView: View {
                             period: period, name: strings.t(.statsPageTotal))
                     }
                     pivotCell(
-                        model.pivotGrandTotal, ids: [], period: nil,
-                        name: strings.t(.statsPageTotal), toTransactions: true)
+                        model.pivotGrandTotal, ids: [], period: nil, name: strings.t(.statsPageTotal))
                 }.font(.headline)
             }
         }
@@ -674,8 +674,7 @@ public struct StatisticsView: View {
         }
     }
     private func pivotCell(
-        _ value: Decimal, ids: [CategoryID], period: String?, name: String, uncategorised: Bool = false,
-        toTransactions: Bool = false
+        _ value: Decimal, ids: [CategoryID], period: String?, name: String, uncategorised: Bool = false
     ) -> some View {
         Group {
             if isPrinting {
@@ -692,11 +691,8 @@ public struct StatisticsView: View {
                 // link green, so a negative net reads as a loss.
                 Button {
                     shell.navigate(
-                        to: toTransactions
-                            ? .transactions(.init())
-                            : model.pivotDrill(
-                                categoryIds: ids, period: period, label: name, uncategorised: uncategorised
-                            ))
+                        to: model.pivotDrill(
+                            categoryIds: ids, period: period, label: name, uncategorised: uncategorised))
                 } label: {
                     Text(money(value))
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -768,7 +764,7 @@ public struct StatisticsView: View {
             .bodyMaxHeight(700)
             // A double click opens the payee's transactions, as the pivot cells drill into theirs.
             .rowDoubleClicked { row in
-                shell.navigate(to: InsightsRoutes.drill(recipientId: row.recipientId, label: row.name))
+                shell.navigate(to: model.recipientDrill(row.recipientId, label: row.name))
             }
         }
     }
@@ -1123,7 +1119,7 @@ public struct StatisticsView: View {
                             model.flowYear = value
                             Task { await model.loadFlow() }
                         }),
-                    options: flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
+                    options: model.flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
                     accessibilityLabel: strings.t(.statisticsSelectYear)
                 ).frame(width: 110)
             }
@@ -1199,11 +1195,6 @@ public struct StatisticsView: View {
         )
     }
 
-    private var flowYears: [Int] {
-        Array(
-            Set((model.filtered?.years.map(\.year) ?? []) + [PlannedDates.local.component(.year, from: Date())])
-        ).sorted(by: >)
-    }
     @ViewBuilder private func yearPicker(_ binding: Binding<Int?>, width: CGFloat = 140) -> some View {
         if isPrinting {
             Text(binding.wrappedValue.map(String.init) ?? strings.t(.statsPageAllYears))
@@ -1220,9 +1211,8 @@ public struct StatisticsView: View {
     /// The select's tag for "All years": a year is never 0, and the bound year is nil for it.
     private static let allYearsTag = 0
     private var yearOptions: [VisionSelectOption<Int>] {
-        let years = (model.unfiltered?.years.map(\.year) ?? []).sorted(by: >)
         var options = [VisionSelectOption(value: Self.allYearsTag, title: strings.t(.statsPageAllYears))]
-        options += years.map { VisionSelectOption(value: $0, title: String($0)) }
+        options += model.offeredYears.map { VisionSelectOption(value: $0, title: String($0)) }
         return options
     }
     @ViewBuilder private func horizontalContent<Content: View>(@ViewBuilder content: () -> Content) -> some View {

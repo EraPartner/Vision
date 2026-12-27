@@ -204,7 +204,7 @@ enum AttachmentsArea {
     static func verifyAttachmentContent(bytes: Data, filename: String) throws -> String {
         guard let sniffed = sniffMime(bytes) else {
             throw BackendHTTPError.validation(
-                "Unsupported or unrecognised file content. Allowed: PNG, JPEG, GIF, WEBP, PDF.")
+                "Unsupported or unrecognised file content. Allowed: PNG, JPEG, HEIC, TIFF, GIF, WEBP, PDF.")
         }
         guard sniffed.hasPrefix("image/") || sniffed == "application/pdf" else {  // lint:allow string-literal-compare the allowed MIME kinds, as the service filter reads them
             throw BackendHTTPError.validation(
@@ -215,7 +215,8 @@ enum AttachmentsArea {
         // An unrecognised extension is a mismatch, not a free pass; a missing one stays allowed.
         if !ext.isEmpty && expected == nil {
             throw BackendHTTPError.validation(
-                "Unsupported file extension \(ext). Allowed: .png, .jpg, .jpeg, .gif, .webp, .pdf.")
+                "Unsupported file extension \(ext). Allowed: .png, .jpg, .jpeg, .heic, .heif, .tif, .tiff, "
+                    + ".gif, .webp, .pdf.")
         }
         if let expected, expected != sniffed {
             throw BackendHTTPError.validation(
@@ -224,7 +225,11 @@ enum AttachmentsArea {
         return sniffed
     }
 
-    /// `sniffMime` (`lib/fileSniff.ts`): the magic-byte signatures.
+    /// The brands of an HEIC or HEIF photo, after `ftyp`. An iPhone writes `heic`.
+    static let heicBrands = ["heic", "heix", "heim", "heis", "mif1", "msf1"].map { Data($0.utf8) }
+
+    /// `sniffMime` (`lib/fileSniff.ts`): the magic-byte signatures. Swift adds HEIC and TIFF, which
+    /// macOS shows as any other photo.
     static func sniffMime(_ bytes: Data) -> String? {
         let png = Data([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
         let jpeg = Data([0xff, 0xd8, 0xff])
@@ -241,6 +246,12 @@ enum AttachmentsArea {
                 return "image/webp"
             }
             if bytes.prefix(pdf.count) == pdf { return "application/pdf" }
+            if bytes.dropFirst(4).prefix(4) == Data("ftyp".utf8), heicBrands.contains(Data(bytes.dropFirst(8).prefix(4))) {
+                return "image/heic"
+            }
+            if bytes.prefix(4) == Data([0x49, 0x49, 0x2a, 0x00]) || bytes.prefix(4) == Data([0x4d, 0x4d, 0x00, 0x2a]) {
+                return "image/tiff"
+            }
         }
         return nil
     }
@@ -252,6 +263,8 @@ enum AttachmentsArea {
         case ".jpg", ".jpeg": return "image/jpeg"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
         case ".gif": return "image/gif"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
         case ".webp": return "image/webp"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
+        case ".heic", ".heif": return "image/heic"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
+        case ".tif", ".tiff": return "image/tiff"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
         case ".pdf": return "application/pdf"  // lint:allow string-literal-compare the canonical MIME of an allowed extension
         default: return nil
         }
