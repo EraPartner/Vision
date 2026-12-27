@@ -69,6 +69,7 @@ Never print the passphrase. A build signed with a team id (`VISION_NATIVE_TEAM_I
 | `INVALID_PASSPHRASE`                | Encrypted backup authentication failed            | Re-enter the passphrase; do not modify the bundle                                                                                             |
 | `BUNDLE_SCHEMA_NEWER`               | Backup was created by a newer schema              | Upgrade Vision before restoring                                                                                                               |
 | `BACKUP_FORMAT_UNSUPPORTED`         | Backup uses an older backup format                | Vision 2.0 backups: convert with the transition script at commit `dd4cc71` (`--to-backup <new.visionbak>`)                                    |
+| `BACKUP_DATABASE_IN_USE`            | The database file has changes beside it (`-wal` or `-journal`) that are not saved into it yet | Open the app it belongs to, create a backup there and restore that backup |
 | `PRE_MIGRATION_BACKUP_FAILED`       | The copy before a migration could not be written or failed its integrity check | Free disk space or fix permissions in `database/`, then start Vision again; if the message names `integrity_check` or foreign key violations, restore a verified backup. Nothing was migrated |
 | `APP_ERROR`                         | Sanitized backend failure                         | Correlate the request ID with structured logs                                                                                                 |
 

@@ -70,6 +70,11 @@ database is ready.
 3. Check your accounts and balances, then keep the backup. The old app and its data stay as they
    are; remove them only when you no longer need them.
 
+The backup holds your accounts, transactions, attachments and settings, and the provider keys you
+saved in the app. Set these again in Vision Native: the backup folder and schedule, a saved backup
+passphrase, and keys you wrote into `runtime.env` by hand. Restore the `.visionbak` file, not the old
+app's `vision.sqlite3`: that file has no attachments.
+
 Vision 2.0 kept its data in PostgreSQL, and its backups are refused. Convert one first with
 `bun run transition:v2 -- <backup file> --to-backup <new file>` from a checkout of commit
 `dd4cc71` (https://github.com/EraPartner/Vision/tree/dd4cc71).

@@ -627,6 +627,14 @@ public actor BackupService: Sendable {
                 "BACKUP_UNRECOGNIZED",
                 "This file is not a Vision backup. Choose a .visionbak backup or a Vision SQLite database file.")
         }
+        // SQLite keeps the newest changes beside the file while an app has it open, or after a crash.
+        // Only the file itself is copied, so those changes would be missing without a word.
+        guard !["-wal", "-journal"].contains(where: { (BackupFiles.size(restoreSource + $0) ?? 0) > 0 }) else {
+            throw NativeRuntimeError(
+                "BACKUP_DATABASE_IN_USE",
+                "This database file has changes that are not saved into it yet, so restoring it would lose them. "
+                    + "Open the app it belongs to, create a backup there and restore that backup.")
+        }
         let runtime = try await requireRuntime()
         if let header = try? DatabaseStatistics.parseHeader(
             try fileSystem.readHead(restoreSource, length: DatabaseStatistics.headerBytes))
