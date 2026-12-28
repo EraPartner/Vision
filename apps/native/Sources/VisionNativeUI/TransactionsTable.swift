@@ -24,6 +24,10 @@ struct TransactionsTableCard: View {
     @State private var suggestionsOpen = false
     /// The row the list is asked to scroll to.
     @State private var scrollRequest: TransactionScrollRequest?
+    /// The row that had the keyboard last. It and its neighbours keep their controls, so that the
+    /// arrow keys find a row to go to.
+    @State private var keyboardRow: TransactionID?
+    @State private var liveRows = LiveRows<TransactionID>()
     @State private var suggestions = TransactionSearchSuggestions(thisYear: 2026)
     @FocusState private var searchFocused: Bool
     @FocusState private var focusedRow: TransactionID?
@@ -33,6 +37,7 @@ struct TransactionsTableCard: View {
     @FocusState private var focusedSort: TransactionColumn?
     @FocusState private var selectAllFocused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityEnabled) private var isAssisted
 
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
@@ -135,6 +140,7 @@ struct TransactionsTableCard: View {
         .onChange(of: model.columnResets) { widths.reset() }
         .onChange(of: focusedRow) { _, id in
             guard let id else { return }
+            keyboardRow = id
             model.rowFocused(id)
         }
     }
@@ -152,15 +158,28 @@ struct TransactionsTableCard: View {
     /// Focus on a row that may not be drawn yet (Home, End, Page Up and Page Down): the list has to
     /// scroll to it first, because a lazy stack has no view to focus until then.
     private func moveFocus(to id: TransactionID) {
+        keyboardRow = id
         focusedRow = id
-        // lint:allow fire-and-forget-task ends after one 60 ms wait
+        // lint:allow fire-and-forget-task ends after two short waits
         Task { @MainActor in
+            await Task.yield()
+            guard focusedRow != id else { return }
+            // A row on screen that had no controls gets them with the next frame.
+            try? await Task.sleep(for: .milliseconds(20))
+            guard keyboardRow == id else { return }
+            focusedRow = id
             await Task.yield()
             guard focusedRow != id else { return }
             scrollTo(id)
             try? await Task.sleep(for: .milliseconds(60))
             focusedRow = id
         }
+    }
+
+    /// The rows the keyboard can go to next: the one that has it, or the first row, and those beside it.
+    static func keyboardRows(around id: TransactionID?, in rows: [TransactionRow]) -> Set<TransactionID> {
+        let index = id.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
+        return Set(rows[max(0, index - 1)..<min(rows.count, index + 2)].map(\.id))
     }
 
     private func scrollTo(_ id: TransactionID) {
@@ -532,6 +551,7 @@ struct TransactionsTableCard: View {
             let selectedId = model.selectedId
             let editingId = model.rowEditor?.id
             let selection = model.selection
+            let reachable = Self.keyboardRows(around: keyboardRow, in: rows)
             // `VirtualDataTable maxHeight={720}`: the header and search row stay put and the rows
             // scroll inside the card, drawn lazily; drawn rows near the end load the next page.
             TransactionScroll(request: scrollRequest, topRowChanged: { model.scrollAnchor = $0 }) {
@@ -543,7 +563,8 @@ struct TransactionsTableCard: View {
                                 model: model, shell: shell, row: row, columns: columns, compact: isCompact,
                                 widths: fitted, labels: labels, accountNames: accountNames,
                                 isSelected: selectedId == row.id, isEditing: editingId == row.id,
-                                checked: selection.contains(row.id), focusedRow: $focusedRow, moveFocus: moveFocus
+                                checked: selection.contains(row.id), isReachable: reachable.contains(row.id),
+                                isAssisted: isAssisted, liveRows: liveRows, focusedRow: $focusedRow, moveFocus: moveFocus
                             )
                             .equatable()
                             Divider()
@@ -553,6 +574,10 @@ struct TransactionsTableCard: View {
                     }
                 }
                 .scrollTargetLayout()
+                .clicksWaitingRows(liveRows) { id in
+                    TransactionRowView.click(id, in: model)
+                    moveFocus(to: id)
+                }
             }
             .task {
                 // Set after the first layout pass: a lazy stack ignores a position set in
@@ -737,9 +762,13 @@ struct TransactionRowView: View, Equatable {
     let isSelected: Bool
     let isEditing: Bool
     let checked: Bool
+    /// The keyboard is on this row or can come to it.
+    let isReachable: Bool
+    /// An assistive technology is on: every row has its controls and its description.
+    let isAssisted: Bool
+    let liveRows: LiveRows<TransactionID>
     var focusedRow: FocusState<TransactionID?>.Binding
-    /// Whether the pointer is over the row. Only the Edit button reads it.
-    @State private var pointer = HoverFlag()
+    @State private var pointer = LiveRow()
     /// Scrolls to a row and focuses it.
     let moveFocus: (TransactionID) -> Void
     @Environment(\.visionTheme) private var theme
@@ -752,39 +781,123 @@ struct TransactionRowView: View, Equatable {
         lhs.row == rhs.row && lhs.columns == rhs.columns && lhs.compact == rhs.compact
             && lhs.widths == rhs.widths && lhs.labels == rhs.labels && lhs.accountNames == rhs.accountNames
             && lhs.isSelected == rhs.isSelected && lhs.isEditing == rhs.isEditing && lhs.checked == rhs.checked
+            && lhs.isReachable == rhs.isReachable && lhs.isAssisted == rhs.isAssisted
     }
 
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
 
     var body: some View {
-        // The label formats the date and amount; it serves the row, its box and its Edit button.
-        // The date and amount are formatted once here and shared by the cells and the label.
+        // The date is formatted once here and shared by the cells and the label.
         let dateText = VisionFormat.appDate(row.date, format: settings.dateFormat)
-        let amountLabel = MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings, signed: false)
-        let rowLabel = row.accessibilityLabel(labels, dateText: dateText, amountText: amountLabel)
+        Group {
+            if isEditing || isAssisted {
+                complete(dateText: dateText)
+            } else {
+                light(dateText: dateText)
+            }
+        }
+        .liveRow(pointer, id: row.id, in: liveRows)
+        .opacity(row.isActive ? 1 : 0.74)
+        .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
+        .task { await model.rowAppeared(row.id) }
+    }
+
+    /// The row with everything in it: while it is edited, and for assistive technologies.
+    private func complete(dateText: String) -> some View {
+        // The label serves the row, its box and its Edit button.
+        let label = label(dateText: dateText)
         return HStack(spacing: 0) {
-            checkbox(label: rowLabel)
+            checkbox(label: label)
                 .frame(width: TransactionsTableCard.selectWidth, alignment: .leading)
-            // The focusable part stops before the box and the Edit button: the web row selects on
-            // its own focus only (`event.target === event.currentTarget`), so a click on a control
-            // never focuses, and so never selects, the row. Before, the pencil's mouse-down
-            // focused the row, which opened the inspector and swallowed the click.
-            HStack(spacing: 0) {
-                if compact {
-                    summaryCell(dateText: dateText)
-                        .padding(.trailing, 8)
-                        .frame(minWidth: TransactionsTableCard.summaryWidth, maxWidth: .infinity, alignment: .leading)
-                }
-                ForEach(columns, id: \.self) { column in
-                    cell(column, dateText: dateText)
-                        .padding(.trailing, 8)
-                        .frame(width: column == .category ? nil : width(column), alignment: alignment(column))
-                        .frame(
-                            minWidth: column == .category ? width(column) : nil,
-                            maxWidth: column == .category ? .infinity : nil, alignment: alignment(column))
+            keyboardArea { cells(dateText: dateText) }
+            editCell(label: label)
+                .frame(width: TransactionsTableCard.editWidth, alignment: .center)
+        }
+        .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
+        .modifier(gestures)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { if !isEditing { model.select(row.id) } }
+    }
+
+    /// The row as text and pictures. Its controls lie over them while the pointer or the keyboard is
+    /// on the row; a scroll builds rows without them.
+    private func light(dateText: String) -> some View {
+        let isHeld = isSelected || isReachable
+        return HStack(spacing: 0) {
+            WhileLive(row: pointer, always: isHeld) {
+                Color.clear
+            } picture: {
+                checkboxPicture
+            }
+            .frame(width: TransactionsTableCard.selectWidth, alignment: .leading)
+            cells(dateText: dateText)
+            WhileLive(row: pointer, always: isHeld) {
+                Color.clear
+            } picture: {
+                VisionIconPicture(symbol: "pencil", size: .iconXs).opacity(TransactionEditButton.restingOpacity)
+            }
+            .frame(width: TransactionsTableCard.editWidth, alignment: .center)
+        }
+        .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
+        .overlay {
+            WhileLive(row: pointer, always: isHeld) {
+                controls(dateText: dateText)
+            } picture: {
+                EmptyView()
+            }
+        }
+    }
+
+    /// The controls of a light row, laid out as the row under them.
+    private func controls(dateText: String) -> some View {
+        let label = label(dateText: dateText)
+        return HStack(spacing: 0) {
+            checkbox(label: label)
+                .frame(width: TransactionsTableCard.selectWidth, alignment: .leading)
+            keyboardArea {
+                HStack(spacing: 0) {
+                    if compact {
+                        Color.clear.frame(minWidth: TransactionsTableCard.summaryWidth, maxWidth: .infinity)
+                    }
+                    ForEach(columns, id: \.self) { column in
+                        control(column)
+                            .padding(.trailing, 8)
+                            .modifier(TransactionCellFrame(column: column, width: width(column)))
+                    }
                 }
             }
+            editCell(label: label)
+                .frame(width: TransactionsTableCard.editWidth, alignment: .center)
+        }
+        .padding(.horizontal, 16)
+        .contentShape(Rectangle())
+        .modifier(gestures)
+    }
+
+    private func cells(dateText: String) -> some View {
+        HStack(spacing: 0) {
+            if compact {
+                summaryCell(dateText: dateText)
+                    .padding(.trailing, 8)
+                    .frame(minWidth: TransactionsTableCard.summaryWidth, maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(columns, id: \.self) { column in
+                cell(column, dateText: dateText)
+                    .padding(.trailing, 8)
+                    .modifier(TransactionCellFrame(column: column, width: width(column)))
+            }
+        }
+    }
+
+    /// The focusable part stops before the box and the Edit button: the web row selects on its own
+    /// focus only (`event.target === event.currentTarget`), so a click on a control never focuses,
+    /// and so never selects, the row. Before, the pencil's mouse-down focused the row, which opened
+    /// the inspector and swallowed the click.
+    private func keyboardArea<Cells: View>(@ViewBuilder _ cells: () -> Cells) -> some View {
+        cells()
             .contentShape(Rectangle())
             // The system ring is off (it outlined the cells, not the row); this draws the
             // keyboard focus when no selection fill shows it, e.g. after the inspector closes
@@ -798,36 +911,16 @@ struct TransactionRowView: View, Equatable {
                 if let next = model.handleRowKey(key, from: row.id) { moveFocus(next) }
                 return .handled
             }
-            editCell(label: rowLabel)
-                .frame(width: TransactionsTableCard.editWidth, alignment: .center)
-        }
-        .padding(.horizontal, 16)
-        // Let wrapped notes and inline editors increase the row height when needed.
-        .frame(minHeight: compact ? 84 : 57)
-        .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
-        // `TableRow`'s quiet hover band, under the selection fill so a hovered selected row reads
-        // a shade stronger than a selected one.
-        .rowHoverBand()
-        .contentShape(Rectangle())
-        .opacity(row.isActive ? 1 : 0.74)
-        .onHover { inside in
-            if pointer.inside != inside { pointer.inside = inside }
-        }
-        .onTapGesture(count: 2) {
-            guard !isEditing else { return }
-            model.startEditing(row)
-        }
-        .onTapGesture {
-            click()
-        }
-        .contextMenu { contextMenu }
-        .modifier(TransactionRowDrag(isOn: !isEditing, drag: drag))
-        .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
-        .task { await model.rowAppeared(row.id) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(rowLabel)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityAction { if !isEditing { model.select(row.id) } }
+    }
+
+    private var gestures: TransactionRowGestures<some View> {
+        TransactionRowGestures(
+            isEditing: isEditing, edit: { model.startEditing(row) }, click: { Self.click(row.id, in: model) }, drag: drag, menu: contextMenu)
+    }
+
+    private func label(dateText: String) -> String {
+        let amount = MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings, signed: false)
+        return row.accessibilityLabel(labels, dateText: dateText, amountText: amount)
     }
 
     static func rowKey(_ key: SwiftUI.KeyEquivalent, modifiers: SwiftUI.EventModifiers) -> TransactionRowKey? {
@@ -846,15 +939,15 @@ struct TransactionRowView: View, Equatable {
 
     /// A click selects the row for the inspector; Command toggles its box and Shift extends
     /// the box selection from the last toggled row.
-    private func click() {
-        guard !isEditing else { return }
+    static func click(_ id: TransactionID, in model: TransactionsModel) {
+        guard model.rowEditor?.id != id else { return }
         let flags = NSEvent.modifierFlags
         if flags.contains(.shift) {
-            model.extendSelection(to: row.id)
+            model.extendSelection(to: id)
         } else if flags.contains(.command) {
-            model.toggleSelection(row.id)
+            model.toggleSelection(id)
         } else {
-            model.select(row.id)
+            model.select(id)
         }
     }
 
@@ -871,19 +964,16 @@ struct TransactionRowView: View, Equatable {
         widths[column.rawValue] ?? CGFloat(column.width)
     }
 
-    private func alignment(_ column: TransactionColumn) -> Alignment {
-        switch column {
-        case .amount, .runningBalance: return .trailing
-        case .date, .recipient, .category, .bank, .tags, .currency, .isActive: return .leading
-        }
+    private var checkboxPicture: some View {
+        Image(systemName: checked ? "checkmark.square.fill" : "square")
+            .foregroundStyle(checked ? theme.primary : theme.tertiaryLabel)
     }
 
     private func checkbox(label: String) -> some View {
         Button {
             model.toggleSelection(row.id)
         } label: {
-            Image(systemName: checked ? "checkmark.square.fill" : "square")
-                .foregroundStyle(checked ? theme.primary : theme.tertiaryLabel)
+            checkboxPicture
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("\(strings.t(.ariaSelectTransaction)): \(label)")
@@ -915,11 +1005,36 @@ struct TransactionRowView: View, Equatable {
                     .foregroundStyle(theme.secondaryLabel)
                     // A narrow column shrinks the figure a little, then the pointer shows all of it.
                     .minimumScaleFactor(0.85)
-                    .help(MoneyText.text(balance, currency: row.displayCurrency, settings: settings, signed: false))
             } else {
                 Text(verbatim: "—").foregroundStyle(theme.tertiaryLabel)
             }
+        case .isActive:
+            if isEditing || isAssisted {
+                statusCell
+            } else {
+                // The button itself lies over it while the row is live, and is drawn translucent.
+                WhileLive(row: pointer, always: isSelected || isReachable) { Color.clear } picture: { statusCell }
+            }
+        }
+    }
+
+    /// What lies over a cell of a light row while it has its controls: the whole figure of a narrow
+    /// column as a tooltip, and the status button.
+    @ViewBuilder
+    private func control(_ column: TransactionColumn) -> some View {
+        switch column {
+        case .amount:
+            Color.clear.contentShape(Rectangle())
+                .help(MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings))
+        case .runningBalance:
+            if let balance = row.runningBalance {
+                Color.clear.contentShape(Rectangle())
+                    .help(MoneyText.text(balance, currency: row.displayCurrency, settings: settings, signed: false))
+            } else {
+                Color.clear
+            }
         case .isActive: statusCell
+        case .date, .recipient, .category, .bank, .tags, .currency: Color.clear
         }
     }
 
@@ -1016,7 +1131,6 @@ struct TransactionRowView: View, Equatable {
                 .fontWeight(.medium)
                 .strikethrough(!row.isActive)
                 .minimumScaleFactor(0.85)
-                .help(MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings))
         }
     }
 
@@ -1179,10 +1293,12 @@ struct TransactionRowView: View, Equatable {
 /// A row's pencil, which strengthens under the pointer and with the focus. Both are read here, so a
 /// pointer moving over the rows, or the arrow keys, redraw this button and not the cells of the row.
 private struct TransactionEditButton: View {
+    static let restingOpacity = 0.48
+
     let rowId: TransactionID
     let label: String
     let isSelected: Bool
-    let pointer: HoverFlag
+    let pointer: LiveRow
     var focusedRow: FocusState<TransactionID?>.Binding
     let edit: () -> Void
     @FocusState private var focused: Bool
@@ -1195,9 +1311,62 @@ private struct TransactionEditButton: View {
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .focused($focused)
         .foregroundStyle(theme.secondaryLabel)
-        .opacity(pointer.inside || focused || isSelected || focusedRow.wrappedValue == rowId ? 1 : 0.48)
+        .opacity(pointer.inside || focused || isSelected || focusedRow.wrappedValue == rowId ? 1 : Self.restingOpacity)
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// The insets, the height and the selection fill of a row.
+private struct TransactionRowFrame: ViewModifier {
+    let isSelected: Bool
+    let compact: Bool
+    @Environment(\.visionTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            // Let wrapped notes and inline editors increase the row height when needed.
+            .frame(minHeight: compact ? 84 : 57)
+            .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
+    }
+}
+
+/// The width of a cell: the column's, or for the category what the others leave.
+private struct TransactionCellFrame: ViewModifier {
+    let column: TransactionColumn
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        content.frame(minWidth: width, maxWidth: column == .category ? .infinity : width, alignment: alignment)
+    }
+
+    private var alignment: Alignment {
+        switch column {
+        case .amount, .runningBalance: return .trailing
+        case .date, .recipient, .category, .bank, .tags, .currency, .isActive: return .leading
+        }
+    }
+}
+
+/// What a click, a double click, a right click and a drag do on a row.
+private struct TransactionRowGestures<Menu: View>: ViewModifier {
+    let isEditing: Bool
+    let edit: () -> Void
+    let click: () -> Void
+    let drag: () -> TransactionDrag
+    let menu: Menu
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                guard !isEditing else { return }
+                edit()
+            }
+            .onTapGesture { click() }
+            .contextMenu { menu }
+            .modifier(TransactionRowDrag(isOn: !isEditing, drag: drag))
     }
 }
 

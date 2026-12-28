@@ -28,9 +28,21 @@ struct VisionBadge: View {
     var symbol: String?
     @Environment(\.visionTheme) var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rowIsLive) private var rowIsLive
     @State private var hovering = false
 
     var body: some View {
+        if rowIsLive {
+            badge
+                .visionFocusRing(in: Capsule())
+                .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: hovering)
+                .onHover { hovering = $0 }
+        } else {
+            badge
+        }
+    }
+
+    private var badge: some View {
         label
             .font(
                 monospaced
@@ -43,9 +55,6 @@ struct VisionBadge: View {
             .foregroundStyle(foreground)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(stroke, lineWidth: VisionControlMetrics.borderWidth))
-            .visionFocusRing(in: Capsule())
-            .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: hovering)
-            .onHover { hovering = $0 }
     }
 
     @ViewBuilder

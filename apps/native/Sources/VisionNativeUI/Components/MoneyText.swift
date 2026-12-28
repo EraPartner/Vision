@@ -79,6 +79,7 @@ struct MoneyText: View {
     /// Reserve a separate suffix column only in tabular layouts with enough space.
     var alignedCurrency = false
     @Environment(\.visionTheme) var theme
+    @Environment(\.accessibilityEnabled) private var isAssisted
 
     var body: some View {
         let text = Self.text(amount, currency: currency, settings: settings, signed: signed)
@@ -91,19 +92,20 @@ struct MoneyText: View {
             } else if alignedCurrency, let lastDigit = text.lastIndex(where: { $0.isNumber }),
                 text.index(after: lastDigit) != text.endIndex {
                 let suffix = String(text[text.index(after: lastDigit)...]).trimmingCharacters(in: .whitespaces)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Self.styled(String(text[...lastDigit]), decimalSeparator: separator, color: color)
-                            .monospacedDigit()
-                        Text(verbatim: suffix).fontWeight(.medium).textScale(.secondary)
-                            .frame(minWidth: 24, alignment: .trailing)
-                    }
-                    .fixedSize()
-                    Self.styled(text, decimalSeparator: separator, color: color)
+                // In a column too narrow for both, the number shrinks or is cut and the currency stays.
+                let figure = HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Self.styled(String(text[...lastDigit]), decimalSeparator: separator, color: color)
                         .monospacedDigit().lineLimit(1)
+                    Text(verbatim: suffix).fontWeight(.medium).textScale(.secondary)
+                        .fixedSize()
+                        .frame(minWidth: 24, alignment: .trailing)
+                        .layoutPriority(1)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: text))
+                if isAssisted {
+                    figure.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: text))
+                } else {
+                    figure
+                }
             } else {
                 Self.styled(text, decimalSeparator: separator, color: color, display: display)
                     .monospacedDigit().lineLimit(1)
@@ -122,34 +124,32 @@ struct MoneyText: View {
     ) -> Text {
         let characters = Array(text)
         let roles = RollingNumber.roles(characters, decimalSeparator: decimalSeparator)
-        var result = Text(verbatim: "")
+        var result: Text?
         var start = 0
         while start < characters.count {
             var end = start + 1
             while end < characters.count, roles[end] == roles[start] { end += 1 }
-            let run = Text(verbatim: String(characters[start..<end]))
-            switch roles[start] {
             // Every run takes `color`: a caller that styled only the fraction showed "+27.000" in
             // the label colour and ",00 €" in gain gold.
-            case .plain: result = Text("\(result)\(run.foregroundStyle(color))")
-            case .currency:
-                if let display {
-                    result = Text(
-                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.currencyScale)).foregroundStyle(color))")
-                } else {
-                    result = Text("\(result)\(run.fontWeight(.medium).textScale(.secondary).foregroundStyle(color))")
-                }
-            case .minor:
-                if let display {
-                    result = Text(
-                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.fractionScale)).foregroundStyle(color))")
-                } else {
-                    result = Text("\(result)\(run.textScale(.secondary).foregroundStyle(color))")
-                }
-            }
+            let part = run(String(characters[start..<end]), role: roles[start], display: display).foregroundStyle(color)
+            // Text in Text is looked up as a localised key each time, so only what must be joined is.
+            result = result.map { Text("\($0)\(part)") } ?? part
             start = end
         }
-        return result
+        return result ?? Text(verbatim: "")
+    }
+
+    private static func run(_ characters: String, role: RollingNumber.Role, display: MoneyDisplaySize?) -> Text {
+        let run = Text(verbatim: characters)
+        switch role {
+        case .plain: return run
+        case .currency:
+            guard let display else { return run.fontWeight(.medium).textScale(.secondary) }
+            return run.font(display.font(scale: MoneyDisplaySize.currencyScale))
+        case .minor:
+            guard let display else { return run.textScale(.secondary) }
+            return run.font(display.font(scale: MoneyDisplaySize.fractionScale))
+        }
     }
 
     /// The formatted amount, for labels and tests.

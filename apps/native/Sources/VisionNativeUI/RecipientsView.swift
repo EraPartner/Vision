@@ -300,20 +300,23 @@ public struct RecipientsView: View, Sendable {
         } else {
             HStack(spacing: 6) {
                 PayeeMonogram(name: payee.name)
-                Button {
-                    model.openTransactions(payee)
-                } label: {
-                    Text(payee.name)
-                        .fontWeight(.medium)
-                        .foregroundStyle(payee.isActive ? theme.foreground : theme.secondaryLabel)
-                        .strikethrough(!payee.isActive)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                let name = Text(payee.name)
+                    .fontWeight(.medium)
+                    .foregroundStyle(payee.isActive ? theme.foreground : theme.secondaryLabel)
+                    .strikethrough(!payee.isActive)
+                WhileRowIsLive {
+                    Button {
+                        model.openTransactions(payee)
+                    } label: {
+                        name.lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(payee.name)
+                    .accessibilityAddTraits(.isLink)
+                } picture: {
+                    name.lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .pointerStyle(.link)
-                .help(payee.name)
-                .accessibilityAddTraits(.isLink)
                 if let count = payee.aliasCount, count > 0 {
                     HStack(spacing: 3) {
                         Image(systemName: "person.2")
@@ -337,14 +340,17 @@ public struct RecipientsView: View, Sendable {
         // `primary_bank_account || t("recipientsPage.none")`.
         let account = payee.primaryBankAccount.flatMap { $0.isEmpty ? nil : $0 }
         // A missing value reads "—" like the other tables; VoiceOver still says "None" (#34).
-        return Text(account ?? "—")
+        let text = Text(account ?? "—")
             .font(.visionCallout.monospaced())
             .foregroundStyle(theme.secondaryLabel)
             .strikethrough(!payee.isActive)
-            .lineLimit(1)
-            .accessibilityLabel(account ?? strings.t(.recipientsPageNone))
-            .truncationMode(.middle)
-            .textSelection(.enabled)
+        return WhileRowIsLive {
+            text.lineLimit(1).truncationMode(.middle)
+                .accessibilityLabel(account ?? strings.t(.recipientsPageNone))
+                .textSelection(.enabled)
+        } picture: {
+            text.lineLimit(1).truncationMode(.middle)
+        }
     }
 
     @ViewBuilder
@@ -377,13 +383,11 @@ public struct RecipientsView: View, Sendable {
             }
         } else {
             let notes = payee.notes ?? ""
-            Text(notes.isEmpty ? "—" : notes)
+            let text = Text(notes.isEmpty ? "—" : notes)
                 .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .strikethrough(!payee.isActive)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(notes)
+            WhileRowIsLive { text.lineLimit(1).help(notes) } picture: { text.lineLimit(1) }
         }
     }
 
@@ -411,7 +415,7 @@ public struct RecipientsView: View, Sendable {
                 .accessibilityLabel(strings.t(.ariaCancel))
             }
         } else {
-            rowMenu(payee)
+            WhileRowIsLive { rowMenu(payee) } picture: { VisionIconPicture(symbol: "ellipsis", size: .iconXs) }
         }
     }
 
