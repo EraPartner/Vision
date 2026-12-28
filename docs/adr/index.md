@@ -324,6 +324,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/305-backend-messages-in-the-language-of-the-app|ADR-305]] shows the messages of the backend, the backup code and the imports in Dutch in the Dutch app. They stay English in the code, the database and the log. It supersedes the English texts of ADR-298.
 
+[[docs/adr/306-ask-before-unencrypted-automatic-backups|ADR-306]] asks once whether automatic backups without a passphrase are encrypted, kept or stopped, and holds the first one to iCloud Drive until the answer.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.

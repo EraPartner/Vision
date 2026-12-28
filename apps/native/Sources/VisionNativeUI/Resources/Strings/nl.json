@@ -5305,5 +5305,19 @@
  "importPage.toast.fileTooLarge": "Dit bestand is groter dan {limit} MB. Exporteer een kortere periode en importeer het in delen.",
  "importPage.toast.fileUnreadable": "Vision kon dit bestand niet lezen. Controleer of het nog bestaat en geen map is.",
  "settings.backup.passphrase.clearConfirmTitle": "Opgeslagen wachtzin wissen?",
- "settings.backup.passphrase.clearConfirmDescription": "Nieuwe back-ups worden niet versleuteld. Voor oudere versleutelde back-ups heb je deze wachtzin nog nodig, en Vision kan ze niet meer tonen."
+ "settings.backup.passphrase.clearConfirmDescription": "Nieuwe back-ups worden niet versleuteld. Voor oudere versleutelde back-ups heb je deze wachtzin nog nodig, en Vision kan ze niet meer tonen.",
+ "backupQuestion.title": "Kies hoe automatische back-ups worden bewaard",
+ "backupQuestion.description": "Automatische back-ups gaan naar {folder}. Zonder wachtzin kan iedereen die deze bestanden kan openen je financiën lezen.",
+ "backupQuestion.waiting": "Tot je kiest, maakt Vision geen automatische back-up.",
+ "backupQuestion.running": "Tot je kiest, blijven nieuwe back-ups onversleuteld.",
+ "backupQuestion.choice.passphrase.label": "Versleutelen met een wachtzin",
+ "backupQuestion.choice.passphrase.hint": "Bewaar de wachtzin in een wachtwoordbeheerder. Zonder de wachtzin kun je deze back-ups niet herstellen. Eerder gemaakte back-ups veranderen niet.",
+ "backupQuestion.choice.plain.label": "Onversleuteld bewaren",
+ "backupQuestion.choice.plain.hint": "Je hebt geen wachtzin nodig om ze te herstellen.",
+ "backupQuestion.choice.off.label": "Geen automatische back-ups maken",
+ "backupQuestion.choice.off.hint": "Als deze Mac kapotgaat, ben je je gegevens kwijt, tenzij je zelf back-ups maakt.",
+ "backupQuestion.later": "Later beslissen",
+ "backupQuestion.confirm": "Keuze opslaan",
+ "backupQuestion.saveFailed": "Je keuze kon niet worden opgeslagen",
+ "backupQuestion.settingsHint": "Je kunt dit wijzigen in Instellingen → Back-up."
 }

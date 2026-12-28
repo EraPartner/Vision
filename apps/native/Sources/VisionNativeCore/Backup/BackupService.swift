@@ -20,10 +20,12 @@ public struct BackupContext: Sendable {
     public var appName: String
     /// Parent of the temporary work directories; `nil` uses `NSTemporaryDirectory()`.
     public var temporaryDirectory: String?
+    /// Whether the app asks once if automatic backups may stay unencrypted. The Demo does not.
+    public var asksAboutPlainBackups: Bool
 
     public init(
         environment: [String: String], appVersion: String, userDataDirectory: String, homeDirectory: String,
-        appName: String, temporaryDirectory: String? = nil
+        appName: String, temporaryDirectory: String? = nil, asksAboutPlainBackups: Bool = true
     ) {
         self.environment = environment
         self.appVersion = appVersion
@@ -31,6 +33,7 @@ public struct BackupContext: Sendable {
         self.homeDirectory = homeDirectory
         self.appName = appName
         self.temporaryDirectory = temporaryDirectory
+        self.asksAboutPlainBackups = asksAboutPlainBackups
     }
 }
 
@@ -221,10 +224,57 @@ public actor BackupService: Sendable {
     /// `backup:set-passphrase` (the handler trims the value).
     public func setPassphrase(_ passphrase: String) async -> PassphraseUpdateResult {
         do {
-            return BackupPassphrase.set(Self.trimPassphrase(passphrase), store: try await passphraseStore())
+            let value = Self.trimPassphrase(passphrase)
+            let result = BackupPassphrase.set(value, store: try await passphraseStore())
+            // Whoever removes the passphrase accepts unencrypted backups. With one, the question
+            // comes back if the Keychain ever loses it.
+            if result.success {
+                await DiagnosticLog.shared.attempt("record the choice for unencrypted backups") {
+                    try await recordPlainBackupChoice(made: value.isEmpty)
+                }
+            }
+            return result
         } catch {
             return PassphraseUpdateResult(success: false, available: true, error: BackupFailure(wrapping: error).message)
         }
+    }
+
+    // MARK: - The question about unencrypted automatic backups (ADR-306)
+
+    /// `settings.json`: the user chose what happens to automatic backups without a passphrase.
+    /// This Mac's own, like the passphrase: a backup does not carry it to another Mac.
+    static let plainBackupChoiceKey = "plainBackupChoiceMade"
+
+    /// The question to ask, or nil: automatic backups are off or encrypted, or the user chose.
+    public func plainBackupQuestion(stored: BackupSettingsValue?) async -> PlainBackupQuestion? {
+        guard context.asksAboutPlainBackups else { return nil }
+        let effective = BackupSettings.resolved(stored, defaultDirectory: defaultICloudBackupDirectory)
+        guard !effective.backupDir.isEmpty, effective.backupOnQuit || effective.backupDaily,
+            await settings.currentSettings()[Self.plainBackupChoiceKey] != .bool(true)
+        else { return nil }
+        let status = await encryptionStatus()
+        guard !status.hasEnvPassphrase, !status.hasStoredPassphrase else { return nil }
+        let isChosen = !(stored?.backupDir ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isWaiting = isChosen ? false : await !hasBackups(in: effective.backupDir)
+        return PlainBackupQuestion(folder: effective.backupDir, isWaiting: isWaiting)
+    }
+
+    public func recordPlainBackupChoice(made: Bool) async throws {
+        try await settings.updateSettings { $0[Self.plainBackupChoiceKey] = made ? .bool(true) : nil }
+    }
+
+    /// Whether this Mac has put a backup there before.
+    private func hasBackups(in directory: String) async -> Bool {
+        guard let device = try? await deviceId() else { return true }
+        let names = try? await runBlocking { try FileManager.default.contentsOfDirectory(atPath: directory) }
+        return names?.contains { $0.hasPrefix("vision_backup_\(device)_") } ?? false
+    }
+
+    /// Nobody chose the iCloud Drive default, so its first unencrypted backup waits for the answer.
+    private func waitsForPlainBackupChoice(_ stored: BackupSettingsValue?) async -> Bool {
+        guard await plainBackupQuestion(stored: stored)?.isWaiting == true else { return false }
+        logger.log("log", "[backup] no automatic backup until the user chooses whether it is encrypted")
+        return true
     }
 
     private static func trimPassphrase(_ value: String) -> String {
@@ -452,6 +502,7 @@ public actor BackupService: Sendable {
         }
         let effective = BackupSettings.resolved(stored, defaultDirectory: defaultICloudBackupDirectory)
         guard effective.backupOnQuit, !effective.backupDir.isEmpty else { return nil }
+        guard await !waitsForPlainBackupChoice(stored) else { return nil }
         do {
             let receipt = try await runBackup(destination: effective.backupDir, localState: nil)
             if let warning = receipt.warning { logger.log("warn", "[backup] \(warning)") }
@@ -477,6 +528,7 @@ public actor BackupService: Sendable {
         let last = await backupHistory(directory: effective.backupDir).file?.completed
         // A clock that was ahead must not hold the next backup back.
         if let last, (0..<Self.dailyInterval).contains(now().timeIntervalSince(last)) { return nil }
+        guard await !waitsForPlainBackupChoice(stored) else { return nil }
         guard !restoreInFlight, backupTask == nil else { return nil }
         do {
             let receipt = try await runBackup(destination: effective.backupDir, localState: nil)

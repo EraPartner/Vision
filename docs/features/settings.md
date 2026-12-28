@@ -374,6 +374,11 @@ Admin and Monitors remain sidebar sections of their own (ADR-180) rather than Se
 
 ### Privacy (Swift app only)
 
+The Swift app asks once, outside this window, what happens to automatic backups without a passphrase
+([[docs/adr/306-ask-before-unencrypted-automatic-backups|ADR-306]]). Saving or clearing a passphrase in
+the Backup section, or turning both automatic backups off there,
+answers it too.
+
 The Swift app has a Privacy section between AI & research and Backup
 (`apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsPrivacyView.swift`,
 [[docs/adr/271-privacy-settings-network-policy|ADR-271]]). The React app has no Privacy pane, but

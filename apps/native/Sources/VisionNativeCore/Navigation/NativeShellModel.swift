@@ -10,7 +10,7 @@ public enum NativeShellDetail: Equatable, Sendable {
 }
 
 public enum NativeShellOverlayKind: String, Identifiable, Sendable {
-    case palette, shortcuts, report, onboarding
+    case palette, shortcuts, report, onboarding, backupQuestion
     public var id: String { rawValue }
 }
 
@@ -143,6 +143,7 @@ public final class NativeShellModel: Sendable {
         sidebarBadges?.count(for: badge, plannedDue: shellNotifications?.upcoming.visibleUpcoming.count ?? 0) ?? 0
     }
     public let onboarding: NativeOnboardingModel?
+    public let backupQuestion: BackupQuestionModel?
     public let reports: NativeReportModel?
     public private(set) var isPresentingShortcuts = false
     /// ErrorBoundary's Reload page: View › Reload for the current graph (set by the app).
@@ -218,6 +219,7 @@ public final class NativeShellModel: Sendable {
         commandPalette: NativeCommandPaletteModel? = nil,
         shellNotifications: NativeShellNotificationsModel? = nil,
         onboarding: NativeOnboardingModel? = nil,
+        backupQuestion: BackupQuestionModel? = nil,
         reports: NativeReportModel? = nil,
         initialLink: DestinationURL.Link = NativeNavigationHistory.home,
         nativeIntents: NativeShellIntentCoordinator? = nil,
@@ -257,6 +259,7 @@ public final class NativeShellModel: Sendable {
         self.commandPalette = commandPalette
         self.shellNotifications = shellNotifications
         self.onboarding = onboarding
+        self.backupQuestion = backupQuestion
         self.reports = reports
         let coordinator = nativeIntents ?? NativeShellIntentCoordinator()
         var initial = initialLink
@@ -280,7 +283,10 @@ public final class NativeShellModel: Sendable {
         onboarding?.openSettings = { [weak self] section in self?.openNativeSettings(section: section) }
         onboarding?.didComplete = { [weak self] in
             self?.nativeIntentReadinessDidChange()
+            // After the page or the settings that the last step opens.
+            EventTask.start { [weak self] in await self?.askAboutBackups() }
         }
+        backupQuestion?.didAnswer = { [weak self] in await self?.settingsBackup?.reload() }
         onboarding?.didMutateCategories = { [weak self] in
             self?.markStale([.categories])
             self?.settingsRevision &+= 1
@@ -1028,6 +1034,14 @@ public final class NativeShellModel: Sendable {
         guard settingsSection != nil else { return }
         setSettingsSection(nil)
         onSettingsPresentation(false)
+        EventTask.start { [weak self] in await self?.askAboutBackups() }
+    }
+
+    /// The question about unencrypted automatic backups, after the first start and not over the
+    /// settings, which can answer it too.
+    public func askAboutBackups() async {
+        guard onboarding.map({ $0.isLoaded && !$0.isPresented }) ?? true, !isPresentingNativeSettings else { return }
+        await backupQuestion?.ask()
     }
 
     public var nativeOverlayKind: NativeShellOverlayKind? {
@@ -1035,6 +1049,7 @@ public final class NativeShellModel: Sendable {
         if isPresentingShortcuts { return .shortcuts }
         if reports?.isPresented == true { return .report }
         if onboarding?.isPresented == true { return .onboarding }
+        if backupQuestion?.isPresented == true { return .backupQuestion }
         return nil
     }
     public var isPresentingNativeOverlay: Bool { nativeOverlayKind != nil }
@@ -1064,6 +1079,7 @@ public final class NativeShellModel: Sendable {
         case .shortcuts: closeShortcuts()
         case .report: reports?.close()
         case .onboarding: await onboarding?.finish()
+        case .backupQuestion: backupQuestion?.postpone()
         case nil: break
         }
     }
