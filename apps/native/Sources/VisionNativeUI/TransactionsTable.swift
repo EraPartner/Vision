@@ -564,7 +564,7 @@ struct TransactionsTableCard: View {
                                 widths: fitted, labels: labels, accountNames: accountNames,
                                 isSelected: selectedId == row.id, isEditing: editingId == row.id,
                                 checked: selection.contains(row.id), isReachable: reachable.contains(row.id),
-                                isAssisted: isAssisted, liveRows: liveRows, focusedRow: $focusedRow, moveFocus: moveFocus
+                                isAssisted: isAssisted || PerfTry.fullRows.isOn, liveRows: liveRows, focusedRow: $focusedRow, moveFocus: moveFocus
                             )
                             .equatable()
                             Divider()
@@ -799,7 +799,7 @@ struct TransactionRowView: View, Equatable {
         }
         .liveRow(pointer, id: row.id, in: liveRows)
         .opacity(row.isActive ? 1 : 0.74)
-        .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
+        .unless(.noDrop) { $0.modifier(TransactionRowFileDrop(row: row, model: model, shell: shell)) }
         .task { await model.rowAppeared(row.id) }
     }
 

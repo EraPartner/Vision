@@ -1,4 +1,5 @@
 import SwiftUI
+import VisionNativeCore
 
 /// The cards of a dashboard, all built shortly after the page opens.
 ///
@@ -21,6 +22,14 @@ struct VisionPageStack<Content: View>: View {
     }
 
     var body: some View {
+        if PerfTry.oldStack.isOn {
+            LazyVStack(alignment: .leading, spacing: spacing) { content }
+        } else {
+            turned
+        }
+    }
+
+    private var turned: some View {
         Group(subviews: content) { parts in
             VisionPageColumn(spacing: spacing) {
                 ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
@@ -144,4 +153,10 @@ private enum VisionPageStackTiming {
     static let pause: Duration = .milliseconds(60)
     /// How long the page must lie still to count as resting.
     static let rest: Duration = .milliseconds(150)
+}
+
+extension View {
+    @ViewBuilder func unless<Changed: View>(_ part: PerfTry, @ViewBuilder _ change: (Self) -> Changed) -> some View {
+        if part.isOn { self } else { change(self) }
+    }
 }

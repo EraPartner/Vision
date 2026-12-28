@@ -96,7 +96,7 @@ struct MoneyText: View {
                 let figure = HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Self.styled(String(text[...lastDigit]), decimalSeparator: separator, color: color)
                         .monospacedDigit().lineLimit(1)
-                    Text(verbatim: suffix).fontWeight(.medium).textScale(.secondary)
+                    Self.run(suffix, role: .currency, display: nil)
                         .fixedSize()
                         .frame(minWidth: 24, alignment: .trailing)
                         .layoutPriority(1)
@@ -144,10 +144,16 @@ struct MoneyText: View {
         switch role {
         case .plain: return run
         case .currency:
-            guard let display else { return run.fontWeight(.medium).textScale(.secondary) }
+            guard let display else {
+                if PerfTry.plainMoney.isOn { return run.font(.system(size: 12).weight(.semibold)) }
+                return run.fontWeight(.medium).textScale(.secondary)
+            }
             return run.font(display.font(scale: MoneyDisplaySize.currencyScale))
         case .minor:
-            guard let display else { return run.textScale(.secondary) }
+            guard let display else {
+                if PerfTry.plainMoney.isOn { return run.font(.system(size: 12)) }
+                return run.textScale(.secondary)
+            }
             return run.font(display.font(scale: MoneyDisplaySize.fractionScale))
         }
     }

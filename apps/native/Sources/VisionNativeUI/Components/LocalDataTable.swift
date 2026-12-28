@@ -258,7 +258,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
                     VStack(alignment: .leading, spacing: 0) {
                         LocalDataTableRow(
                             row: row, cells: places, selection: selection, liveRows: liveRows, menu: rowMenu,
-                            name: isAssisted ? name(row) : nil, open: onRowDoubleClick)
+                            name: isAssisted || PerfTry.fullRows.isOn ? name(row) : nil, open: onRowDoubleClick)
                         Divider().padding(.horizontal, 16).opacity(0.65)
                     }
                     .onAppear { onRowAppear?(row.id) }
