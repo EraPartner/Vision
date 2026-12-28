@@ -8,8 +8,6 @@ import SwiftUI
 /// a scroll only moves what is already drawn. For rows without end, use a `LazyVStack`.
 ///
 /// Every card reads its own turn, so the next card is the only one worked out when it is added.
-/// With one count for the stack, each step went through all the cards before it, charts included,
-/// and a page of charts stood still for a second or two.
 struct VisionPageStack<Content: View>: View {
     private let spacing: CGFloat
     private let content: Content
@@ -24,7 +22,7 @@ struct VisionPageStack<Content: View>: View {
 
     var body: some View {
         Group(subviews: content) { parts in
-            VStack(alignment: .leading, spacing: spacing) {
+            VisionPageColumn(spacing: spacing) {
                 ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
                     VisionPageStackSlot(turn: turns[index], card: part)
                 }

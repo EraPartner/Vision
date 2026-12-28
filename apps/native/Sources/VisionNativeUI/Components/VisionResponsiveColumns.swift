@@ -23,7 +23,7 @@ nonisolated enum VisionBreakpoint {
 /// `lg:grid-cols-2` is `[1, 1]`. A lone child spans every column
 /// (`lg:[&>*:only-child]:col-span-N`). The breakpoint is compared with the width this layout
 /// is given plus the screen padding, which is the screen width.
-struct VisionResponsiveColumns: Layout {
+struct VisionResponsiveColumns: VisionBlockLayout {
     /// The plan for the last width measured: `sizeThatFits` and `placeSubviews` run with the
     /// same width in one layout pass, and a plan measures every child's whole subtree.
     struct Cache {
@@ -105,7 +105,8 @@ struct VisionResponsiveColumns: Layout {
             let frame = layout.frames[index]
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
-                proposal: ProposedViewSize(width: frame.width, height: frame.height))
+                // Without a height to fill, the proposal it was measured with: its size is known then.
+                proposal: ProposedViewSize(width: frame.width, height: alignRowHeights ? frame.height : nil))
         }
     }
 }
