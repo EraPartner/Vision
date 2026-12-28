@@ -89,7 +89,7 @@ public struct StatisticsView: View, Sendable {
     }
     private var liveContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+            VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
                     title: strings.t(.statsPageTitle), subtitle: strings.t(.statsPageSubtitle), symbol: "chart.bar"
                 ) {
@@ -134,7 +134,7 @@ public struct StatisticsView: View, Sendable {
                             .font(.visionFootnote).foregroundStyle(theme.warning)
                     }
                     // `<Tabs className="space-y-4">`: the tab bar sits 16 pt above its content.
-                    LazyVStack(alignment: .leading, spacing: 16) {
+                    VisionPageStack(spacing: 16, first: 4) {
                         VisionSegmentedControl(
                             selection: Binding(
                                 get: { model.tab },
@@ -239,13 +239,13 @@ public struct StatisticsView: View, Sendable {
                 selection: selection(for: key), rangeStart: rangeStart(for: key))
         }
     }
-    /// Lazy on screen so the cards below the fold are built on scroll; a printed page lays out
-    /// every card eagerly, since nothing scrolls to them.
+    /// On screen the cards below the fold are built after the first frame; a printed page lays out
+    /// every card at once.
     @ViewBuilder private var overview: some View {
         if isPrinting {
             VStack(alignment: .leading, spacing: VisionPageLayout.spacing) { overviewCards }
         } else {
-            LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) { overviewCards }
+            VisionPageStack(spacing: VisionPageLayout.spacing, first: 2) { overviewCards }
         }
     }
     @ViewBuilder private var overviewCards: some View {

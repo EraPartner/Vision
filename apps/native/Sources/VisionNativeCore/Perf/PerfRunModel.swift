@@ -10,7 +10,7 @@ public import Foundation
 //       "app": { "name", "bundleIdentifier", "variant", "version", "pid" },
 //       "machine": { "maximumFramesPerSecond", "backingScale", "windowPixelsWide", "windowPixelsHigh",
 //                    "lowPowerMode", "thermalState" },
-//       "options": { "idleSeconds", "sustainedSeconds" },
+//       "options": { "idleSeconds", "sustainedSeconds", "renderSeconds" },
 //       "processStartEpochMs", "readyEpochMs", "launchToReadyMs",   // launch is measured from process start
 //       "afterLaunch": { "cpuSeconds", "footprintMb" },             // after the 10 s settle, process totals
 //       "phases": [ {                                               // idle, scroll, pageSwitch, sustained
@@ -25,6 +25,10 @@ public import Foundation
 //           "cycles": Int | null,                                   // sustained loop passes
 //           "windowVisibleAtEnd", "appActiveAtEnd"
 //       } ],
+//       "renders": [ { "variant", "startEpochMs", "endEpochMs", "cpuSeconds" } ],   // Home, one part switched off at a time
+//       "tour": [ { "path", "pass", "width", "height", "distancePx", "speed", "frameStampsMs", "busyMs",
+//                   "offsets", "frames", "busy", "layers", "views", "settleMs", "timedOut" } ],   // every page, opened and scrolled
+//       "censuses": [ { "path", "layers", "costs": [ { "cost", "layer", "detail", "count", "points" } ] } ],
 //       "error": String | null
 //     }
 //
@@ -37,17 +41,28 @@ public struct PerfRunSettings: Equatable, Sendable {
     public static let directoryKey = "VisionPerfRun"
     public static let idleSecondsKey = "VisionPerfIdleSeconds"
     public static let sustainedSecondsKey = "VisionPerfSustainedSeconds"
+    public static let renderSecondsKey = "VisionPerfRenderSeconds"
+    public static let tourKey = "VisionPerfTour"
     public static let defaultIdleSeconds = 30.0
     public static let defaultSustainedSeconds = 60.0
 
     public let directory: String
     public let idleSeconds: Double
     public let sustainedSeconds: Double
+    /// How long each `PerfRenderVariant` shows; 0 (the default) leaves them and the layer census out.
+    public let renderSeconds: Double
+    /// The pages to open and scroll instead of the usual phases: `all`, or paths with commas between.
+    public let tour: [NavigationRegistry.Page]
 
-    public init(directory: String, idleSeconds: Double, sustainedSeconds: Double) {
+    public init(
+        directory: String, idleSeconds: Double, sustainedSeconds: Double, renderSeconds: Double = 0,
+        tour: [NavigationRegistry.Page] = []
+    ) {
         self.directory = directory
+        self.tour = tour
         self.idleSeconds = idleSeconds
         self.sustainedSeconds = sustainedSeconds
+        self.renderSeconds = renderSeconds
     }
 
     /// `nil` unless the directory key holds an absolute path (after `~` expansion). A malformed
@@ -61,7 +76,17 @@ public struct PerfRunSettings: Equatable, Sendable {
         self.init(
             directory: directory,
             idleSeconds: Self.seconds(read(Self.idleSecondsKey), fallback: Self.defaultIdleSeconds),
-            sustainedSeconds: Self.seconds(read(Self.sustainedSecondsKey), fallback: Self.defaultSustainedSeconds))
+            sustainedSeconds: Self.seconds(read(Self.sustainedSecondsKey), fallback: Self.defaultSustainedSeconds),
+            renderSeconds: Self.seconds(read(Self.renderSecondsKey), fallback: 0),
+            tour: Self.pages(read(Self.tourKey)))
+    }
+
+    private static func pages(_ raw: String?) -> [NavigationRegistry.Page] {
+        guard let raw else { return [] }
+        if raw == "all" { return NavigationRegistry.Page.allCases }  // lint:allow string-literal-compare a launch argument
+        return raw.split(separator: ",").compactMap {
+            NavigationRegistry.Page(rawValue: $0.trimmingCharacters(in: .whitespaces))
+        }
     }
 
     private static func seconds(_ raw: String?, fallback: Double) -> Double {
@@ -103,19 +128,21 @@ public struct PerfScrollPlan: Equatable, Sendable {
 
     /// One way, in points.
     public let distance: Double
+    public let speed: Double
 
-    public init?(maxOffset: Double, legLimit: Double) {
+    public init?(maxOffset: Double, legLimit: Double, speed: Double = Self.speed) {
         let leg = min(maxOffset, legLimit)
-        guard leg.isFinite, leg >= Self.minimumTravel else { return nil }
+        guard leg.isFinite, leg >= Self.minimumTravel, speed > 0 else { return nil }
         distance = leg
+        self.speed = speed
     }
 
-    public var duration: Double { 2 * distance / Self.speed }
+    public var duration: Double { 2 * distance / speed }
 
     /// The distance from the top at `elapsed` seconds: down, then back; 0 outside the run.
     public func offset(at elapsed: Double) -> Double {
         guard elapsed > 0, elapsed < duration else { return 0 }
-        let travelled = elapsed * Self.speed
+        let travelled = elapsed * speed
         return travelled <= distance ? travelled : 2 * distance - travelled
     }
 
@@ -242,6 +269,147 @@ public struct PerfPhaseResult: Codable, Equatable, Sendable {
     }
 }
 
+/// What Home shows while the GPU is sampled from outside the app (`powermetrics`): the difference
+/// between two variants is what the part costs. The motion runs in all but `still`.
+public enum PerfRenderVariant: String, Codable, CaseIterable, Sendable {
+    /// Twice, first and last, so a drift of the machine shows.
+    case shipped
+    /// The decoration held on its frame, as after 30 s without input.
+    case still
+    case drift10, drift60
+    case noGrain, noSidebarMaterial
+    /// Scrolled, so the bar's material shows.
+    case scrolled
+    case shippedAgain
+}
+
+public struct PerfRenderResult: Codable, Equatable, Sendable {
+    public var variant: PerfRenderVariant
+    public var startEpochMs: Double
+    public var endEpochMs: Double
+    public var cpuSeconds: Double
+
+    public init(variant: PerfRenderVariant, startEpochMs: Double, endEpochMs: Double, cpuSeconds: Double) {
+        self.variant = variant
+        self.startEpochMs = startEpochMs
+        self.endEpochMs = endEpochMs
+        self.cpuSeconds = cpuSeconds
+    }
+}
+
+/// The costly layers of one page (`LayerCensus`), the same ones counted together.
+public struct PerfPageCensus: Codable, Equatable, Sendable {
+    public struct Cost: Codable, Equatable, Sendable {
+        public var cost: String
+        public var layer: String
+        public var detail: String
+        public var count: Int
+        /// The area of all of them, in square points.
+        public var points: Double
+
+        public init(cost: String, layer: String, detail: String, count: Int, points: Double) {
+            self.cost = cost
+            self.layer = layer
+            self.detail = detail
+            self.count = count
+            self.points = points
+        }
+    }
+
+    public var path: String
+    public var layers: Int
+    public var costs: [Cost]
+
+    public init(path: String, layers: Int, costs: [Cost]) {
+        self.path = path
+        self.layers = layers
+        self.costs = costs
+    }
+}
+
+/// The work the main thread did between two display frames. A frame that takes longer than the
+/// display's interval is one the eye can see missing.
+public struct PerfBusyStats: Codable, Equatable, Sendable {
+    public var medianMs: Double
+    public var p95Ms: Double
+    public var p99Ms: Double
+    public var maxMs: Double
+    public var totalMs: Double
+    /// Frames that miss a 120 Hz and a 60 Hz display.
+    public var over8: Int
+    public var over16: Int
+
+    public init?(busyMs: [Double]) {
+        let sorted = busyMs.sorted()
+        guard let median = PerfFrameAnalysis.percentile(sorted, 50), let p95 = PerfFrameAnalysis.percentile(sorted, 95),
+            let p99 = PerfFrameAnalysis.percentile(sorted, 99), let longest = sorted.last
+        else { return nil }
+        medianMs = median
+        p95Ms = p95
+        p99Ms = p99
+        maxMs = longest
+        totalMs = sorted.reduce(0, +)
+        over8 = sorted.count { $0 > 8.3 }
+        over16 = sorted.count { $0 > 16.6 }
+    }
+}
+
+/// One pass of the page tour.
+public enum PerfTourPass: String, Codable, Sendable, CaseIterable {
+    /// The page opens and settles; nothing scrolls.
+    case open
+    /// Down and up at a reading speed, right after opening: what is built late shows here.
+    case first
+    /// The same again, with everything built once.
+    case again
+    /// A hard fling.
+    case fast
+
+    public static let scrolling: [PerfTourPass] = [.first, .again, .fast]
+
+    public var speed: Double { self == .fast ? 6000 : PerfScrollPlan.speed }
+    public var legLimit: Double { self == .fast ? 12_000 : 4500 }
+}
+
+public struct PerfTourResult: Codable, Equatable, Sendable {
+    public var path: String
+    public var pass: PerfTourPass
+    /// The visible part of the scroll view.
+    public var width: Double
+    public var height: Double
+    public var distancePx: Double
+    public var frameStampsMs: [Double]
+    /// The main thread's work before each of `frameStampsMs`, and where the page stood.
+    public var busyMs: [Double]
+    public var offsets: [Double]
+    public var frames: PerfFrameStats?
+    public var busy: PerfBusyStats?
+    public var layers: Int
+    public var views: Int
+    public var settleMs: Double
+    public var timedOut: Bool
+
+    public init(
+        path: String, pass: PerfTourPass, width: Double, height: Double, distancePx: Double, frameStampsMs: [Double],
+        busyMs: [Double], offsets: [Double], layers: Int, views: Int, settleMs: Double, timedOut: Bool
+    ) {
+        self.path = path
+        self.pass = pass
+        self.width = width
+        self.height = height
+        self.distancePx = distancePx
+        self.frameStampsMs = frameStampsMs
+        self.busyMs = busyMs
+        self.offsets = offsets
+        frames = PerfFrameAnalysis.stats(stampsMs: frameStampsMs)
+        busy = PerfBusyStats(busyMs: busyMs)
+        self.layers = layers
+        self.views = views
+        self.settleMs = settleMs
+        self.timedOut = timedOut
+    }
+}
+
 public struct PerfAppInfo: Codable, Equatable, Sendable {
     public var name: String
     public var bundleIdentifier: String
@@ -282,10 +450,12 @@ public struct PerfMachineInfo: Codable, Equatable, Sendable {
 public struct PerfOptionsInfo: Codable, Equatable, Sendable {
     public var idleSeconds: Double
     public var sustainedSeconds: Double
+    public var renderSeconds: Double?
 
-    public init(idleSeconds: Double, sustainedSeconds: Double) {
+    public init(idleSeconds: Double, sustainedSeconds: Double, renderSeconds: Double? = nil) {
         self.idleSeconds = idleSeconds
         self.sustainedSeconds = sustainedSeconds
+        self.renderSeconds = renderSeconds
     }
 }
 
@@ -314,11 +484,16 @@ public struct PerfRunResults: Codable, Equatable, Sendable {
     public var launchToReadyMs: Double?
     public var afterLaunch: PerfProcessSnapshot?
     public var phases: [PerfPhaseResult]
+    public var renders: [PerfRenderResult]?
+    public var censuses: [PerfPageCensus]?
+    public var tour: [PerfTourResult]?
     public var error: String?
 
     public init(
         app: PerfAppInfo, machine: PerfMachineInfo?, options: PerfOptionsInfo, processStartEpochMs: Double,
-        readyEpochMs: Double?, afterLaunch: PerfProcessSnapshot?, phases: [PerfPhaseResult], error: String?
+        readyEpochMs: Double?, afterLaunch: PerfProcessSnapshot?, phases: [PerfPhaseResult],
+        renders: [PerfRenderResult]? = nil, censuses: [PerfPageCensus]? = nil, tour: [PerfTourResult]? = nil,
+        error: String?
     ) {
         self.app = app
         self.machine = machine
@@ -328,6 +503,9 @@ public struct PerfRunResults: Codable, Equatable, Sendable {
         self.launchToReadyMs = readyEpochMs.map { $0 - processStartEpochMs }
         self.afterLaunch = afterLaunch
         self.phases = phases
+        self.renders = renders
+        self.censuses = censuses
+        self.tour = tour
         self.error = error
     }
 

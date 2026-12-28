@@ -1,6 +1,8 @@
 import AppKit
 import Darwin
+import QuartzCore
 import VisionNativeCore
+import VisionNativeUI
 
 /// Process measurements for the perf run: start time, CPU time and physical footprint.
 enum PerfProbes {
@@ -41,6 +43,58 @@ enum PerfProbes {
         let cpu = cpuSeconds()
         return PerfProcessSnapshot(cpuSeconds: cpu.user + cpu.system, footprintMb: footprintMb())
     }
+
+    @MainActor static func viewCount(_ root: NSView) -> Int {
+        root.subviews.reduce(1) { $0 + viewCount($1) }
+    }
+
+    @MainActor static func census(path: String, of root: CALayer) -> PerfPageCensus {
+        let census = LayerCensus(of: root)
+        var costs: [String: PerfPageCensus.Cost] = [:]
+        for entry in census.entries {
+            let key = "\(entry.cost.rawValue) \(entry.layer) \(entry.detail)"
+            var cost = costs[key] ?? PerfPageCensus.Cost(
+                cost: entry.cost.rawValue, layer: entry.layer, detail: entry.detail, count: 0, points: 0)
+            cost.count += 1
+            cost.points += Double(entry.size.width * entry.size.height)
+            costs[key] = cost
+        }
+        return PerfPageCensus(
+            path: path, layers: census.layers, costs: costs.values.sorted { $0.points > $1.points })
+    }
+}
+
+/// The moving background and the material over it, found by view class for the render variants.
+@MainActor
+struct PerfAtmosphere {
+    private(set) var grain: [NSView] = []
+    private(set) var materials: [NSView] = []
+    private var blobs: [NSView] = []
+
+    init(_ root: NSView) {
+        var pending: [NSView] = [root]
+        while let view = pending.popLast() {
+            pending.append(contentsOf: view.subviews)
+            switch AtmosphereView(view) {
+            case .grain: grain.append(view)
+            case .blobs: blobs.append(view)
+            // The window's own effect view is hidden, and stays so.
+            case .material: if !view.isHidden { materials.append(view) }
+            case nil: break
+            }
+        }
+    }
+
+    /// Runs the drift at another rate from where it stands.
+    func setDriftRate(_ rate: Float) {
+        for layer in blobs.flatMap({ $0.layer?.sublayers ?? [] }) {
+            for key in layer.animationKeys() ?? [] {
+                guard let animation = layer.animation(forKey: key)?.copy() as? CAAnimation else { continue }
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+                layer.add(animation, forKey: key)
+            }
+        }
+    }
 }
 
 /// The vertical scroll view the harness scrolls: SwiftUI's `ScrollView` is an `NSScrollView`, so
@@ -73,8 +127,20 @@ struct PerfScroller {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// Everything that scrolls down on the page, the largest first; the sidebar and small lists are left out.
+    static func all(in root: NSView) -> [PerfScroller] {
+        candidates(in: root)
+            .filter { $0.scroller.scrollView.contentView.bounds.width > 400 && $0.area > 100_000 }
+            .sorted { $0.area > $1.area }
+            .map(\.scroller)
+    }
+
     static func largest(in root: NSView) -> PerfScroller? {
-        var best: (scroller: PerfScroller, area: Double)?
+        candidates(in: root).max { $0.area < $1.area }?.scroller
+    }
+
+    private static func candidates(in root: NSView) -> [(scroller: PerfScroller, area: Double)] {
+        var found: [(scroller: PerfScroller, area: Double)] = []
         var pending: [NSView] = [root]
         while let view = pending.popLast() {
             pending.append(contentsOf: view.subviews)
@@ -82,9 +148,8 @@ struct PerfScroller {
             let candidate = PerfScroller(scrollView: scrollView)
             guard candidate.maxOffset > PerfScrollPlan.minimumTravel else { continue }
             let size = scrollView.contentView.bounds.size
-            let area = Double(size.width * size.height)
-            if area > (best?.area ?? 0) { best = (candidate, area) }
+            found.append((candidate, Double(size.width * size.height)))
         }
-        return best?.scroller
+        return found
     }
 }

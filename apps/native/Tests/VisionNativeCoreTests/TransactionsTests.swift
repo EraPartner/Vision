@@ -606,25 +606,27 @@ extension TransactionPatch {
     }
 
     @Test func scrollingLoadsTheNextPageAndAFailureOffersRetry() async throws {
-        let service = FakeTransactionsService(rows: TxFixture.rows(120))
+        let service = FakeTransactionsService(rows: TxFixture.rows(500))
         let (model, shell) = try await TxFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         #expect(model.rows?.count == 50)
         #expect(model.hasMore)
-        #expect(model.footer() == "50 of 120 loaded · Scroll for more")
-        // Far from the end nothing loads; within the threshold the next page does.
-        await model.rowAppeared(10)
-        #expect(await service.offsets == [0])
-        await service.failPages(atOffsets: [50])
-        await model.rowAppeared(40)
+        #expect(model.footer() == "50 of 500 loaded · Scroll for more")
+        // Scrolling reads larger pages than the first one. Far from the end nothing loads.
+        await model.rowAppeared(1)
+        #expect(model.rows?.count == 250)
+        await model.rowAppeared(149)
         #expect(await service.offsets == [0, 50])
+        await service.failPages(atOffsets: [250])
+        await model.rowAppeared(151)
+        #expect(await service.offsets == [0, 50, 250])
         #expect(model.notice?.key == "txPage.loadMoreFailed")
         #expect(model.pendingAction?.action == .retryLoadMore)
         #expect(model.notice.flatMap { model.actionTitle(for: $0) } == "common.retry")
         #expect(!model.actionIsUndo)
         await service.failPages(atOffsets: [])
         await model.performPendingAction()
-        #expect(model.rows?.count == 100)
+        #expect(model.rows?.count == 300)
         #expect(model.notice == nil)
         #expect(!model.isFetchingMore)
     }

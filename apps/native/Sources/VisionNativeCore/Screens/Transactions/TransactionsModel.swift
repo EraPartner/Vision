@@ -756,19 +756,26 @@ public final class TransactionsModel: Sendable {
     /// The filter reads many rows to find a few, so its pages are larger than a scrolled one.
     static let narrowedPageSize = 1000
 
+    /// A page that scrolling asks for. Each page that arrives is compared with all the loaded rows on
+    /// the main thread, in the middle of the scroll: few large pages stop it less often than many
+    /// small ones, and a database on this Mac answers both at once.
+    static let scrolledPageSize = 200
+    /// Asked for this many rows before the end, so a fast scroll does not reach the end first.
+    static let scrolledThreshold = 100
+
     /// A row was drawn: within the threshold of the end, the next page loads.
     public func rowAppeared(_ id: TransactionID) async {
         // Nothing to load past the last page: skip the search for the row.
         guard hasMore else { return }
         let shown = visibleRows
-        let threshold = ServerTablePaging.loadMoreThreshold(pageSize: query?.pageSize ?? 50)
+        let threshold = Self.scrolledThreshold
         // Only the last `threshold` rows can ask: scan that tail, not the whole list, for each drawn row.
         let tailStart = max(0, shown.count - max(1, threshold))
         guard let offset = shown[tailStart...].firstIndex(where: { $0.id == id }) else { return }
         if ServerTablePaging.shouldLoadMore(
             rowIndex: offset, shownCount: shown.count, threshold: threshold, hasMore: hasMore)
         {
-            await loadMore()
+            await loadMore(pageSize: Self.scrolledPageSize)
             await fillNarrowed(past: shown.count)
         }
     }

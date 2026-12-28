@@ -229,13 +229,20 @@ struct AIChatTextBubble: View {
                 }
             }.padding(.horizontal, 16).padding(.vertical, 10)
                 .foregroundStyle(user ? theme.primaryForeground : theme.foreground)
-                .background(
-                    user ? theme.primary : theme.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(
-                        user ? .clear : theme.border.opacity(0.6))
-                )
-                .shadow(color: Color.black.opacity(user ? 0.08 : 0), radius: 2, y: 1)
+                .background {
+                    let bubble = RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    // The shadow is the opaque bubble's alone, not an effect over the text of every answer.
+                    if user {
+                        bubble.fill(theme.primary).shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                    } else {
+                        bubble.fill(theme.card)
+                    }
+                }
+                .overlay {
+                    if !user {
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(theme.border.opacity(0.6))
+                    }
+                }
             if user { AIChatAvatar(role: role) } else { Spacer(minLength: 30) }
         }
     }

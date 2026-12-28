@@ -27,8 +27,8 @@ public struct HomeView: View, Sendable {
     public var body: some View {
         ScrollView {
             // PageShell rhythm="airy": 32 pt between the header, the cards and the charts.
-            // Lazy: the charts below the fold are not built (or measured) for the first frame.
-            LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+            // The charts below the fold are not built (or measured) for the first frame.
+            VisionPageStack(spacing: VisionPageLayout.spacing) {
                 // The shared reminder banner is the first thing in the screen, so it scrolls away
                 // with it (AppLayout renders it above the routed page inside `<main>`).
                 if let notifications = shell.shellNotifications, notifications.upcoming.shouldShow {

@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import VisionNativeCore
+import VisionNativeUI
 
 /// The in-app perf run: the Swift counterpart of scripts/mac-baseline.ts, started by the
 /// `VisionPerfRun` default (an output directory) and otherwise absent. `startIfRequested` is one
@@ -44,6 +45,9 @@ final class PerfRun {
     private var afterLaunch: PerfProcessSnapshot?
     private var phases: [PerfPhaseResult] = []
     private var memorySamples: [PerfMemorySample] = []
+    private var renders: [PerfRenderResult] = []
+    private var censuses: [PerfPageCensus] = []
+    private var tour: [PerfTourResult] = []
 
     private init(shell: ShellController, settings: PerfRunSettings) {
         self.shell = shell
@@ -82,6 +86,7 @@ final class PerfRun {
         // The harness settles 10 s after launch, then idles on Home.
         try await Task.sleep(for: .seconds(PerfRunScript.settleSeconds))
         afterLaunch = PerfProbes.snapshot()
+        if !settings.tour.isEmpty { return try await takeTour(of: settings.tour, in: content) }
         _ = try await navigate(to: .home)
         try await Task.sleep(for: .seconds(3))
 
@@ -89,6 +94,8 @@ final class PerfRun {
             try await Task.sleep(for: .seconds(self.settings.idleSeconds))
             return PhaseDetail()
         }
+
+        if settings.renderSeconds > 0 { try await measureRendering(in: content) }
 
         _ = try await navigate(to: .transactions)
         try await Task.sleep(for: .milliseconds(1500))
@@ -112,6 +119,97 @@ final class PerfRun {
         if settings.sustainedSeconds > 0 {
             try await measure(.sustained, tracksFrames: true) { try await self.sustainedLoop() }
         }
+
+        if settings.renderSeconds > 0 {
+            for page in PerfRunScript.pages {
+                _ = try await navigate(to: page)
+                try await Task.sleep(for: .seconds(1))
+                if let layer = content.layer { censuses.append(PerfProbes.census(path: page.rawValue, of: layer)) }
+            }
+        }
+    }
+
+    // MARK: Rendering
+
+    /// Shows every `PerfRenderVariant` of Home for a while. The phase file names the variant, so the
+    /// samples taken outside the app (`powermetrics`, `ioreg`) can be told apart.
+    private func measureRendering(in content: NSView) async throws {
+        for variant in PerfRenderVariant.allCases {
+            let parts = PerfAtmosphere(content)
+            let scroller = PerfScroller.largest(in: content)
+            // The decoration holds after 30 s without input; nobody touches the Mac during a run.
+            UserPresence.shared.update(idleSeconds: variant == .still ? UserPresence.decorativeIdleAfter : 0)
+            let input = Task { @MainActor in
+                while variant != .still, !Task.isCancelled {
+                    UserPresence.shared.noteLocalInput()
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                }
+            }
+            defer { input.cancel() }
+            switch variant {
+            case .shipped, .shippedAgain, .still: break
+            case .drift10: parts.setDriftRate(10)
+            case .drift60: parts.setDriftRate(60)
+            case .noGrain: parts.grain.forEach { $0.isHidden = true }
+            case .noSidebarMaterial: parts.materials.forEach { $0.isHidden = true }
+            case .scrolled: scroller?.setOffset(300)
+            }
+            try await Task.sleep(for: .seconds(2))
+            markPhase(variant.rawValue)
+            let started = Self.nowMs()
+            let cpu = PerfProbes.snapshot().cpuSeconds
+            try await Task.sleep(for: .seconds(settings.renderSeconds))
+            renders.append(
+                PerfRenderResult(
+                    variant: variant, startEpochMs: started, endEpochMs: Self.nowMs(),
+                    cpuSeconds: PerfProbes.snapshot().cpuSeconds - cpu))
+            markPhase("between")
+            (parts.grain + parts.materials).forEach { $0.isHidden = false }
+            parts.setDriftRate(30)
+            scroller?.setOffset(0)
+        }
+    }
+
+    // MARK: Tour
+
+    /// Opens every page and scrolls everything on it that scrolls down, with the main thread's work
+    /// and the place on the page for each frame.
+    private func takeTour(of pages: [NavigationRegistry.Page], in content: NSView) async throws {
+        for page in pages {
+            markPhase("tour \(page.rawValue)")
+            clock.beginRecording()
+            let step = try await navigate(to: page)
+            try await Task.sleep(for: .seconds(2))
+            let opened = clock.endRecordingFrames()
+            tour.append(tourResult(page, .open, frames: opened, scroller: nil, distance: 0, step: step, in: content))
+            if step.timedOut { continue }
+            for scroller in PerfScroller.all(in: content) {
+                for pass in PerfTourPass.scrolling {
+                    let limit = pass.legLimit
+                    guard let plan = PerfScrollPlan(maxOffset: scroller.maxOffset, legLimit: limit, speed: pass.speed)
+                    else { continue }
+                    clock.beginRecording()
+                    try await scroll(scroller, by: plan)
+                    let frames = clock.endRecordingFrames()
+                    tour.append(tourResult(
+                        page, pass, frames: frames, scroller: scroller, distance: plan.distance, step: step,
+                        in: content))
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+            }
+        }
+    }
+
+    private func tourResult(
+        _ page: NavigationRegistry.Page, _ pass: PerfTourPass, frames: PerfFrameClock.Frames, scroller: PerfScroller?,
+        distance: Double, step: PerfStep, in content: NSView
+    ) -> PerfTourResult {
+        let size = scroller?.scrollView.contentView.bounds.size ?? content.bounds.size
+        return PerfTourResult(
+            path: page.rawValue, pass: pass, width: Double(size.width), height: Double(size.height),
+            distancePx: distance, frameStampsMs: frames.stampsMs, busyMs: frames.busyMs, offsets: frames.offsets,
+            layers: content.layer.map { LayerCensus(of: $0).layers } ?? 0, views: PerfProbes.viewCount(content),
+            settleMs: step.settleMs, timedOut: step.timedOut)
     }
 
     // MARK: Phases
@@ -136,7 +234,7 @@ final class PerfRun {
             }
         }
         defer { sampler.cancel() }
-        markPhase(name)
+        markPhase(name.rawValue)
         if tracksFrames { clock.beginRecording() }
         let detail: PhaseDetail
         do {
@@ -220,6 +318,11 @@ final class PerfRun {
         guard let root = shell.window?.contentView, let scroller = PerfScroller.largest(in: root),
             let plan = PerfScrollPlan(maxOffset: scroller.maxOffset, legLimit: legLimit)
         else { return PerfScrollDetail(found: false, distancePx: 0, durationMs: 0) }
+        try await scroll(scroller, by: plan)
+        return PerfScrollDetail(found: true, distancePx: plan.distance, durationMs: plan.duration * 1000)
+    }
+
+    private func scroll(_ scroller: PerfScroller, by plan: PerfScrollPlan) async throws {
         scroller.setOffset(0)
         var origin: Double?
         while true {
@@ -229,11 +332,13 @@ final class PerfRun {
             let start = origin ?? now
             origin = start
             let elapsed = now - start
-            scroller.setOffset(plan.offset(at: elapsed))
+            let offset = plan.offset(at: elapsed)
+            scroller.setOffset(offset)
+            clock.offset = offset
             if plan.isFinished(at: elapsed) { break }
         }
         scroller.setOffset(0)
-        return PerfScrollDetail(found: true, distancePx: plan.distance, durationMs: plan.duration * 1000)
+        clock.offset = 0
     }
 
     // MARK: Output
@@ -250,13 +355,13 @@ final class PerfRun {
             lowPowerMode: info.isLowPowerModeEnabled, thermalState: info.thermalState.rawValue)
     }
 
-    private func markPhase(_ name: PerfPhaseName) {
+    private func markPhase(_ name: String) {
         let file = URL(fileURLWithPath: settings.directory, isDirectory: true)
             .appendingPathComponent(PerfRunResults.phaseFileName)
         // lint:allow discarded-error a measurement aid; the report shows a missing phase
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(name.rawValue.utf8).write(to: file, options: .atomic)  // lint:allow discarded-error as above
+        try? Data(name.utf8).write(to: file, options: .atomic)  // lint:allow discarded-error as above
     }
 
     private func write(error: String?) {
@@ -268,9 +373,11 @@ final class PerfRun {
                 version: bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 pid: Int(ProcessInfo.processInfo.processIdentifier)),
             machine: machine,
-            options: PerfOptionsInfo(idleSeconds: settings.idleSeconds, sustainedSeconds: settings.sustainedSeconds),
+            options: PerfOptionsInfo(
+                idleSeconds: settings.idleSeconds, sustainedSeconds: settings.sustainedSeconds,
+                renderSeconds: settings.renderSeconds),
             processStartEpochMs: processStartEpochMs, readyEpochMs: readyEpochMs, afterLaunch: afterLaunch,
-            phases: phases, error: error)
+            phases: phases, renders: renders, censuses: censuses, tour: tour, error: error)
         do {
             let directory = URL(fileURLWithPath: settings.directory, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -287,8 +394,19 @@ final class PerfRun {
 /// only while recording, so the idle phase pays nothing for it.
 @MainActor
 final class PerfFrameClock: NSObject {
+    struct Frames {
+        let stampsMs: [Double]
+        let busyMs: [Double]
+        let offsets: [Double]
+    }
+
+    /// Where the page stands, noted with every frame.
+    var offset = 0.0
     private var link: CADisplayLink?
+    private let meter = PerfBusyMeter()
     private var stamps: [Double] = []
+    private var busy: [Double] = []
+    private var offsets: [Double] = []
     private var recording = false
     private var waiter: CheckedContinuation<Double?, Never>?
     private var lastTickAt = Date()
@@ -304,6 +422,9 @@ final class PerfFrameClock: NSObject {
     func beginRecording() {
         stamps.removeAll(keepingCapacity: true)
         stamps.reserveCapacity(20_000)
+        busy.removeAll(keepingCapacity: true)
+        offsets.removeAll(keepingCapacity: true)
+        meter.start()
         recording = true
         lastTickAt = Date()
         link?.isPaused = false
@@ -318,11 +439,17 @@ final class PerfFrameClock: NSObject {
     /// The timestamps in milliseconds on the `CACurrentMediaTime` clock.
     func endRecording() -> [Double] {
         recording = false
+        meter.stop()
         link?.isPaused = true
         watchdog?.cancel()
         watchdog = nil
         resumeWaiter(with: nil)
         return stamps
+    }
+
+    func endRecordingFrames() -> Frames {
+        let stamps = endRecording()
+        return Frames(stampsMs: stamps, busyMs: busy, offsets: offsets)
     }
 
     func stop() {
@@ -340,7 +467,11 @@ final class PerfFrameClock: NSObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         lastTickAt = Date()
-        if recording { stamps.append(link.timestamp * 1000) }
+        if recording {
+            stamps.append(link.timestamp * 1000)
+            busy.append(meter.takeFrame() * 1000)
+            offsets.append(offset)
+        }
         resumeWaiter(with: link.timestamp)
     }
 
@@ -352,5 +483,53 @@ final class PerfFrameClock: NSObject {
 
     private func expireWaiterIfStalled() {
         if waiter != nil, Date().timeIntervalSince(lastTickAt) > 3 { resumeWaiter(with: nil) }
+    }
+}
+
+/// How long the main thread worked: the time its run loop was awake, Core Animation's commit included.
+@MainActor
+final class PerfBusyMeter {
+    private var observer: CFRunLoopObserver?
+    private var awakeSince: Double?
+    private var busy = 0.0
+
+    func start() {
+        stop()
+        busy = 0
+        awakeSince = CACurrentMediaTime()
+        let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
+        // Last of all observers, so the commit that runs before the loop sleeps is counted.
+        let observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.max) { [weak self] _, activity in
+            MainActor.assumeIsolated {  // lint:allow assume-isolated an observer of the main run loop runs on the main thread
+                self?.loopDid(activity)
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        self.observer = observer
+    }
+
+    func stop() {
+        if let observer { CFRunLoopObserverInvalidate(observer) }
+        observer = nil
+        awakeSince = nil
+    }
+
+    /// The work in seconds since the last call.
+    func takeFrame() -> Double {
+        let now = CACurrentMediaTime()
+        if let awakeSince { busy += now - awakeSince }
+        awakeSince = now
+        defer { busy = 0 }
+        return busy
+    }
+
+    private func loopDid(_ activity: CFRunLoopActivity) {
+        let now = CACurrentMediaTime()
+        if activity == .beforeWaiting {
+            if let awakeSince { busy += now - awakeSince }
+            awakeSince = nil
+        } else if awakeSince == nil {
+            awakeSince = now
+        }
     }
 }

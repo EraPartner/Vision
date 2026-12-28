@@ -539,13 +539,13 @@ struct BackupServiceFixture {
         defer { fixture.remove() }
         let service = fixture.service
         let destination = fixture.backups
-        let update = Task { try await service.runPreUpdateBackup(destination: destination) }
+        let update = Task { await service.runPreUpdateBackup(destination: destination) }
         await entered.wait()
         await #expect(throws: BackupFailure("A backup is already in progress")) {
             _ = try await service.runBackup(destination: destination, localState: nil)
         }
         release.open()
-        try await update.value
+        _ = try await update.value.get()
         #expect(try FileManager.default.contentsOfDirectory(atPath: destination).count == 1)
         #expect(await service.backupHistory(directory: destination).file == nil)
     }
