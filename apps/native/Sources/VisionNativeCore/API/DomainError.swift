@@ -5,7 +5,8 @@ import Synchronization
 /// these instead of an HTTP status or a web error code, and the screens hold it (ADR-298). The
 /// messages are authored behaviour (the validation rule that rejected the input, the record that
 /// was not found), shown to the user as is; `internal` alone carries a diagnostic, which stays
-/// out of the interface.
+/// out of the interface. Messages are written in English; `errorDescription` gives them in the
+/// language of the interface (`AuthoredTexts`).
 ///
 /// What the interface says about any failure is its `localizedDescription`.
 public enum DomainError: Error, Equatable, Sendable {
@@ -34,7 +35,7 @@ public enum DomainError: Error, Equatable, Sendable {
 extension DomainError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .validation, .notFound, .conflict, .unavailable: return message
+        case .validation, .notFound, .conflict, .unavailable: return AuthoredTexts.shown(message)
         case .internal: return Self.internalText
         }
     }
@@ -60,6 +61,7 @@ extension DomainError {
     public static func useTexts(of strings: any Localizing) {
         let next = Texts(internal: strings.t(.electronErrorUnknown), notReady: strings.t(.electronErrorNotReady))
         texts.withLock { $0 = next }
+        AuthoredTexts.use(strings)
     }
 }
 

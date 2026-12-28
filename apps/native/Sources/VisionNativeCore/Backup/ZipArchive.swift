@@ -68,7 +68,7 @@ public struct ZipError: Error, Equatable, Sendable, LocalizedError {
         self.message = message
     }
 
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
 }
 
 /// One central directory record.

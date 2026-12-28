@@ -10,7 +10,7 @@ public nonisolated enum NativeReportPDF {
     enum Failure: LocalizedError {
         case notDrawn
 
-        var errorDescription: String? { "The report could not be drawn as a PDF." }
+        var errorDescription: String? { AuthoredTexts.shown("The report could not be drawn as a PDF.") }
     }
 
     /// The `NativeReportPDFRenderer` of the app. It draws away from the main thread.

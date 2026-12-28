@@ -74,7 +74,7 @@ struct AIInvestigationDocumentsView: View {
             Image(systemName: "doc.text").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(document.title).font(.visionCallout)
-                Text(document.extractionStatus.rawValue).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.aiResearchDocumentStatus, of: document.extractionStatus.rawValue)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if document.isCutOff {
                     Text(strings.t(.aiResearchDocumentCutOff)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }

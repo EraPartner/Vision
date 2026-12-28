@@ -428,7 +428,7 @@ struct TransactionsTableCard: View {
                 }
                 if column != .amount && column != .runningBalance { Spacer(minLength: 0) }
                 ColumnResizeHandle(
-                    label: title, width: widthBinding(column, fitted: fitted), save: { widths.save() },
+                    label: strings.t(.ariaColumnWidth, ["header": title]), width: widthBinding(column, fitted: fitted), save: { widths.save() },
                     fit: { fit(column, title: title, fitted: fitted) }
                 )
                     .padding(.leading, column == .amount || column == .runningBalance ? -4 : 0)
@@ -465,6 +465,10 @@ struct TransactionsTableCard: View {
         .visionFocusRing(focused, cornerRadius: 4)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
+        // VoiceOver skips the filter button while it is invisible, so the heading opens the filter too.
+        .accessibilityAction(named: Text(verbatim: strings.t(.ariaFilterColumn, ["header": title]))) {
+            openFilter = column.rawValue
+        }
     }
 
     private func filterButton(_ column: TransactionColumn, title: String, hovered: Bool) -> some View {
@@ -789,6 +793,7 @@ struct TransactionRowView: View, Equatable {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rowLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { if !isEditing { model.select(row.id) } }
     }
 
     static func rowKey(_ key: SwiftUI.KeyEquivalent, modifiers: SwiftUI.EventModifiers) -> TransactionRowKey? {

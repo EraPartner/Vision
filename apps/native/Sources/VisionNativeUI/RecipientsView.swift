@@ -910,7 +910,7 @@ struct MatchRulesSheet: View {
                             .accessibilityLabel(strings.t(.recipientPatternsCaseSensitive))
                     }
                     if rule.source != .user {
-                        VisionBadge(text: rule.source.rawValue, tone: .secondary, small: true)
+                        VisionBadge(text: strings.t(.recipientPatternsSource, of: rule.source.rawValue), tone: .secondary, small: true)
                     }
                     if rule.needsReview == true {
                         VisionBadge(text: strings.t(.recipientPatternsNeedsReview), tone: .warning, small: true)

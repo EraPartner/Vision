@@ -36,6 +36,14 @@ import VisionNativeCore
         }
     }
 
+    /// The backend writes its messages in English; the Dutch app shows them in Dutch (ADR-305).
+    @Test func aBackendMessageIsShownInTheLanguageOfTheApp() {
+        let message = "A file is required"
+        #expect(CatalogStrings(language: .en).authored(message) == message)
+        #expect(CatalogStrings(language: .nl).authored(message) == "Kies een bestand")
+        #expect(CatalogStrings(language: .nl).authored("Not a message of the app") == "Not a message of the app")
+    }
+
     @Test func everyNativeKeyIsInTheCatalog() throws {
         let keys = Set(try Self.table(.en).keys)
         var used = Set(NavigationRegistry.allItems.map(\.titleKey))

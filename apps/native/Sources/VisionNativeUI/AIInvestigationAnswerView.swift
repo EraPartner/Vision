@@ -24,7 +24,7 @@ struct AIInvestigationAnswerView: View {
             statementSection("aiResearch.calculations", statements: answer.calculations)
             statementSection("aiResearch.interpretations", statements: answer.interpretations)
             if !answer.assumptions.isEmpty {
-                annotation("aiResearch.assumptions", lines: answer.assumptions, warning: false)
+                annotation("aiResearch.assumptions", lines: answer.assumptions.map(strings.authored), warning: false)
             }
             if !answer.missingInformation.isEmpty {
                 annotation("aiResearch.missing", lines: answer.missingInformation, warning: true)

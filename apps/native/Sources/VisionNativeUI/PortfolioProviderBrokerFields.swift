@@ -24,7 +24,7 @@ struct PortfolioProviderFields: View {
                     options: model.providers.map { provider in
                         VisionSelectOption(
                             value: provider.key,
-                            title: provider.key == .manual ? strings.t(.addInvProviderManual) : provider.name)
+                            title: provider.key == .manual ? strings.t(.addInvProviderManual) : strings.authored(provider.name))
                     }, accessibilityLabel: strings.t(.addInvLabelPriceProvider), expands: true)
             }
             // The hint describes the symbol, so it sits under the symbol field; without one
@@ -85,7 +85,7 @@ struct PortfolioBrokerField: View {
         VStack(alignment: .leading, spacing: 5) {
             if compact && !expanded {
                 HStack {
-                    Image(systemName: "arrow.right")
+                    Image(systemName: "arrow.right").accessibilityHidden(true)
                     Text(label)
                     Text("·").accessibilityHidden(true)
                     Button(strings.t(.addPortTxnBrokerChange)) { expanded = true }.buttonStyle(.visionLink)

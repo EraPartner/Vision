@@ -26,12 +26,21 @@ public nonisolated struct CatalogStrings: Localizing {
     public func t(_ key: String, _ variables: [String: String]) -> String {
         Placeholders.fill(table[key] ?? key, variables)
     }
+
+    public func authored(_ message: String) -> String {
+        switch language {
+        case .en: message
+        case .nl: Catalog.dutchAuthored.text(message)
+        }
+    }
 }
 
 /// The generated tables, each loaded once on first use.
 nonisolated enum Catalog {
-    private static let english = load(.en)
-    private static let dutch = load(.nl)
+    private static let english = load(NativeLanguage.en.rawValue)
+    private static let dutch = load(NativeLanguage.nl.rawValue)
+    /// `authored.nl.json`: the messages the code writes in English, in Dutch (ADR-305).
+    static let dutchAuthored = AuthoredTexts(table: load("authored.nl"))
 
     static func table(_ language: NativeLanguage) -> [String: String] {
         switch language {
@@ -40,9 +49,9 @@ nonisolated enum Catalog {
         }
     }
 
-    static func load(_ language: NativeLanguage) -> [String: String] {
+    private static func load(_ name: String) -> [String: String] {
         guard
-            let url = Bundle.module.url(forResource: language.rawValue, withExtension: "json", subdirectory: "Strings"),
+            let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Strings"),
             let data = try? Data(contentsOf: url),
             let table = try? JSONDecoder().decode([String: String].self, from: data)
         else { return [:] }

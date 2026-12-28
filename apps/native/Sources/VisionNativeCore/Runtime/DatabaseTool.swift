@@ -59,7 +59,7 @@ public struct DatabaseFileFailure: Error, Equatable, Sendable, LocalizedError {
         self.message = message
         self.code = code
     }
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
 }
 
 /// The database tool's commands (`databaseToolCommand`'s arguments).

@@ -55,6 +55,7 @@ get a change through, and never disable a test to get CI green. A ratchet rule g
   checked against the current request before it is used.
 - **Text.** Every string is in both `Resources/Strings/en.json` and `nl.json`, looked up by `NativeTextKey`,
   or by `NativeTextFamily` when a value chooses the text. A text can be in use while its key is nowhere.
+  A message the backend writes stays English in the code and has its Dutch text in `authored.nl.json`.
 - **Tests.** A bug fix has a test that fails without it. Test behaviour through the public boundary,
   not private structure. Wait for a condition (`becomesTrue`, `polled`), not for a time.
 - **Parity files.** When a fix makes a recorded answer in `parity/` wrong, change the answer and add

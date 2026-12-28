@@ -223,7 +223,7 @@ public struct ResearchChartBuilderView: View, Sendable {
         var marks = model.state.series.enumerated().map { index, series in
             ResearchChartBuilderMark(
                 id: series.id,
-                label: series.label + (series.field == .volume ? " " + strings.t(.researchBuilderVolume) : ""),
+                label: strings.authored(series.label) + (series.field == .volume ? " " + strings.t(.researchBuilderVolume) : ""),
                 kind: series.type == .candlestick && series.field != .price ? .line : series.type, axis: series.axis,
                 color: ResearchCompareStyle.color(index, palette: theme.palette), pattern: pattern(index),
                 opacity: series.field == .volume ? 0.4 : series.type == .bar ? 0.5 : 0.18,
@@ -261,7 +261,7 @@ public struct ResearchChartBuilderView: View, Sendable {
             : [
                 .init(id: "macd", label: "MACD", kind: .line, axis: .left, color: theme.primary),
                 .init(
-                    id: "signal", label: "Signal", kind: .line, axis: .left,
+                    id: "signal", label: strings.t(.researchBuilderMacdSignal), kind: .line, axis: .left,
                     color: Color(token: theme.palette.accent), dashed: true),
             ]
     }

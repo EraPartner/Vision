@@ -58,7 +58,7 @@ struct ResearchMarketMappingSheet: View {
                                         Text(reason).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                     if let error = proposal.error {
-                                        Text(error).font(.visionCaption).foregroundStyle(theme.destructive)
+                                        Text(strings.authored(error)).font(.visionCaption).foregroundStyle(theme.destructive)
                                     }
                                     if proposal.fromHolding == true {
                                         Text(strings.t(.researchMappingFromHolding)).font(.visionCaption).foregroundStyle(
@@ -153,7 +153,7 @@ struct ResearchMarketMappingSheet: View {
     }
     /// Why a provider gave no price in the audit.
     private func missingPrice(_ quote: TaxValue) -> String {
-        if let error = quote["error"]?.stringValue { return error }
+        if let error = quote["error"]?.stringValue { return strings.authored(error) }
         return strings.t(
             quote["skipped"] == nil ? .researchMappingStatusUnavailable : .researchMappingStatusSkipped)
     }

@@ -33,7 +33,7 @@ public struct PortfolioImportReviewView: View, Sendable {
                 } else if let error = model.error {
                     AdminCard {
                         Text(strings.t(.importPageFailed)).font(.headline)
-                        Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
+                        Text(verbatim: strings.authored(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
                         Button(strings.t(.commonRetry)) {
                             EventTask.start {
                                 if let id = model.batchId {
@@ -147,7 +147,10 @@ private struct PortfolioImportPreviewGroupView: View {
     var body: some View {
         AdminCard {
             HStack {
-                if unresolved { Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.warning) }
+                if unresolved {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.warning)
+                        .accessibilityLabel(strings.t(.portfolioImportReviewUnresolved, ["n": String(group.rowCount)]))
+                }
                 Text(verbatim: title).font(.headline)
                 Spacer()
                 Text(verbatim: String(group.rowCount)).font(.visionCaption).monospacedDigit()
@@ -202,7 +205,7 @@ private struct PortfolioImportPreviewGroupView: View {
                 ForEach(group.rows) { row in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(verbatim: row.txDate ?? "").foregroundStyle(theme.secondaryLabel)
-                        VisionBadge(text: row.type?.rawValue ?? row.typeRaw ?? "", tone: .outline, small: true)
+                        VisionBadge(text: row.type.map { strings.t(.portfolioTxnType, of: $0.rawValue) } ?? row.typeRaw ?? "", tone: .outline, small: true)
                         if let units = row.units { 
                             Text(verbatim: "\(units) @ \(row.pricePerUnit.map { BalancePrivacy.amount($0) } ?? "—")")
                         }

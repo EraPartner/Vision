@@ -237,7 +237,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
             content()
         } else {
             SelectableRows(
-                rows: rows, selection: selection, text: copiedText, open: onRowDoubleClick, delete: onRowDelete,
+                rows: rows, selection: selection, text: copiedText, name: name, open: onRowDoubleClick, delete: onRowDelete,
                 reveal: reveal, content: content)
         }
     }
@@ -276,6 +276,14 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
                 .padding(.vertical, 10)
             }
         }
+    }
+
+    /// The first text of a row: the payee, the holding, the day.
+    private func name(_ row: Row) -> String {
+        for column in columns where column.isTitled {
+            if case .text(let text)? = rowValue?(row, column.key), !text.isEmpty { return text }
+        }
+        return ""
     }
 
     private func copiedText(_ rows: [Row]) -> String {
@@ -460,7 +468,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
                         Spacer(minLength: 0)
                     }
                     ColumnResizeHandle(
-                        label: column.title, width: widthBinding(column), save: { widths.save() }, fit: { fit(column) }
+                        label: strings.t(.ariaColumnWidth, ["header": column.title]), width: widthBinding(column), save: { widths.save() }, fit: { fit(column) }
                     )
                         .padding(.leading, column.alignment.horizontal == .trailing ? -4 : 0)
                 }
@@ -505,6 +513,10 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
         .visionFocusRing(focusedSort == column.key, cornerRadius: 4)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
+        // VoiceOver skips the filter button while it is invisible, so the heading opens the filter too.
+        .accessibilityAction(named: Text(verbatim: strings.t(.ariaFilterColumn, ["header": column.title]))) {
+            openFilter = column.key
+        }
     }
 
     private func filterButton(_ column: LocalDataColumn<Row>, hovered: Bool) -> some View {
@@ -588,7 +600,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
             including: onRowDoubleClick == nil ? .subviews : .all
         )
         .gesture(TapGesture().onEnded { click(row) }, including: rowValue == nil ? .subviews : .all)
-        .accessibilityElement(children: .contain)
+        .modifier(RowAccessibility(name: name(row), open: onRowDoubleClick.map { open in { open(row) } }))
     }
 
     // MARK: Footer

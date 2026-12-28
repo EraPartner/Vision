@@ -28,6 +28,8 @@ struct SelectableRows<Row: Identifiable, Content: View>: View where Row.ID: Send
     let selection: ListSelection<Row.ID>
     /// The chosen rows as text for the pasteboard.
     let text: ([Row]) -> String
+    /// What VoiceOver says when the arrow keys choose a row.
+    let name: (Row) -> String
     let open: ((Row) -> Void)?
     let delete: ((Row) -> Void)?
     /// The right (true) and left arrow on a row of an outline: the row to go to, if any.
@@ -60,14 +62,14 @@ struct SelectableRows<Row: Identifiable, Content: View>: View where Row.ID: Send
         guard !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
         if press.modifiers.isDisjoint(with: [.command, .option, .control]), let step = Self.step(press.key) {
             if let id = selection.rows.move(step, extends: press.modifiers.contains(.shift), in: rows.map(\.id)) {
-                reveal(id)
+                go(to: id)
             }
             return .handled
         }
         if let sideways, chosen.count == 1, press.key == .leftArrow || press.key == .rightArrow {
             if let id = sideways(chosen[0], press.key == .rightArrow) {
                 selection.rows.click(id, in: rows.map(\.id))
-                reveal(id)
+                go(to: id)
             }
             return .handled
         }
@@ -80,6 +82,14 @@ struct SelectableRows<Row: Identifiable, Content: View>: View where Row.ID: Send
             return .handled
         }
         return .ignored
+    }
+
+    /// The keyboard stays on the list, so VoiceOver does not notice the row on its own.
+    private func go(to id: Row.ID) {
+        reveal(id)
+        guard let row = rows.first(where: { $0.id == id }) else { return }
+        let name = name(row)
+        if !name.isEmpty { AccessibilityNotification.Announcement(name).post() }
     }
 
     private static func step(_ key: SwiftUI.KeyEquivalent) -> RowSelection<Row.ID>.Step? {
@@ -126,6 +136,17 @@ struct RowSelectionFill<ID: Hashable & Sendable>: ViewModifier {
 
     private var fill: Color {
         selection.isActive ? theme.primary.opacity(0.1) : theme.foreground.opacity(0.06)
+    }
+}
+
+/// A row as VoiceOver finds it: a group named after the row, whose press does what a double click does.
+struct RowAccessibility: ViewModifier {
+    let name: String
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        let row = content.accessibilityElement(children: .contain).accessibilityLabel(name)
+        if let open { row.accessibilityAction { open() } } else { row }
     }
 }
 

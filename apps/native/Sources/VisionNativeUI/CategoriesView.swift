@@ -119,7 +119,7 @@ public struct CategoriesView: View, Sendable {
                     let expanded = model.expanded
                     let palette = shell.statistics?.model.categoryListPalette ?? [:]
                     SelectableRows(
-                        rows: rows, selection: selection, text: copiedText, open: { model.openEdit($0.node) },
+                        rows: rows, selection: selection, text: copiedText, name: { CategoryTree.pathLabel($0.node) }, open: { model.openEdit($0.node) },
                         delete: { if !model.isDeleting, !$0.isBranch { model.requestDelete($0.node) } },
                         sideways: { model.outlineStep(from: $0.id, opens: $1) }, reveal: reveal
                     ) {
@@ -216,7 +216,7 @@ struct CategoryTreeRowView: View {
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityLabel(
-                    "\(strings.t(isExpanded ? "categoriesPage.collapseAll" : "categoriesPage.expandAll")): \(label)")
+                    strings.t(.ariaSubcategories, ["name": label]))
                 .accessibilityValue(Text(verbatim: VisionDisclosureState.spoken(expanded: isExpanded, strings: strings)))
             } else {
                 Color.clear
@@ -269,7 +269,7 @@ struct CategoryTreeRowView: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .contextMenu { rowActions }
-        .accessibilityElement(children: .contain)
+        .modifier(RowAccessibility(name: label) { model.openEdit(node) })
     }
 
     private var nameColor: Color {

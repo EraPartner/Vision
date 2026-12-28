@@ -30,6 +30,8 @@ struct AssetLogo<Fallback: View>: View {
                 fallback()
             }
         }
+        // The holding's name stands beside its logo.
+        .accessibilityHidden(true)
         .task(id: url) {
             guard let url else {
                 loaded = nil

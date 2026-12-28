@@ -52,7 +52,7 @@ public struct PlannedPayment: Equatable, Sendable, Identifiable {
     public init(_ wire: OpenAPI.PlannedTransaction, defaultCurrency: CurrencyCode) {
         self.wire = wire
         id = wire.id
-        name = Self.nonEmpty(wire.memo) ?? Self.nonEmpty(wire.recipientName) ?? "Unnamed payment"
+        name = Self.nonEmpty(wire.memo) ?? Self.nonEmpty(wire.recipientName) ?? AuthoredTexts.shown("Unnamed payment")
         amount = wire.amount
         currency = wire.currency ?? defaultCurrency
         dueDate = wire.plannedDate.description

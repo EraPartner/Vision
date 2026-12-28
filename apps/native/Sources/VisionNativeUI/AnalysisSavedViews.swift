@@ -217,7 +217,7 @@ struct AnalysisSavedLibraryView: View {
                                 Text("v\(saved.version) · \(refreshStatusLabel(saved.refreshStatus.rawValue))").font(.visionFootnote).foregroundStyle(
                                     theme.secondaryLabel)
                                 if let error = saved.lastError?["message"]?.stringValue {
-                                    Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
+                                    Text(strings.authored(error)).font(.visionFootnote).foregroundStyle(theme.destructive)
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel(saved.name)

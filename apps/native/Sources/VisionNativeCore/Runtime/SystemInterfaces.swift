@@ -45,7 +45,7 @@ public struct ProcessRunError: Error, Equatable, Sendable, LocalizedError {
         self.stdout = stdout
     }
 
-    public var errorDescription: String? { message }
+    public var errorDescription: String? { AuthoredTexts.shown(message) }
 }
 
 /// Runs a process with an argument array and collects its output (`RunFile`).

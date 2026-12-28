@@ -271,6 +271,8 @@ public struct TableDataEditorView: View, Sendable {
         }
         .buttonStyle(.plain)
         .disabled(pending)
+        .accessibilityValue(
+            Text(verbatim: TableAccessibility.sortValue(ascending: active.map { $0.direction == .asc }, strings: strings)))
     }
 
     /// Row 2 of the header: a filter input per column; Enter applies the filters.

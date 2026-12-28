@@ -320,6 +320,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
 
+### 2026-12-27 · Backend messages in the language of the app
+
+[[docs/adr/305-backend-messages-in-the-language-of-the-app|ADR-305]] shows the messages of the backend, the backup code and the imports in Dutch in the Dutch app. They stay English in the code, the database and the log. It supersedes the English texts of ADR-298.
+
 ### 2026-12-24 · The app has no request client
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.
