@@ -145,36 +145,34 @@ struct PortfolioSeriesChart: View {
                 let label = "\(line.label). \(pointDate(point.key))"
                 return ChartMarkLabelCache.Mark(label: label, value: format(point.value))
             }
-            ForEach(line.points.indices, id: \.self) { position in
-                let point = line.points[position]
-                if area && !line.dashed, let x = index[point.key] {
-                    AreaMark(
-                        x: .value(title, x), yStart: .value(line.label, domain.lowerBound),
-                        yEnd: .value(line.label, coordinate(point.value)),
-                        series: .value(title, line.id)
-                    )
-                    .foregroundStyle(ChartFill.areaGradient(color))
-                    .interpolationMethod(.monotone)
-                    .accessibilityHidden(true)
-                }
-                if let x = index[point.key] {
-                    LineMark(
-                        x: .value(title, x), y: .value(line.label, coordinate(point.value)),
-                        series: .value(title, line.id)
-                    )
-                    .foregroundStyle(color)
-                    .lineStyle(
-                        StrokeStyle(
-                            lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round,
-                            dash: dash)
-                    )
-                    .interpolationMethod(.monotone)
-                    .accessibilityLabel(marks[position].label)
-                    .accessibilityValue(marks[position].value)
+            let points = zip(line.points, marks).compactMap { point, mark in
+                index[point.key].map {
+                    ChartDrawnPoint(
+                        line: line.id, x: $0, floor: domain.lowerBound, y: coordinate(point.value), label: mark.label,
+                        value: mark.value)
                 }
             }
+            if area && !line.dashed {
+                AreaPlot(
+                    points, x: .value(title, \.x), yStart: .value(line.label, \.floor), yEnd: .value(line.label, \.y),
+                    series: .value(title, \.line)
+                )
+                .foregroundStyle(ChartFill.areaGradient(color))
+                .interpolationMethod(.monotone)
+                .accessibilityHidden(true)
+            }
+            LinePlot(points, x: .value(title, \.x), y: .value(line.label, \.y), series: .value(title, \.line))
+                .accessibilityLabel(\.label)
+                .accessibilityValue(\.value)
+                .foregroundStyle(color)
+                .lineStyle(
+                    StrokeStyle(
+                        lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round, dash: dash)
+                )
+                .interpolationMethod(.monotone)
         }
     }
+
     /// The hover rule, range compare and floating tooltip, built outside `body` for the type checker.
     @ViewBuilder
     private func hoverLayer(

@@ -186,26 +186,28 @@ struct ResearchMarketChartView: View {
             language: shell.strings.language, look: ChartLook(theme, shell.settings))
     }
 
+    /// A close as the plots read it.
+    private nonisolated struct DrawnClose: Sendable {
+        let time: Date
+        let floor: Double
+        let close: Double
+    }
+
     /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
     /// built again.
     private func marks(_ plot: ChartLinePlot, domain: ClosedRange<Double>) -> some View {
-        Chart {
-            ForEach(plot.marks, id: \.offset) { mark in
-                AreaMark(
-                    x: .value("Time", mark.time),
-                    yStart: .value("Price", domain.lowerBound),
-                    yEnd: .value("Price", mark.close)
-                )
-                .foregroundStyle(ChartFill.areaGradient(color))
-                .interpolationMethod(.monotone)
-                LineMark(
-                    x: .value("Time", mark.time),
-                    y: .value("Price", mark.close)
-                )
+        let points = plot.marks.map { DrawnClose(time: $0.time, floor: domain.lowerBound, close: $0.close) }
+        // One plot instead of a mark per point: see `ChartDrawnPoint`.
+        return Chart {
+            AreaPlot(
+                points, x: .value("Time", \.time), yStart: .value("Price", \.floor), yEnd: .value("Price", \.close)
+            )
+            .foregroundStyle(ChartFill.areaGradient(color))
+            .interpolationMethod(.monotone)
+            LinePlot(points, x: .value("Time", \.time), y: .value("Price", \.close))
                 .foregroundStyle(color)
                 .lineStyle(StrokeStyle(lineWidth: 2))
                 .interpolationMethod(.monotone)
-            }
         }
         .chartXAxis {
             // d3 `scaleTime().ticks(n)` dates: `.automatic(desiredCount:)` picked coarser steps.
