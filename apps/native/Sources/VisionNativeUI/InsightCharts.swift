@@ -425,36 +425,39 @@ struct InsightTimelineChart: View {
                 let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
                 let strokeWidth: CGFloat = line.id == KnownSeries.actual.rawValue ? 2.5 : (area ? 2 : 1.5)
                 let stroke = StrokeStyle(lineWidth: strokeWidth, dash: dash(line))
-                ForEach(line.points) { point in
-                    // Bars are drawn above as BarRects.
-                    if !(bars && !line.dashed), let x = index[point.key].map(Double.init) {
-                        if area && stacks {
+                // Bars are drawn above as BarRects.
+                if !(bars && !line.dashed) {
+                    let points = line.points.compactMap { point in
+                        index[point.key].map {
+                            ChartDrawnPoint(line: line.id, x: $0, floor: domain.lowerBound, y: coordinate(point.value))
+                        }
+                    }
+                    if area && stacks {
+                        // Stacking adds up marks, so these stay one per point.
+                        ForEach(points, id: \.x) { point in
                             AreaMark(
-                                x: .value(title, x), y: .value(line.label, coordinate(point.value)),
-                                stacking: .standard
+                                x: .value(title, point.position), y: .value(line.label, point.y), stacking: .standard
                             )
                             .foregroundStyle(by: .value(title, line.label))
                             .opacity(ChartFill.stackedOpacity)
                             .interpolationMethod(.monotone)
-                        } else {
-                            if area {
-                                AreaMark(
-                                    x: .value(title, x), yStart: .value(line.label, domain.lowerBound),
-                                    yEnd: .value(line.label, coordinate(point.value)),
-                                    series: .value(title, line.id)
-                                )
-                                .foregroundStyle(fill)
-                                .interpolationMethod(.monotone)
-                                .accessibilityHidden(true)
-                            }
-                            LineMark(
-                                x: .value(title, x), y: .value(line.label, coordinate(point.value)),
-                                series: .value(title, line.id)
-                            )
-                            .foregroundStyle(by: .value(title, line.label))
-                            .lineStyle(stroke)
-                            .interpolationMethod(.monotone)
                         }
+                    } else {
+                        if area {
+                            AreaPlot(
+                                points, x: .value(title, \.position), yStart: .value(line.label, \.floor),
+                                yEnd: .value(line.label, \.y), series: .value(title, \.line)
+                            )
+                            .foregroundStyle(fill)
+                            .interpolationMethod(.monotone)
+                            .accessibilityHidden(true)
+                        }
+                        LinePlot(
+                            points, x: .value(title, \.position), y: .value(line.label, \.y), series: .value(title, \.line)
+                        )
+                        .foregroundStyle(by: .value(title, line.label))
+                        .lineStyle(stroke)
+                        .interpolationMethod(.monotone)
                     }
                 }
             }

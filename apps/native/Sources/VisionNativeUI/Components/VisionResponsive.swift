@@ -7,7 +7,7 @@ import VisionNativeCore
 /// children share the width in `columns` equal columns, top aligned, and a row is as tall as its
 /// tallest child. A single child takes the whole width. Below the breakpoint, or in one column,
 /// they stack.
-struct VisionGridLayout: Layout {
+struct VisionGridLayout: VisionBlockLayout {
     var columns: Int
     var spacing: CGFloat
 

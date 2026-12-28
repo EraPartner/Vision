@@ -233,6 +233,21 @@ struct VisionButtonChrome: View {
     }
 }
 
+/// The picture of a ghost icon button at rest, for a list row that has no controls yet (`LiveRows`).
+struct VisionIconPicture: View {
+    let symbol: String
+    let size: VisionButtonSize
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        let metrics = VisionControlMetrics(size: size)
+        Image(systemName: symbol)
+            .font(metrics.font)
+            .foregroundStyle(theme.foreground.opacity(0.8))
+            .frame(minWidth: metrics.height, minHeight: metrics.height)
+    }
+}
+
 /// Any `buttonVariants` variant and size: `.buttonStyle(.vision(.ghost, size: .icon))`.
 struct VisionButtonStyle: ButtonStyle {
     var variant: VisionButtonVariant = .default

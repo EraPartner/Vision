@@ -86,6 +86,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
     /// Scrolls the page to a row, for a table whose rows scroll with it.
     var revealOnPage: ((Row.ID) -> Void)?
     @State private var selection = ListSelection<Row.ID>()
+    @State private var liveRows = LiveRows<Row.ID>()
     @State private var openFilter: String?
     @State private var widths: ColumnWidths
     /// The filter button keyboard focus is on: it shows like a hovered one (Transactions does
@@ -94,6 +95,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
     @FocusState private var focusedSort: String?
     @FocusState private var searchFocused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityEnabled) private var isAssisted
 
     init(
         title: String, subtitle: String, columns: [LocalDataColumn<Row>], rows: [Row], totalCount: Int,
@@ -248,13 +250,29 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
         } else {
+            // Resolved once per pass, for every row.
+            let places = columns.map { LocalDataTableCell(column: $0, width: width(of: $0)) }
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
-                    rowView(row)
-                        .onAppear { onRowAppear?(row.id) }
-                    Divider().padding(.horizontal, 16).opacity(0.65)
+                    // The row and its divider are one lazy child, not two.
+                    VStack(alignment: .leading, spacing: 0) {
+                        LocalDataTableRow(
+                            row: row, cells: places, selection: selection, liveRows: liveRows, menu: rowMenu,
+                            name: isAssisted ? name(row) : nil, open: onRowDoubleClick)
+                        Divider().padding(.horizontal, 16).opacity(0.65)
+                    }
+                    .onAppear { onRowAppear?(row.id) }
                 }
             }
+            // The clicks of all rows, once: on each row they were a good part of what a scroll builds.
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                TapGesture(count: 2).onEnded { if let row = pointedRow { onRowDoubleClick?(row) } },
+                including: onRowDoubleClick == nil ? .subviews : .all
+            )
+            .gesture(
+                TapGesture().onEnded { if let row = pointedRow { click(row) } },
+                including: rowValue == nil ? .subviews : .all)
             // The end of the loaded rows. A row's `onAppear` fires once, so a page that was not
             // asked for then (the rows appeared together, or a reload dropped the request) was
             // never asked for again and the table stopped short of the total. This marker gets a
@@ -564,43 +582,13 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
 
     // MARK: Rows
 
-    @ViewBuilder
-    private func rowView(_ row: Row) -> some View {
-        // `TableRow`'s `hover:bg-foreground/[0.03]`; only the band redraws under the pointer.
-        let band = RowHoverBand { rowContent(row) }.modifier(RowSelectionFill(id: row.id, selection: selection))
-        if let rowMenu {
-            band.contextMenu { rowMenu(row) }
-        } else {
-            band
-        }
+    private var pointedRow: Row? {
+        liveRows.hoveredId.flatMap { id in rows.first { $0.id == id } }
     }
 
     private func click(_ row: Row) {
         guard isSelectable(row) else { return }
         selection.click(row.id, in: rows.map(\.id))
-    }
-
-    private func rowContent(_ row: Row) -> some View {
-        HStack(spacing: 0) {
-            ForEach(columns) { column in
-                column.cell(row)
-                    .padding(.trailing, 8)
-                    .padding(.vertical, 11)
-                    .frame(width: column.flexible ? nil : width(of: column), alignment: column.alignment)
-                    .frame(
-                        minWidth: column.flexible ? width(of: column) : nil,
-                        maxWidth: column.flexible ? .infinity : nil, alignment: column.alignment)
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            TapGesture(count: 2).onEnded { onRowDoubleClick?(row) },
-            including: onRowDoubleClick == nil ? .subviews : .all
-        )
-        .gesture(TapGesture().onEnded { click(row) }, including: rowValue == nil ? .subviews : .all)
-        .modifier(RowAccessibility(name: name(row), open: onRowDoubleClick.map { open in { open(row) } }))
     }
 
     // MARK: Footer
@@ -621,43 +609,69 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendab
     }
 }
 
-/// Whether the pointer is over a view. Only the view that draws the hover reads it.
-@Observable
-final class HoverFlag {
-    var inside = false
+/// A column as the rows of one pass draw it.
+private struct LocalDataTableCell<Row>: Identifiable {
+    let column: LocalDataColumn<Row>
+    let width: CGFloat
+
+    var id: String { column.key }
 }
 
-/// `hover:bg-foreground/[0.03]` behind its content. The content is built once by the caller and
-/// the hover state is read by the fill alone, so the pointer entering or leaving a row redraws
-/// one rectangle and never rebuilds the row's cells.
-struct RowHoverBand<Content: View>: View {
-    @State private var flag = HoverFlag()
-    private let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
+/// One row of a `LocalDataTable`: its cells, the hover band and the fill of a chosen row.
+private struct LocalDataTableRow<Row: Identifiable>: View where Row.ID: Sendable {
+    let row: Row
+    let cells: [LocalDataTableCell<Row>]
+    let selection: ListSelection<Row.ID>
+    let liveRows: LiveRows<Row.ID>
+    let menu: ((Row) -> AnyView)?
+    /// The row's name while an assistive technology is on, else nil.
+    let name: String?
+    let open: ((Row) -> Void)?
+    @State private var pointer = LiveRow()
 
     var body: some View {
-        content
-            .background(RowHoverFill(flag: flag))
-            .onHover { inside in
-                if flag.inside != inside { flag.inside = inside }
+        let content = HStack(spacing: 0) {
+            ForEach(cells) { cell in
+                cell.column.cell(row)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 11)
+                    .frame(
+                        minWidth: cell.width, maxWidth: cell.column.flexible ? .infinity : cell.width,
+                        alignment: cell.column.alignment)
             }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 44)
+        .modifier(LiveCells(row: pointer, id: row.id, selection: selection, always: name != nil))
+        .liveRow(pointer, id: row.id, in: liveRows)
+        .modifier(RowSelectionFill(id: row.id, selection: selection))
+        if let name {
+            withMenu(content.modifier(RowAccessibility(name: name, open: open.map { open in { open(row) } })))
+        } else {
+            withMenu(content)
+        }
+    }
+
+    @ViewBuilder private func withMenu(_ content: some View) -> some View {
+        if let menu {
+            content.contextMenu {
+                WhileLive(row: pointer, always: name != nil) { menu(row) } picture: { EmptyView() }
+            }
+        } else {
+            content
+        }
     }
 }
 
-extension View {
-    /// `RowHoverBand` as a modifier.
-    func rowHoverBand() -> some View { RowHoverBand { self } }
-}
+/// Tells the cells of a row whether they show their controls.
+private struct LiveCells<ID: Hashable & Sendable>: ViewModifier {
+    let row: LiveRow
+    let id: ID
+    let selection: ListSelection<ID>
+    let always: Bool
 
-private struct RowHoverFill: View {
-    let flag: HoverFlag
-    @Environment(\.visionTheme) private var theme
-
-    var body: some View {
-        theme.foreground.opacity(flag.inside ? 0.03 : 0)
+    func body(content: Content) -> some View {
+        content.environment(\.rowIsLive, always || row.isLive || selection.rows.ids.contains(id))
     }
 }
 

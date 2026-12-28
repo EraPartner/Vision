@@ -68,7 +68,9 @@ final class PerfRun {
         try? FileManager.default.removeItem(
             at: URL(fileURLWithPath: settings.directory, isDirectory: true)
                 .appendingPathComponent(PerfRunResults.phaseFileName))
-        NSApp.terminate(nil)
+        // From the run loop, as the menu does it. `terminate` waits for the quit's own tasks in a nested
+        // run loop, and the main actor starts none of them before this task has returned.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     }
 
     private func execute() async throws {

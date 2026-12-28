@@ -121,7 +121,7 @@ private nonisolated struct VisionTableSpanKey: LayoutValueKey {
     static let defaultValue = false
 }
 
-struct VisionTableLayout: Layout {
+struct VisionTableLayout: VisionBlockLayout {
     let columns: [HorizontalAlignment]
     let columnSpacing: CGFloat
     let fixedColumns: Set<Int>

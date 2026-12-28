@@ -212,12 +212,15 @@ echo "==> Building $APP_NAME ($CONFIGURATION)..."
 # when no tracked input changed, which leaves a stale seal. A missing bundle makes Xcode
 # assemble and sign it again; compiled objects stay cached.
 rm -rf "$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME.app"
+# The app is for Apple silicon (project.yml), but that setting does not reach its Swift packages:
+# without ARCHS here a Release build compiles every one of them for Intel as well.
 xcodebuild \
   -project "$NATIVE_PATH/VisionNative.xcodeproj" \
   -scheme "Vision Native" \
   -configuration "$CONFIGURATION" \
   -derivedDataPath "$DERIVED_DATA" \
   "VISION_NATIVE_VARIANT=$VARIANT" \
+  ARCHS=arm64 \
   "${SIGNING_ARGS[@]}" \
   ${PAYLOAD_ARGS[@]+"${PAYLOAD_ARGS[@]}"} \
   build

@@ -207,6 +207,23 @@ enum ChartFill {
     static let stackedOpacity = 0.55
 }
 
+/// A point of a line for `LinePlot` and `AreaPlot`, which draw a line as one plot. With a mark per
+/// point, Charts builds about a thousand marks for each line in the frame that shows the card; the
+/// picture is the same.
+nonisolated struct ChartDrawnPoint: Sendable {
+    /// Keeps the lines of a chart apart.
+    let line: String
+    let x: Int
+    /// Where the area under the line ends.
+    let floor: Double
+    let y: Double
+    var label = ""
+    var value = ""
+
+    /// For a chart whose x axis is not of whole numbers (bars sit between them).
+    var position: Double { Double(x) }
+}
+
 /// d3's `curveMonotoneX` (the web's `type="monotone"`), for charts drawn as plain paths.
 nonisolated enum ChartCurve {
     /// The tangent slope at every point of `points` (sorted by x), Fritsch-Carlson as in d3-shape.

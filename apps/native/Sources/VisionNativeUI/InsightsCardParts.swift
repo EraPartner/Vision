@@ -19,7 +19,7 @@ extension View {
 /// weights 3 and 2). A row holding any other number of views than weights shares the width
 /// equally, so a lone child spans the row as `[&>*:only-child]:col-span-N` does. `stretch`
 /// gives every cell the height of the tallest one, the grid's default `align-items: stretch`.
-struct InsightsColumns: Layout {
+struct InsightsColumns: VisionBlockLayout {
     /// The cell heights of the last widths measured. `sizeThatFits` and `placeSubviews` run with
     /// the same widths in one layout pass, and measuring a cell sizes its whole subtree (charts
     /// included), so the second ask reuses the first. SwiftUI rebuilds the cache when the
