@@ -46,4 +46,15 @@ struct VisionPageStackTests {
         #expect(await becomesTrue { cards.built.count >= 10 })
         #expect(await becomesTrue { cards.built.count == 20 })
     }
+
+    @Test func aPageKnowsWhenItRunsOutOfCards() {
+        // A window of 500 points over a page with 1,200, 300 and no points left below it.
+        let far = VisionPageStackSight(top: 0, height: 500, below: 1_200)
+        let near = VisionPageStackSight(top: 900, height: 500, below: 300)
+        let short = VisionPageStackSight(top: 0, height: 500, below: -200)
+        #expect(!far.isNearTheEnd && !far.isShort)
+        #expect(near.isNearTheEnd && !near.isShort)
+        #expect(short.isNearTheEnd && short.isShort)
+        #expect(!VisionPageStackSight().isShort)
+    }
 }
