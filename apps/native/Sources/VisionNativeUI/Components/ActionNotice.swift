@@ -2,20 +2,10 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// The surface of a notice, which floats over the page: Liquid Glass (ADR-308).
-/// The Reduced tier and Reduce Transparency keep the flat `--card` fill.
+/// The surface of a notice, which floats over the page: Liquid Glass, or a bordered card where
+/// glass is not wanted (ADR-308).
 struct NoticeSurface: View {
-    @Environment(\.visionTheme) private var theme
-    @Environment(\.visionVisualEffects) private var effects
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        if effects == .reduced || reduceTransparency {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card).fill(theme.card)
-        } else {
-            VisionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
-        }
-    }
+    var body: some View { VisionFloatingGlass(cornerRadius: DesignTokens.Radius.card) }
 }
 
 /// A Sonner notice with an optional action button, such as `undoNotice`'s Undo: the title, the
