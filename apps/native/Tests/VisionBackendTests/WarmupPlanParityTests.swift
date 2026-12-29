@@ -21,6 +21,26 @@ import VisionNativeCore
     }
 
     /// One recorded operation, answered by the Swift counterpart of the TypeScript rule.
+    /// A recorded holding as the row the app reads it from.
+    private static func investment(_ recorded: WireValue) throws -> PricesArea.Investment {
+        var row = recorded.objectValue ?? WireObject()
+        for column in [
+            "currency", "price_provider_latest_path", "price_provider_history_path", "price_provider_history_ts_path",
+            "price_provider_history_price_path",
+        ] { row[column] = .null }
+        return try PricesArea.Investment(
+            SQLRow(
+                columns: SQLColumns(row.entries.map(\.0)),
+                values: row.entries.map { column, value in
+                    switch value {
+                    case .string(let text): .text(text)
+                    case .number(let number) where column == "id": .integer(Int64(number))
+                    case .number(let number): .text(SQLArguments.wireText(number))
+                    default: .null
+                    }
+                }))
+    }
+
     static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
         func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
@@ -29,28 +49,13 @@ import VisionNativeCore
         let policy = at(2)?.objectValue ?? WireObject()
         switch name {
         case "liveConfig":
-            return .bool(Warmup.hasLivePriceRefreshConfig(input(1).objectValue ?? WireObject()))
+            return .bool(PricesArea.hasLivePriceRefreshConfig(try investment(input(1))))
         case "storedPrice":
             return .bool(Warmup.isValidStoredPrice(at(1)))
         case "split":
-            let rows = at(1)?.arrayValue ?? []
-            let split = Warmup.splitStartupPriceRefresh(rows)
-            func ids(_ rows: [WireValue?]) -> WireValue {
-                .array(rows.map { row in
-                    guard case .number(let id)? = row?.objectValue?["id"] else { return .null }
-                    return .number(id)
-                })
-            }
+            let split = Warmup.splitStartupPriceRefresh(try (at(1)?.arrayValue ?? []).map(investment))
+            func ids(_ investments: [PricesArea.Investment]) -> WireValue { .array(investments.map { .int($0.id) }) }
             return object([("immediate", ids(split.immediate)), ("deferredKinesis", ids(split.deferredKinesis))])
-        case "persist":
-            var prices = WireObject()
-            for entry in at(1)?.arrayValue ?? [] {
-                guard case .array(let cells) = entry, let id = cells.first else { continue }
-                prices[SQLArguments.wireText(id.wireNumber)] = cells.count > 1 ? cells[1] : .null
-            }
-            return .array(Warmup.selectPersistedPrices(prices).map { update in
-                object([("investmentId", .number(Double(update.investmentId))), ("price", update.price)])
-            })
         case "gates":
             let gates = Warmup.startupDataGates(online, policy)
             let sources = policy["sources"]?.objectValue ?? WireObject()

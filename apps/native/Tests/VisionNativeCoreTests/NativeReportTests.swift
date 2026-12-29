@@ -448,18 +448,4 @@ actor ReportTestTransport: APITransport {
             Issue.record("A failed print must fail the report")
         } catch { #expect(error as? DomainError == .unavailable("Synthetic print failure")) }
     }
-    @Test func binaryServiceFailsAServiceUnavailableAnswer() async {
-        let transport = ReportTestTransport(
-            APIResponse(
-                status: 503,
-                body: Data(
-                    #"{"ok":false,"error":{"code":"SERVICE_UNAVAILABLE","message":"Synthetic report unavailable"}}"#
-                        .utf8)))
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        do {
-            _ = try await NativeReportsAPIService(client: client).generate(.init(type: .financial, body: .object([:])))
-            Issue.record("503 must fail")
-        } catch { #expect(error is DomainError) }
-        #expect(await transport.requests.count == 1)
-    }
 }

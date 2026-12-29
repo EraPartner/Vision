@@ -637,10 +637,4 @@ final class ShellRecorder {
         model.toggleSidebar()
         #expect(recorder.sidebar == [false, true])
     }
-
-    @Test func settingsApplyTheColorblindSkin() {
-        let model = makeModel(recorder: ShellRecorder())
-        model.apply(settings: NativeAppSettings(colorblindGainLoss: true))
-        #expect(model.theme.colorblindGainLoss)
-    }
 }

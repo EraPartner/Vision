@@ -2535,8 +2535,7 @@ The Swift sources are hand-maintained (ADR-280), so no generated-artifact check 
 `swift run --package-path apps/native/Tools vision-native-lint` locally; the
 pre-commit hook runs it too. The old `Native (macOS)` job,
 the Electron-reader `native-interop` job and the audit fixtures were retired with the first port
-(ADR-214); `NativeInteropExportTests` still writes plain and v2-encrypted bundles when
-`VISION_NATIVE_INTEROP_DIR` is set, and no job consumes them.
+(ADR-214), and the test that wrote bundles for the Electron readers went with ADR-307.
 
 ### Home and shared chart foundations (phase 3g part A)
 
@@ -3307,8 +3306,7 @@ describes the design; this is what remains.
   push/replace/back/forward, Settings ownership, admin hydration and legacy redirects).
   `NativeNavigationStartup` selects the source boot mirror or last route without doing I/O or route
   admission, distinguishing a new-session seed from replacement after a graph reload.
-  `NativeNavigationIdentifier` models JavaScript Number coercion for route IDs only; its binary64
-  conversion is not a financial calculation.
+  An id in a path is a whole number written in digits; `DestinationURL` refuses any other form.
 - **Storage.** `NativeShellStorage` answers the typed settings reads and writes from
   `NativeShellStateStore`, which persists `NativeShellState` to `native/<runtimeId>/raw-state.json`
   version 2 (`RuntimeLayout.rawState`, exposed as `RuntimeSupervisor.rawStatePath`). Atomic commits

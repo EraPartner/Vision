@@ -8,7 +8,7 @@ public enum RepositoryChecks: Sendable {
     static let decisions = "docs/adr"
 
     /// The most lines of test code per 100 lines of app code (ADR-307). Generated files do not count.
-    static let testLinesPer100AppLines = 36
+    static let testLinesPer100AppLines = 35
 
     private static let features = [
         "MemberImportVisibility", "ExistentialAny", "InferIsolatedConformances", "InternalImportsByDefault",

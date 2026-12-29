@@ -107,18 +107,6 @@ private actor PaletteTestService: NativeCommandPaletteService, NativeCommandPale
     }
 }
 
-private actor PaletteRequestTransport: APITransport {
-    private(set) var requests: [APIRequest] = []
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let body =
-            request.url.path == "/api/recipients"
-            ? #"{"ok":true,"data":{"total":0,"limit":5,"offset":0,"items":[],"links":[]}}"#
-            : #"{"ok":true,"data":{"items":[{"symbol":"SYNTH","currency":"EUR","price":12.5}],"total":1}}"#
-        return .init(status: 200, body: Data(body.utf8))
-    }
-}
-
 @MainActor @Suite("Native palette source requests and lifecycle")
 struct NativeCommandPaletteModelTests {
     private let strings = DictionaryStrings(
@@ -388,22 +376,5 @@ struct NativeCommandPaletteModelTests {
         }
         model.activate(recipient)
         #expect(dispatched == recipient.action)
-    }
-
-    @Test func requestsUseExistingSourceSearchAndBasicQuoteContracts() async throws {
-        let transport = PaletteRequestTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        #expect(try await client.paletteRecipients(query: "Acme & Sons").isEmpty)
-        #expect(try await client.paletteQuote(symbol: "SYNTH")?.symbol == "SYNTH")
-        let requests = await transport.requests
-        #expect(requests.map(\.method) == [.get, .get])
-        let recipients = try #require(URLComponents(url: requests[0].url, resolvingAgainstBaseURL: false))
-        #expect(recipients.path == "/api/recipients")
-        #expect(recipients.queryItems?.contains(.init(name: "search", value: "Acme & Sons")) == true)
-        #expect(recipients.queryItems?.contains(.init(name: "active", value: "true")) == true)
-        #expect(recipients.queryItems?.contains(.init(name: "limit", value: "5")) == true)
-        let quote = try #require(URLComponents(url: requests[1].url, resolvingAgainstBaseURL: false))
-        #expect(quote.path == "/api/market/quote")
-        #expect(quote.queryItems == [.init(name: "symbols", value: "SYNTH"), .init(name: "detail", value: "basic")])
     }
 }

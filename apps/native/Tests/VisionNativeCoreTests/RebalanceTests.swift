@@ -105,41 +105,6 @@ struct RebalanceDataTests {
         #expect(encoded["targetWeights"]?["stocks"] == .string("0.6"))
         #expect(encoded["future"]?["revision"] == .number(2))
     }
-    @Test func APIRequestsUseGeneratedEndpointsExactCapsAndCompleteCASBaselines() async throws {
-        let transport = RebalanceFixtureTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let cap = Decimal(string: "501.123456789012345")!
-        let result = try await client.rebalance(
-            .init(currency: "EUR", targetWeights: ["stocks": Decimal(string: "0.2")!], availableCash: cap))
-        #expect(result.deployment["stocks"] == Decimal(string: "111.123456789012345"))
-        let cash = try await client.rebalanceCash(currency: "EUR", reserveFloor: Decimal(string: "77.001")!)
-        #expect(cash.candidateCashCap == Decimal(string: "600.123456789012345"))
-        let baseline: JSONValue = .object(["exists": .bool(false)])
-        _ = try await client.saveRebalancePlans(
-            [.init(id: "p", name: "Plan", targetWeights: ["stocks": Decimal(string: "0.123456789012345")!])],
-            expected: baseline)
-        let requests = await transport.requests
-        #expect(
-            requests.map(\.url.path) == [
-                "/api/cross-workspace/rebalance", "/api/cross-workspace/commitment-aware-cash",
-                "/api/settings/rebalance_plans",
-            ])
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(requests[0].body))
-        #expect(body["availableCash"] == .number(cap))
-        #expect(body["model"] == nil)
-        let settingBody = try JSONDecoder().decode(TaxValue.self, from: #require(requests[2].body))
-        #expect(settingBody["expected"] == .object(["exists": .bool(false)]))
-        #expect(
-            settingBody["value"]?.arrayValue?.first?["targetWeights"]?["stocks"]
-                == .number(Decimal(string: "0.123456789012345")!))
-    }
-    @Test func incompleteResultIsAContractFailureRatherThanAnEmptyDeployment() async {
-        let transport = RebalanceFixtureTransport(incomplete: true)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        await #expect(throws: (any Error).self, "Incomplete rebalance result must fail") {
-            try await client.rebalance(.init(currency: "EUR", model: .sixtyForty))
-        }
-    }
 }
 
 @MainActor
@@ -377,29 +342,6 @@ private let rebalanceWireFixture =
 private let rebalanceCashWireFixture =
     #"{"currency":"EUR","today":"2026-10-13","horizonEnd":"2027-01-11","horizonDays":90,"currentCash":1000,"reserveFloor":77.001,"minimumProjectedBalance":700,"minimumDate":"2026-11-01","candidateCashCap":600.123456789012345,"occurrenceCount":5,"assumptions":{"plannedOnly":true,"excludesStatisticalForecast":true,"excludesFutureIncome":true,"excludesUnplannedExpenses":true,"currencyConversionAtRecentRates":true}}"#
 
-private actor RebalanceFixtureTransport: APITransport {
-    var requests: [APIRequest] = []
-    let incomplete: Bool
-    init(incomplete: Bool = false) { self.incomplete = incomplete }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let data: String
-        if request.url.path.contains("commitment-aware-cash") {
-            data = rebalanceCashWireFixture
-        } else if request.url.path.contains("settings") {
-            let body = try JSONDecoder().decode(TaxValue.self, from: request.body!)
-            let value = body["value"]!
-            let setting: TaxValue = .object([
-                "key": .string("rebalance_plans"), "value": value,
-                "expected": .object(["exists": .bool(true), "value": value]),
-            ])
-            data = String(decoding: try APIBody.encode(setting), as: UTF8.self)
-        } else {
-            data = incomplete ? "{}" : rebalanceWireFixture
-        }
-        return APIResponse(status: 200, body: Data("{\"ok\":true,\"data\":\(data)}".utf8))
-    }
-}
 private actor RebalanceFixtureService: RebalanceService {
     struct Write: Sendable {
         let plans: [RebalancePlan]

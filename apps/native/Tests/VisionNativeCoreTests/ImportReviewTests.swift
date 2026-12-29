@@ -729,18 +729,6 @@ enum ReviewFixture {
 }
 
 @Suite struct ImportReviewWireTests {
-    @Test func overridesSendAnExplicitNull() throws {
-        let clear = ImportRowOverrideRequest(batchId: "4", rowId: "101", recipientId: nil)
-        #expect(clear.path == "/api/import/batches/4/rows/101/override")
-        #expect(String(decoding: try #require(try clear.encodedBody()), as: UTF8.self) == #"{"recipient_id":null}"#)
-        let set = ImportRowOverrideRequest(batchId: "4", rowId: "101", recipientId: 9)
-        #expect(String(decoding: try #require(try set.encodedBody()), as: UTF8.self) == #"{"recipient_id":9}"#)
-        let category = ImportRowCategoryOverrideRequest(batchId: "4", rowId: "7", categoryId: nil)
-        #expect(category.path == "/api/import/batches/4/rows/7/category-override")
-        #expect(String(decoding: try #require(try category.encodedBody()), as: UTF8.self) == #"{"category_id":null}"#)
-        #expect(ImportCommitRequest(batchId: "4").path == "/api/import/batches/4/commit")
-        #expect(ImportPreviewRequest(batchId: "4").path == "/api/import/batches/4/preview")
-    }
 
     @Test func thePreviewAndCommitDecode() throws {
         let json = #"""
@@ -782,27 +770,6 @@ enum ReviewFixture {
         // Approve counts only the rows commit will add (`totalRows - alreadyImported`).
         #expect(preview.approvableRows == 1)
         #expect(preview.rows.map(\.isAlreadyImported) == [true, false])
-    }
-
-    @Test func downloadsReturnTheRawBodyOrTheEnvelopeError() async throws {
-        let transport = FakeTransport([
-            .response(200, "Date,Amount\n2026-10-01,-4.50\n"),
-            .response(429, #"{"ok":false,"error":{"code":"RATE_LIMITED","message":"Too many exports"}}"#),
-        ])
-        let client = PlumbingFixture.client(transport: transport)
-        var filters = ExportFilters()
-        filters.bankAccounts = ["BE12"]
-        filters.categoryIds = [3, 4]
-        let data = try await client.exportTransactions(.csv, filters: filters)
-        #expect(String(decoding: data, as: UTF8.self) == "Date,Amount\n2026-10-01,-4.50\n")
-        let request = try #require(await transport.requests.first)
-        #expect(request.url.absoluteString == "http://127.0.0.1:54331/api/transactions/export/csv?bank_accounts=BE12&category_ids=3%2C4")
-        #expect(request.method == .get)
-        await #expect(throws: DomainError.self) {
-            _ = try await client.exportTransactions(.json, filters: ExportFilters())
-        }
-        // One attempt each: no retry on a rate limit.
-        #expect(await transport.requests.count == 2)
     }
 }
 

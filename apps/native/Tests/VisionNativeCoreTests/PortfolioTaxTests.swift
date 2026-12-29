@@ -135,35 +135,10 @@ struct PortfolioTaxDataTests {
         #expect(draft.classifications == .object([:]))
         try source.validate(year: 2025, currency: PortfolioCurrency.code("eur"))
     }
-    @Test func transportKeepsGeneratedPathQueryAtomicBodyAndDecimalAmounts() async throws {
-        let transport = PortfolioTaxTestTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let value = try await client.portfolioTaxDashboard(year: 2025, currency: "EUR")
-        var draft = try PortfolioTaxSettingsDraft(records: value.records)
-        var row = PortfolioTaxAdjustmentDraft(investment: value.summaries[0], year: 2026, values: draft, format: .us)
-        row.taxes = "0.1234567890123456789"
-        try draft.apply(rows: [row], year: 2026, format: .us)
-        try await client.savePortfolioTaxSettings(draft.patch)
-        let requests = await transport.requests
-        #expect(requests.map(\.url.path) == ["/api/belgian-tax/portfolio-dashboard", "/api/settings"])
-        let query = URLComponents(url: requests[0].url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(
-            query.contains(.init(name: "year", value: "2025")) && query.contains(.init(name: "currency", value: "EUR")))
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(requests[1].body))
-        #expect(
-            body["settings"]?[PortfolioTaxSettingsDraft.adjustmentsKey]?["2026:1"]?["taxes"]
-                == .number(Decimal(string: "0.1234567890123456789")!))
-        let baseline = try TaxValue(encoding: value.records[0].expected)
-        #expect(body["expected"]?[PortfolioTaxSettingsDraft.adjustmentsKey] == baseline)
-    }
-    @Test func transportRejectsCurrencyMismatchAndPartialSaveAcknowledgement() async {
-        let transport = PortfolioTaxTestTransport(wrongCurrency: true, savedCount: 1)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        await #expect(throws: DomainError.self) { try await client.portfolioTaxDashboard(year: 2025, currency: "EUR") }
-        await #expect(throws: DomainError.self) {
-            let draft = try PortfolioTaxSettingsDraft(records: portfolioTaxFixture().records)
-            try await client.savePortfolioTaxSettings(draft.patch)
-        }
+    @Test func figuresOfAnotherYearOrCurrencyAreRefused() throws {
+        let source = try portfolioTaxFixture()
+        #expect(throws: DomainError.self) { try source.validate(year: 2024, currency: PortfolioCurrency.code("eur")) }
+        #expect(throws: DomainError.self) { try source.validate(year: 2025, currency: PortfolioCurrency.code("usd")) }
     }
 }
 
@@ -329,25 +304,6 @@ private func portfolioTaxFixture(year: Int = 2025, currency: String = "EUR", rec
     return try value.decode(PortfolioTaxDashboard.self)
 }
 
-private actor PortfolioTaxTestTransport: APITransport {
-    var requests: [APIRequest] = []
-    let wrongCurrency: Bool
-    let savedCount: Int
-    init(wrongCurrency: Bool = false, savedCount: Int = 2) {
-        self.wrongCurrency = wrongCurrency
-        self.savedCount = savedCount
-    }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let data: TaxValue
-        if request.url.path == "/api/settings" {
-            data = .object(["saved": .number(Decimal(savedCount))])
-        } else {
-            data = try TaxValue(encoding: portfolioTaxFixture(currency: wrongCurrency ? "USD" : "EUR"))
-        }
-        return APIResponse(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": data])))
-    }
-}
 private actor PortfolioTaxTestService: PortfolioTaxService {
     var records: [PortfolioTaxSetting]
     var writes: [PortfolioTaxSettingsPatch] = []

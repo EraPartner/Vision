@@ -27,7 +27,7 @@ the lint also build in a Linux Swift 6.2 container; report such a run as Linux, 
   type that does not state whether it is `Sendable`, and more. `LintRules.swift` is the full list.
 - **Ratchet lint rules** (the total may only fall): the three on tests in "Tests" below. `lint-baseline.txt`
   holds their counts.
-- **Tests:** the ThreadSanitizer job runs every non-UI test. The test code stays within 36 lines per
+- **Tests:** the ThreadSanitizer job runs every non-UI test. The test code stays within 35 lines per
   100 lines of app code (`testLinesPer100AppLines` in `RepositoryChecks.swift`).
 
 Fix the code before you reach for an exception. When the rule is wrong for one line, write

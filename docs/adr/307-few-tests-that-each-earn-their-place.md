@@ -4,7 +4,7 @@ type: adr
 status: accepted
 date: 2026-12-29
 tags: [adr, swift, testing, lint, conventions]
-description: "Accepted 2026-12-29. A test of the Swift app belongs in the suite when it names a failure the user would notice, survives a rewrite of the code inside, catches what nothing else catches and is quick. Three counted lint rules and a limit on the share of test code hold the line; existing tests go only with the owner's approval."
+description: "Accepted 2026-12-29. A test of the Swift app belongs in the suite when it names a failure the user would notice, survives a rewrite of the code inside, catches what nothing else catches and is quick. Three counted lint rules and a limit on the share of test code hold the line. A first clean-up removes 68 tests with the owner's approval."
 aliases: [adr-307, test suite rule]
 related_code:
   [
@@ -49,17 +49,22 @@ of the suite on 2026-12-29 found these weak kinds:
 - `apps/native/AGENTS.md` has a "Tests" section with four conditions for a test, the place to test each
   kind of failure, how many tests a change needs, what not to write, and when a test may go.
 - The lint checks what it can see. Three new rules count their hits in `lint-baseline.txt`, and the counts may
-  only fall: `test-only-declaration` (41), `request-client-test` (83) and `empty-layout-check` (132).
-- The lint fails when the tests have more than 36 lines of code per 100 lines of app code. Blank lines,
-  comments and generated files do not count. The share was 34.1 on the day of the decision (76,842 to
-  225,274). The number is in `RepositoryChecks.testLinesPer100AppLines`; it goes down after a clean-up
+  only fall: `test-only-declaration` (37), `request-client-test` (48) and `empty-layout-check` (132).
+- The lint fails when the tests have more than 35 lines of code per 100 lines of app code. Blank lines,
+  comments and generated files do not count. The share was 34.1 before the clean-up below and is
+  33.5 after it. The number is in `RepositoryChecks.testLinesPer100AppLines`; it goes down after a clean-up
   and up only with a reason in the pull request.
 - The checks run inside the existing lint step, so CI gets no new job.
-- No existing test is removed by this decision. A clean-up that removes many tests needs the owner's
-  approval.
+- A first clean-up, approved by the owner, removes 68 tests: 51 of the retired request client, 8 of
+  JavaScript number forms in links, 6 that a screen "is native", and 3 duplicates or leftovers. The app code
+  that only those tests used goes with them. Later clean-ups of this kind need the owner's approval too.
 
 ## Consequences
 
+- An id in a link is a whole number written in digits. `/accounts/0x10` and `/import/1e2/review`, which the web
+  router understood, no longer open.
+- The recorded launch price rules are replayed against the code the app runs. Before, two of them tested a
+  copy that nothing else used.
 - A change that adds many tests has to merge or replace weaker ones once the limit is near.
 - A change that removes much app code can reach the limit too. Its own tests should go with that code.
 - `test-only-declaration` compares names, like `dead-declaration`. It misses a declaration whose name
@@ -69,8 +74,8 @@ of the suite on 2026-12-29 found these weak kinds:
 ## Rejected alternatives
 
 - **A coverage target.** It rewards tests that run code without checking it. In a trial run on Linux, 52
-  tests of the request client could be left out and the core tests covered 227 of 45,068 lines less, 200 of
-  them in the generated request code.
+  tests of the request client could be left out, and the core tests covered 227 of 45,068 lines less, 200
+  of them in generated request code.
 - **Mutation testing in CI.** It measures usefulness better, but every changed line of the app needs its own
   build and test run, and CI may not get longer.
 - **A fixed number of tests.** It punishes a growing app and rewards packing many checks into one test.

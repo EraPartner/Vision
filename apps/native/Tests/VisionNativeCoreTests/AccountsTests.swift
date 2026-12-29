@@ -550,14 +550,6 @@ enum AccountsFixture {
         #expect(!AccountKinds.canViewTransactions(AccountsFixture.account(1, "A", hasTransactions: false)))
         #expect(model.meta(AccountsFixture.account(1, "A", institution: "KBC")) == "Checking · EUR · KBC")
     }
-
-    @Test func accountsIsNativeWithoutAdminMode() async throws {
-        let model = AccountsFixture.idleModel()
-        let shell = AccountsFixture.shell(model)
-        shell.show("/accounts/4?since=2026-01-01")
-        await shell.settingsSettled()
-        #expect(shell.detail == .native(.accountDetail(id: 4)))
-    }
 }
 
 // MARK: - Add / Edit account

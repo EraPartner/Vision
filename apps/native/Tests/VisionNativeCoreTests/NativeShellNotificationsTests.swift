@@ -29,19 +29,6 @@ struct NativeShellNotificationsTests {
         #expect(await service.refreshes == 1)
     }
 
-    @Test func passiveFXReadFailsInsteadOfServingStaleData() async {
-        let transport = FakeTransport([.response(503, ""), .response(200, APIClientTests.ratesBody)])
-        let client = APIClient(baseURL: { APIClientTests.base }, transport: transport)
-        do {
-            _ = try await client.notificationExchangeRates()
-            Issue.record("A failed passive read must remain a failure")
-        } catch {}
-        #expect(await transport.requests.count == 1)
-        #expect(
-            await transport.requests.first?.url.absoluteString
-                == "http://127.0.0.1:54331/api/info/exchange-rates?db_only=true")
-    }
-
     @Test func fxSuccessfulReadIsFreshForExactlySixtySecondsAndFailureKeepsCachedWarning() async {
         let clock = BannerClock()
         let service = BannerService()

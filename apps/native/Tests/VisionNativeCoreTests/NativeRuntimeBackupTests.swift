@@ -285,43 +285,6 @@ private struct AttachmentRuntime {
         #expect(siblings.contains { $0.hasPrefix("attachments.failed-") })
     }
 
-    @Test func launchRecoveryRollsBackWhileTheDatabaseSwitchIsPending() async throws {
-        let fixture = try AttachmentRuntime()
-        defer { fixture.remove() }
-        let live = fixture.layout.attachments
-        try fixture.makeTree(live, ["old/a.txt": "old"])
-        try fixture.makeTree(fixture.root + "/restored", ["new/b.txt": "new"])
-        _ = try await fixture.runtime.replaceAttachments(from: fixture.root + "/restored")
-        try await fixture.runtime.writeState(
-            set: ["pendingDatabaseSwitch": .object(["previousDatabase": .string("vision_native_previous_x")])],
-            remove: [])
-
-        let recovery = try await fixture.runtime.recoverPendingAttachmentSwitch()
-        #expect(recovery == .rolledBack)
-        #expect(BackupFiles.exists(live + "/old/a.txt"))
-        #expect(fixture.pending() == nil)
-        let state = try #require(fixture.harness.fileSystem.json(fixture.layout.state))
-        #expect(state["pendingDatabaseSwitch"] != nil)
-    }
-
-    @Test func launchRecoveryKeepsTheRestoredTreeOnceTheDatabaseSwitchIsFinal() async throws {
-        let fixture = try AttachmentRuntime()
-        defer { fixture.remove() }
-        let live = fixture.layout.attachments
-        try fixture.makeTree(live, ["old/a.txt": "old"])
-        try fixture.makeTree(fixture.root + "/restored", ["new/b.txt": "new"])
-        let token = try await fixture.runtime.replaceAttachments(from: fixture.root + "/restored")
-
-        let recovery = try await fixture.runtime.recoverPendingAttachmentSwitch()
-        #expect(recovery == .finalized)
-        #expect(BackupFiles.exists(live + "/new/b.txt"))
-        let previous = try #require(token.previousDirectory)
-        #expect(!BackupFiles.exists(previous))
-        #expect(fixture.pending() == nil)
-        let nothing = try await fixture.runtime.recoverPendingAttachmentSwitch()
-        #expect(nothing == nil)
-    }
-
     @Test func exportCopiesTheLiveTree() async throws {
         let fixture = try AttachmentRuntime()
         defer { fixture.remove() }
@@ -462,5 +425,35 @@ private struct AttachmentRuntime {
         #expect(BackupFiles.exists(live + "/new/b.txt"))
         #expect(!BackupFiles.exists(previous))
         #expect(fixture.pending() == nil)
+    }
+
+    @Test func anUnfinishedDatabaseSwitchBringsTheAttachmentsBackToo() async throws {
+        let fixture = try AttachmentRuntime()
+        defer { fixture.remove() }
+        let live = fixture.layout.attachments
+        let files = fixture.harness.fileSystem
+        let directory = PathUtilities.dirname(fixture.layout.databaseDirectory)
+        let previous = directory + "/database.previous-1-fixture"
+        try fixture.makeTree(live, ["old/a.txt": "old"])
+        try fixture.makeTree(fixture.root + "/restored", ["new/b.txt": "new"])
+        _ = try await fixture.runtime.replaceAttachments(from: fixture.root + "/restored")
+        files.addFile("\(previous)/vision.sqlite3", Self.old)
+        files.addFile(fixture.layout.database, Self.restored)
+        try await fixture.runtime.writeState(
+            set: [
+                "pendingDatabaseSwitch": try JSONValue(
+                    encoding: DatabaseSwitchToken(
+                        liveDirectory: fixture.layout.databaseDirectory, previousDirectory: previous,
+                        activatedDirectory: directory + "/database.restore-1-fixture",
+                        activatedAt: "2026-11-06T00:00:00.000Z"))
+            ],
+            remove: [])
+
+        try await fixture.runtime.recoverInterruptedRestore()
+        #expect(BackupFiles.exists(live + "/old/a.txt"))
+        #expect(!BackupFiles.exists(live + "/new/b.txt"))
+        #expect(try files.readFile(fixture.layout.database) == Self.old)
+        #expect(fixture.pending() == nil)
+        #expect(files.json(fixture.layout.state)?["pendingDatabaseSwitch"] == nil)
     }
 }

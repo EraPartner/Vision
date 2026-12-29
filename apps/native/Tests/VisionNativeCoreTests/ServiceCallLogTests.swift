@@ -4,22 +4,6 @@ import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
-private struct ScriptedTransport: APITransport {
-    let result: @Sendable (APIRequest) throws -> APIResponse
-    func send(_ request: APIRequest) async throws -> APIResponse { try result(request) }
-}
-
-private struct Probe: APIOperation {
-    typealias Response = JSONValue
-    static let operationId = "probeThing"
-    static let method = HTTPMethod.get
-    static let pathTemplate = "/api/probe"
-    var path: String { "/api/probe" }
-    var queryItems: [URLQueryItem] { [URLQueryItem(name: "secret", value: "1234.56")] }
-    var contentType: String { "application/json" }
-    func encodedBody() throws -> Data? { nil }
-}
-
 /// The service-call log of ADR-278, at its recorder and model boundary.
 @MainActor @Suite struct ServiceCallLogTests {
     private func event(
@@ -118,20 +102,5 @@ private struct Probe: APIOperation {
         #expect(events[0].id == events[1].id && events[2].id == events[3].id && events[0].id != events[2].id)
         #expect(events[1].durationMs != nil && events[0].durationMs == nil)
         #expect(!String(describing: events).contains("BE71"))
-    }
-
-    /// The client records each operation by its operation id, never its path, query or body.
-    @Test func theClientRecordsOperationIdsOnly() async throws {
-        let log = ServiceCallLog()
-        let failure = Data(#"{"ok":false,"error":{"code":"NOT_FOUND","message":"Missing 1234.56"}}"#.utf8)
-        let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:1")! },
-            transport: ScriptedTransport { _ in APIResponse(status: 404, body: failure) }, callLog: log)
-        await #expect(throws: DomainError.self) { _ = try await client.send(Probe()) }
-        let events = await drain(log, count: 2)
-        #expect(events.map(\.operation) == ["probeThing", "probeThing"])
-        #expect(events.allSatisfy { $0.source == .clientOperation && $0.service == "APIClient" })
-        #expect(events.last?.outcome == .failure("notFound"))
-        #expect(!String(describing: events).contains("1234.56"))
     }
 }

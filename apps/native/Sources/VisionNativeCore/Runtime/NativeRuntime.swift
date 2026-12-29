@@ -744,28 +744,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime, Sendable {
         return token
     }
 
-    /// What launch recovery did with an attachment switch a quit or crash interrupted.
-    public enum AttachmentSwitchRecovery: Equatable, Sendable {
-        /// The database switch was still pending, so the attachments were rolled back with it.
-        case rolledBack
-        /// The database switch had been finalized, so the restored attachments were kept.
-        case finalized
-    }
-
-    /// The attachment half of `recoverInterruptedRestore` on its own; launch uses the
-    /// coordinated recovery, which also rolls the database switch back.
-    @discardableResult
-    public func recoverPendingAttachmentSwitch() async throws -> AttachmentSwitchRecovery? {
-        guard let token = try await persistedAttachmentSwitch() else { return nil }
-        let state = try await readState() ?? [:]
-        if let pending = state["pendingDatabaseSwitch"], pending.isTruthy {
-            try await rollbackPendingAttachmentSwitch(token)
-            return .rolledBack
-        }
-        try await finalizeAttachmentSwitch(token)
-        return .finalized
-    }
-
     /// `recoverInterruptedRestore` (ADR-207): resolves the attachment and database restore
     /// journals together before any write or Demo seed decision. While the database switch
     /// is pending the backend stops, the previous attachment tree comes back and the

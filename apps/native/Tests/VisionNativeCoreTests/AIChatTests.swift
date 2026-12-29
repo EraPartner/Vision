@@ -59,40 +59,6 @@ struct AIChatTests {
         #expect(message.toolPresentation?["columns"]?.arrayValue == [.string("z"), .string("a")])
         #expect(try JSONDecoder().decode(TaxValue.self, from: APIBody.encode(message)) == raw)
     }
-    @Test func actualTypedAdaptersSendExactPageCreatePatchDeleteAndStreamBodies() async throws {
-        let transport = ChatWireTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        _ = try await client.chatStatus()
-        _ = try await client.chatModels()
-        _ = try await client.chatConversations(offset: 50)
-        _ = try await client.chatConversation(id: "a/b")
-        _ = try await client.chatCreate(model: "selected-model")
-        _ = try await client.chatRename(id: "a", title: "new title")
-        try await client.chatDelete(id: "a")
-        let requests = await transport.recorded
-        let query = URLComponents(url: requests[2].url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(query.contains(.init(name: "limit", value: "50")))
-        #expect(query.contains(.init(name: "offset", value: "50")))
-        #expect(requests[3].url.absoluteString.contains("a%2Fb"))
-        #expect(
-            try JSONDecoder().decode(TaxValue.self, from: #require(requests[4].body))
-                == .object(["model": .string("selected-model")]))
-        #expect(
-            try JSONDecoder().decode(TaxValue.self, from: #require(requests[5].body))
-                == .object(["title": .string("new title")]))
-        #expect(requests[6].method == .delete)
-        let stream = AIChatSendRequest(
-            conversationID: "a", message: "literal message", model: "selected-model", useTools: false,
-            insightsPreCall: true, retryLastTurn: true)
-        #expect(
-            stream.raw
-                == .object([
-                    "conversationId": .string("a"), "message": .string("literal message"),
-                    "model": .string("selected-model"), "useTools": .bool(false), "insightsPreCall": .bool(true),
-                    "retryLastTurn": .bool(true),
-                ]))
-    }
     @Test func firstCompletePublishesImmediatelyButErrorWinsOnlyAtEof() async throws {
         let service = ChatFixtureService()
         let store = AIChatStreamStore(service: service)
@@ -701,34 +667,5 @@ private final class ChatFixtureClock: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         value = value.addingTimeInterval(seconds)
-    }
-}
-
-private actor ChatWireTransport: APITransport {
-    var recorded: [APIRequest] = []
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        recorded.append(request)
-        let data: TaxValue
-        if request.url.path == "/api/ai/status" {
-            data = .object([
-                "ok": .bool(true), "enabled": .bool(true), "baseUrl": .string("http://local.invalid"),
-                "defaultModel": .string("default"),
-            ])
-        } else if request.url.path == "/api/ai-research/documents" {
-            data = .object(["items": .array([]), "total": .number(0)])
-        } else if request.url.path == "/api/ai/models" {
-            data = .object([
-                "items": .array([.object(["name": .string("model"), "size": .null])]), "total": .number(1),
-            ])
-        } else if request.method == .delete {
-            data = .null
-        } else if request.method == .patch {
-            data = fixtureConversation("a")
-        } else if request.url.path == "/api/ai/conversations", request.method == .get {
-            data = .object(["items": .array([]), "total": .number(51), "limit": .number(50), "offset": .number(50)])
-        } else {
-            data = .object(["conversation": fixtureConversation("a"), "messages": .array([])])
-        }
-        return .init(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": data])))
     }
 }

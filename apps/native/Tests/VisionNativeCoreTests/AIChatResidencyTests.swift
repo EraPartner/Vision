@@ -110,26 +110,6 @@ struct AIChatResidencyTests {
         #expect(model.residency.target == nil)
     }
 
-    @Test func modelFitReadsGetWithTheModelQueryAndResidencySendsPostBodies() async throws {
-        let transport = ResidencyWireTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        let fit = try await client.chatModelFit(model: "llama3.1:8b")
-        try await client.chatWarm(model: "llama3.1:8b")
-        try await client.chatRelease(model: "llama3.1:8b")
-        #expect(fit.totalMemoryBytes == 17_179_869_184 && fit.weightBytes == nil)
-        let requests = await transport.recorded
-        #expect(requests.map(\.method) == [.get, .post, .post])
-        #expect(requests.map(\.url.path) == ["/api/ai/model/fit", "/api/ai/model/warm", "/api/ai/model/release"])
-        let query = URLComponents(url: requests[0].url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(query == [.init(name: "model", value: "llama3.1:8b")])
-        for request in requests.dropFirst() {
-            #expect(
-                try JSONDecoder().decode(TaxValue.self, from: #require(request.body))
-                    == .object(["model": .string("llama3.1:8b")]))
-        }
-    }
-
     @Test func theMemoryAdvisorLineUsesOneDecimalGigabytesAndRoundsTheTotal() {
         let gib = 1 << 30
         let fit = OpenAPI.AiModelFit(
@@ -229,20 +209,6 @@ private actor ResidencyService: AIChatService {
         async throws -> AIChatComplete
     {
         throw DomainError.notReady
-    }
-}
-
-private actor ResidencyWireTransport: APITransport {
-    var recorded: [APIRequest] = []
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        recorded.append(request)
-        let data: TaxValue =
-            request.url.path == "/api/ai/model/fit"
-            ? .object([
-                "model": .string("llama3.1:8b"), "totalMemoryBytes": .number(17_179_869_184),
-                "weightBytes": .null, "kvBytesPerToken": .null, "maxNumCtx": .null,
-            ]) : .null
-        return .init(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": data])))
     }
 }
 

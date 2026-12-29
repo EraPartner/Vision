@@ -140,6 +140,12 @@ public enum DestinationURL: Sendable {
         "/admin/exchange-rates": { _ in .exchangeRates },
     ]
 
+    /// The id in a path segment: digits only, from 1 to `maximum`.
+    private static func wholeNumber(_ text: String, upTo maximum: Int) -> Int? {
+        guard text.utf8.allSatisfy({ (0x30...0x39).contains($0) }), let number = Int(text) else { return nil }
+        return (1...maximum).contains(number) ? number : nil
+    }
+
     private static func portfolio(_ query: Query) -> Destination {
         .portfolio(period: portfolioPeriod(query), fxNeutral: query.isTrue("fx_neutral"))
     }
@@ -163,13 +169,13 @@ public enum DestinationURL: Sendable {
             return .portfolioHoldings(page, period: portfolioPeriod(query), fxNeutral: query.isTrue("fx_neutral"))
         }
         if let at = parameterIndex(lower, ["accounts", nil]) {
-            let id = NativeNavigationIdentifier(parameter(at)).positiveInteger(upTo: Int(Int32.max)) ?? 0
+            let id = wholeNumber(parameter(at), upTo: Int(Int32.max)) ?? 0
             let since = query.first("since").flatMap { AccountDates.isYmd($0) ? $0 : nil }
             return .accountDetail(AccountID(rawValue: id), since: since)
         }
         if let at = parameterIndex(lower, ["admin", "db", nil]) { return .tableEditor(table: parameter(at)) }
         if let at = parameterIndex(lower, ["import", nil, "review"]) {
-            return NativeNavigationIdentifier(parameter(at)).positiveInteger(upTo: 9_007_199_254_740_991)
+            return wholeNumber(parameter(at), upTo: 9_007_199_254_740_991)
                 .map { Destination.importReview(ImportBatchNumericID(rawValue: $0)) }
         }
         if let at = parameterIndex(lower, ["portfolio", "import", nil, "review"]) {

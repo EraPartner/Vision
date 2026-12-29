@@ -307,9 +307,6 @@ The Swift tests keep the Electron Vision 1.0.2 fixture in
 `packaging/electron/backup/fixtures/vision-1.0.2-sanitized.visionbak.enc`; it still decrypts, and
 its format 1 contents are refused like Electron refuses them.
 
-With `VISION_NATIVE_INTEROP_DIR` set, the Swift tests write a plain and an encrypted format 2
-bundle there for the Electron readers to open.
-
 ## Manual checks on a Mac
 
 CI builds and tests the code but cannot run the app. Run these in your own terminal from the
