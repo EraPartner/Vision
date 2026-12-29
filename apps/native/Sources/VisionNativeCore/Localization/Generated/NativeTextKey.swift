@@ -2609,6 +2609,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case taxPitRowEmployeeSS = "tax.pit.row.employeeSS"
     case taxPitRowFederalAfter = "tax.pit.row.federalAfter"
     case taxPitRowPortfolioTaxesYear = "tax.pit.row.portfolioTaxesYear"
+    case taxPitRowRefundableChildCredit = "tax.pit.row.refundableChildCredit"
     case taxPitRowSelfEmployedContributions = "tax.pit.row.selfEmployedContributions"
     case taxPitRowSpecialSS = "tax.pit.row.specialSS"
     case taxPitRowTaxFreeAmountAndReductions = "tax.pit.row.taxFreeAmountAndReductions"

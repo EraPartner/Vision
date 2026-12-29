@@ -2,8 +2,8 @@
 title: Belgian Tax Scenario Matrix
 type: reference
 status: active
-date: 2026-10-19
-updated: 2026-10-19
+date: 2026-12-29
+updated: 2026-12-29
 tags: [reference, belgian-tax, tax-rules, verification, tests, household]
 description: Law-derived scenario tests for the Belgian household tax engine. Each scenario cites the WIB 92 articles and rule-matrix rows it rests on, carries hand-derived expected figures and is marked verified or needs_source.
 aliases: [belgian tax scenarios, tax scenario matrix]
@@ -177,6 +177,11 @@ aliases: [belgian tax scenarios, tax scenario matrix]
 | IN-04 | one partner with one activity equals computeBelgianPIT (golden parity harness, nine profiles) | — | `hh-per-spouse` | verified |
 
 ## Needs source
+
+> [!note] Settled since
+> SC-10, SC-14, AS-13, JR-01, AS-14 and RG-03 below were open when the scenarios ran in the
+> archived TypeScript engine. The texts were read on 2026-12-29 and the Swift engine follows them;
+> see [[docs/reference/belgian-tax-rule-matrix#Open items|the rule matrix]].
 
 | Id | What is missing |
 | -- | --------------- |

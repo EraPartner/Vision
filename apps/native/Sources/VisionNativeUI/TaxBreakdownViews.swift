@@ -59,6 +59,11 @@ struct TaxComputationFlowView: View {
         c.selfEmployedContributions.map { [operation("tax.pit.row.selfEmployedContributions", $0, sign)] } ?? []
     }
 
+    /// The refundable credit for dependent children; no row without one.
+    private var childCredit: [TaxFlowOperation] {
+        c.refundableChildCredit.map { [operation("tax.pit.row.refundableChildCredit", $0, "−")] } ?? []
+    }
+
     private var stages: [TaxFlowStage] {
         [grossStage, taxableStage, federalStage, totalPITStage, burdenStage, netStage]
     }
@@ -101,7 +106,7 @@ struct TaxComputationFlowView: View {
                 ] + ownContributions("+") + [
                     operation("tax.pit.row.specialSS", c.specialSocialSecurityContribution, "+"),
                     operation("tax.pit.row.propertyTaxEstimate", c.propertyTaxEstimate, "+"),
-                ]))
+                ] + childCredit))
     }
 
     private var burdenStage: TaxFlowStage {
@@ -471,6 +476,10 @@ struct TaxCurrentInputsView: View {
             TaxMoneyRow(
                 title: strings.t(.taxPitRowSpecialSS), amount: c.specialSocialSecurityContribution, shell: shell,
                 tone: theme.loss)
+            if let credit = c.refundableChildCredit {
+                TaxMoneyRow(
+                    title: strings.t(.taxPitRowRefundableChildCredit), amount: -credit, shell: shell, tone: theme.gain)
+            }
             TaxMoneyRow(
                 title: strings.t(.taxPitRowTotalBurden), amount: c.totalTaxBurden, shell: shell, strong: true)
         }

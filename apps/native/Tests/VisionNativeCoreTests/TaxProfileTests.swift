@@ -41,14 +41,14 @@ struct TaxProfileDraftTests {
         draft.removeActivity(partner: .a, index: 0)
         #expect(draft.get(["partners", "0", "activities"])?.arrayValue?.count == 1)
     }
-    /// Contributions belong to the self-employed kinds: they stay between those, and leave with them
+    /// Contributions belong to the self-employed kinds and directors: they stay between those, and leave with them
     /// (A12-17).
     @Test func paidContributionsStayWithSelfEmployedActivities() throws {
         var draft = TaxProfileDraft(value: try profileHousehold())
         let paid = ["partners", "0", "activities", "0", "socialContributionsPaid"]
         #expect(
             TaxActivityKind.allCases.filter(\.paysOwnContributions) == [
-                .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
+                .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
             ])
         draft.setActivityKind(partner: .a, index: 0, kind: .selfEmployedProfits)
         draft.set(paid, .number(12_000))

@@ -37,7 +37,7 @@ public enum TaxActivityKind: String, CaseIterable, Sendable {
     public var incomeField: String { self == .netProfessionalAmount ? "netProfessionalIncome" : "grossIncome" }
     /// Whether the person pays the social contributions, which then come off the gross amount.
     public var paysOwnContributions: Bool {
-        self == .selfEmployedProfits || self == .selfEmployedFees || self == .helpingSpouse
+        self == .director || self == .selfEmployedProfits || self == .selfEmployedFees || self == .helpingSpouse
     }
     /// The professional expense category the activity claims under.
     public var expenseCategory: String {

@@ -50,7 +50,7 @@ public enum TaxYearCSV: Sendable {
         lines += ["", row([.string("# Calculation")]), row([.string("Component"), .string("Amount (\(currency))")])]
         for (label, key) in calculationRows {
             // Only a self-employed person who entered contributions has this figure.
-            if key == ownContributionsKey, coalesce(calculation[key], nil) == nil { continue }
+            if optionalKeys.contains(key), coalesce(calculation[key], nil) == nil { continue }
             // Missing legacy figures are unavailable. Never replace them with current-engine
             // calculations or an invented zero in an as-filed export.
             // lint:allow string-literal-compare a field of the tax profile
@@ -114,10 +114,14 @@ public enum TaxYearCSV: Sendable {
     }
     private static let serviceVoucherSpendLabel = "Service vouchers bought"
     private static let ownContributionsKey = "selfEmployedContributions"
+    private static let childCreditKey = "refundableChildCredit"
+    /// Rows a calculation without the amount leaves out.
+    private static let optionalKeys: Set<String> = [ownContributionsKey, childCreditKey]
     private static let calculationRows: [(String, String)] = [
         ("Gross income", "grossIncome"), ("Employee social security", "employeeSocialSecurity"),
         ("Self-employed social contributions", ownContributionsKey),
         ("Special social security contribution", "specialSocialSecurityContribution"),
+        ("Refundable child tax credit", childCreditKey),
         ("Professional expenses", "professionalExpenses"),
         ("Other deductions total", "otherDeductionsTotal"), ("Taxable income", "taxableIncome"),
         ("Federal PIT bracket 1", "federalPITBracket1"), ("Federal PIT bracket 2", "federalPITBracket2"),

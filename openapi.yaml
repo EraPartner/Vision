@@ -667,7 +667,7 @@ components:
           type: number
         refundableChildCredit:
           type: number
-          description: Refundable child tax credit (art. 134 §3); always 0 until the formula is sourced.
+          description: Refundable tax credit for dependent children (WIB 92 art. 134 §3 and §4), already off `totalTaxBurden`.
     BelgianTaxHouseholdTaxIssue:
       type: object
       required:
@@ -772,6 +772,9 @@ components:
             none are entered."
         specialSocialSecurityContribution:
           type: number
+        refundableChildCredit:
+          type: number
+          description: "Refundable tax credit for dependent children, already off `totalTaxBurden`. Left out when there is none."
         personalExemptionAmount:
           type: number
         netIncomeAfterSS:
@@ -1397,6 +1400,9 @@ components:
             none are entered."
         specialSocialSecurityContribution:
           type: number
+        refundableChildCredit:
+          type: number
+          description: "Refundable tax credit for dependent children, already off `totalTaxBurden`. Left out when there is none."
         personalExemptionAmount:
           type: number
         netIncomeAfterSS:
