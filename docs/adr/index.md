@@ -320,6 +320,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
 
+### 2026-12-29 · Liquid Glass for floating parts, the aurora off the main thread
+
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]] gives notices and chart readouts the Liquid Glass of macOS 26, keeps Vision's own glass for cards and dialogs, and draws the animated aurora on a queue of its own. It extends ADR-250 and ADR-261.
+
 ### 2026-12-29 · Few tests that each earn their place
 
 [[docs/adr/307-few-tests-that-each-earn-their-place|ADR-307]] says when a test of the Swift app is worth having, counts three weak kinds of test in the lint and limits the share of test code. It extends ADR-215.

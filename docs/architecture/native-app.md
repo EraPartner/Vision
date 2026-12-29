@@ -348,7 +348,8 @@ hue) with the Vision mark, a spinner and the localized `splash.*` status for the
 On failure it shows `app.errorPageTitle`, the reason, Open logs and Try again. The SwiftUI shell
 stays hidden below the launch view until the raw-state store is open and the graph's document
 state is ready, so there is no flash of an unloaded shell. If the store exists but cannot be read,
-the launch error page shows instead of starting from an empty store.
+the launch error page shows instead of starting from an empty store. The launch view is removed once the
+shell shows and made again when it is needed.
 
 The native menus and dialogs follow the system appearance, like Electron. The effective appearance
 (`NativeSettingsAppearanceResolver`, the Swift counterpart of `resolveTheme` and
@@ -2229,7 +2230,9 @@ the app's appearance; native menus follow the system.
 ([[docs/adr/250-swift-design-system-parity|ADR-250]]): `Ease`, `Spring`, `Elevation`, `Glass`,
 `Atmosphere`, `FocusRing`, `Overlay`, `Hover`, `Press`, `Selection`, `Halo`, `Typography`,
 `Control` and the extended `Radius` scale. `GlassMaterialSpec` describes the web glass recipes and
-`VisionGlassSurface` draws them with system materials. Vision's dialogs and side sheets are glass
+`VisionGlassSurface` draws them with system materials. Notices and the chart readouts, which float
+over the page, are Liquid Glass instead (`VisionFloatingGlass`,
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). Vision's dialogs and side sheets are glass
 panels inside the window (`.visionDialog`, `.visionSideSheet`), not system sheets. Alerts and
 confirmations (`.visionAlert`, `.visionConfirmationDialog`) are `NSAlert` sheets, menus are `Menu`,
 pop-up buttons open an `NSMenu` over Vision's field (`VisionSelect`), and help tags are the
@@ -2923,7 +2926,8 @@ remain in raw values. Missing provenance source stays unavailable rather than in
 model rows with a scoped error on refresh failure. Search debounces and hides old-query hits;
 route/symbol/range/selection generations discard late reads. Visible children own delayed polling;
 the coordinator propagates online/route changes, resets applicable local controls on entry and
-retires departing reads while preserving already-started write acknowledgements.
+retires departing reads while preserving already-started write acknowledgements. A read in flight that
+no screen asks for again within a second of leaving is cancelled (`ResearchReadCache.abandonReads`).
 Settings and the other global overlays preserve the current Analysis/Research visit, its drafts and the
 Lookup dirty-form guard. `NativeShellModel.routeDidChange` retires those visits on an actual path
 exit, including navigation that occurs while an overlay covers the native screen.
@@ -3348,7 +3352,8 @@ The Swift shell follows the Electron work of [[docs/adr/255-cheaper-full-effects
 counterpart:
 
 - **Aurora.** The Metal shader draws at about 20 fps on a clock that only runs while it loops
-  (`AuroraShaderClock`). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
+  (`AuroraShaderClock`). `AuroraRenderer`, an actor on a queue of its own, draws it into a Metal layer, not
+  on the main thread ([[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
   and the Core Animation blob layers step aside. On the other tiers the layers' drift asks Core
   Animation for 10 updates a second, or 30 with Full effects (the CSS `steps()` cadence). At rest a
   blob has no transform, as with CSS `animation: none`.
@@ -3373,8 +3378,7 @@ counterpart:
   leaves the away state to the minute poll. Thermal `.fair` halves the aurora and drift rates.
   The shader source is the resource `Resources/Shaders/Aurora.metal`, compiled asynchronously
   unless the build compiled it into the app: `install-native.sh` sets `VISION_PRECOMPILE_METAL=1`
-  for Release builds on a Mac with Xcode's Metal Toolchain. Its drawables are released after a
-  minute out of sight. The noise values of the grid points a frame reads are worked out once by a
+  for Release builds on a Mac with Xcode's Metal Toolchain. The noise values of the grid points a frame reads are worked out once by a
   compute kernel (`AuroraLattice`) and again only when the drift leaves the grid.
 - **Ticker.** The portfolio tape is one layer that Core Animation slides (`TickerStrip`); while it
   holds, the view stands at the held place. VoiceOver and Switch Control get the SwiftUI timeline,
