@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import VisionNativeCore
 
@@ -258,6 +259,18 @@ import VisionNativeCore
             _ = try await Self.service(live).importStream(file: Self.visionFile(rows), bankName: "Vision") { _ in }
         }
         #expect(try await live.count("SELECT count(*) AS n FROM transactions") == 0)
+    }
+
+    /// The bar moves on while the rows are booked, up to the end and with the count.
+    @Test func bookingReportsItsProgress() async throws {
+        let live = try Live([R4.recipients, R4.account(1)])
+        let panels = Mutex<[ImportProgress]>([])
+        _ = try await Self.service(live).importStream(
+            file: Self.visionFile([("2026-01-05", "Account 1", "-1.00", "EUR")]), bankName: "Vision"
+        ) { panel in panels.withLock { $0.append(panel) } }
+        let booking = panels.withLock { $0.filter { $0.phase == .committing } }
+        #expect(booking.map(\.percent) == [70, 100])
+        #expect(booking.last?.imported == 1)
     }
 
     /// Cancel stops the import before it books: no transactions, no payees, a discarded batch.

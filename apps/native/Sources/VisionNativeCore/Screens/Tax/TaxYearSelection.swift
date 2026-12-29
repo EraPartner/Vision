@@ -19,6 +19,30 @@ extension OpenAPI.BelgianTaxHistoricalCalculation {
     }
 }
 
+extension OpenAPI.BelgianTaxOverview {
+    /// What the region's own factor takes off the tax beside the reductions (0.5% in Brussels),
+    /// without which the rows of the income tax table do not add up. Nil where the region has none,
+    /// and for a filing whose stored amounts are not those of the household result.
+    public var regionalReduction: Decimal? {
+        let federal = result.partners.reduce(Decimal(0)) { $0 + $1.federalPITAfterReductions }
+        let before = result.partners.reduce(Decimal(0)) { $0 + $1.pitAfterExemption - $1.reductionsApplied }
+        let cent = Decimal(1) / 100
+        guard let shown = calculation.federalPITAfterReductions, abs(shown - federal) < cent, before - federal >= cent
+        else { return nil }
+        return before - federal
+    }
+}
+
+extension OpenAPI.BelgianTaxHistoricalCalculation {
+    /// Net professional amounts on the income lines: no part of the gross income, but of the
+    /// taxable income and of what the household keeps (Astra report 1, finding 47).
+    public var netProfessionalAmounts: Decimal? {
+        guard let householdGrossIncome, let grossIncome else { return nil }
+        let amount = householdGrossIncome - grossIncome - (spouseProfessionalIncome ?? 0)
+        return amount >= Decimal(1) / 100 ? amount : nil
+    }
+}
+
 /// Which tax year the tax screens show: a requested year is adopted when a snapshot holds it
 /// or it lies within 30 years back and one year ahead of the live year.
 public enum TaxYearSelection: Sendable {

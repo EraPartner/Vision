@@ -198,7 +198,9 @@ enum ImportCommitArea {
     }
 
     /// `commitBatch`: the claim, the unresolved rows, the chunks, the auto-link.
-    static func commitBatch(_ session: BackendSession, batch: Int) throws -> BatchResult {
+    static func commitBatch(
+        _ session: BackendSession, batch: Int, onProgress: ((ImportUploadsArea.PipelineProgress) -> Void)? = nil
+    ) throws -> BatchResult {
         try assertAccountsOpen(session, batch: batch)
         // The claim: the statuses `committing` replaces.
         guard let claimed = try session.row(
@@ -278,7 +280,9 @@ enum ImportCommitArea {
 
         var insertedRows: [InsertedRow] = []
         do {
-            try commitChunks(session, matched, batch: batch, adapterName: adapterName, into: &result, &insertedRows)
+            try commitChunks(
+                session, matched, batch: batch, adapterName: adapterName, into: &result, &insertedRows,
+                onProgress: onProgress)
         } catch {
             // Every committed chunk carries its staging flips and counters, so the batch can go
             // back to review and a retry picks up only the rows still matched. Without this the
@@ -305,11 +309,13 @@ enum ImportCommitArea {
     }
 
     /// The chunk loop of `commitBatch`: each chunk's rows, staging flips and counters in one
-    /// transaction.
+    /// transaction. Progress is reported before the first chunk and after each one.
     static func commitChunks(
         _ session: BackendSession, _ matched: [StagedRow], batch: Int, adapterName: String,
-        into result: inout BatchResult, _ insertedRows: inout [InsertedRow]
+        into result: inout BatchResult, _ insertedRows: inout [InsertedRow],
+        onProgress: ((ImportUploadsArea.PipelineProgress) -> Void)?
     ) throws {
+        onProgress?(ImportUploadsArea.PipelineProgress(phase: "committing", current: 0, total: matched.count))
         for start in stride(from: 0, to: matched.count, by: chunkRows) {
             let chunk = Array(matched[start..<Swift.min(start + chunkRows, matched.count)])
             // The per-chunk counters commit with the chunk's rows: a failed counter update
@@ -336,6 +342,9 @@ enum ImportCommitArea {
             result.duplicates += chunkResult.duplicates
             result.errors += chunkResult.errors
             insertedRows.append(contentsOf: chunkResult.inserted)
+            onProgress?(ImportUploadsArea.PipelineProgress(
+                phase: "committing", current: start + chunk.count, total: matched.count,
+                imported: result.imported, duplicates: result.duplicates, errors: result.errors))
         }
     }
 

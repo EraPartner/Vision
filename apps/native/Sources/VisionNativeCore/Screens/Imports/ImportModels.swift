@@ -400,8 +400,7 @@ public struct ImportProgress: Equatable, Sendable, Decodable {
     }
 
     /// The phase label (`importPage.analyzing`, `parsingCSV`, `importingTxns`, `connecting`).
-    /// The backend's own phases (staging, validating, matching, committing) have none, like
-    /// the web panel.
+    /// The backend's own phases (staging, validating, matching, committing) have none: see `label`.
     public var labelKey: String? {
         switch phase {
         case .counting: return "importPage.analyzing"

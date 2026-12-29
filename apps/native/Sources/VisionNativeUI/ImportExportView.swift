@@ -288,7 +288,7 @@ struct ImportBankCard: View {
             if model.isImporting {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(progress.labelKey.map { strings.t($0) } ?? "")
+                        Text(progress.label(strings))
                             .font(.visionBody.weight(.medium))
                             .foregroundStyle(theme.secondaryLabel)
                         Spacer()
@@ -298,7 +298,7 @@ struct ImportBankCard: View {
                     ProgressView(value: progress.fraction)
                         .progressViewStyle(.linear)
                         .tint(theme.primary)
-                        .accessibilityLabel(progress.labelKey.map { strings.t($0) } ?? "")
+                        .accessibilityLabel(progress.label(strings))
                     if progress.showsCounts {
                         HStack(spacing: 16) {
                             Text(
