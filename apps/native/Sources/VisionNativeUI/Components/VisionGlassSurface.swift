@@ -115,6 +115,29 @@ public struct VisionGlassSurface: View, Sendable {
     }
 }
 
+/// Liquid Glass for what floats over the page for a moment: notices and the chart readouts
+/// (ADR-308). Cards, dialogs and sheets keep `VisionGlassSurface`. A tint of the card colour keeps
+/// text readable over a table or a chart. Reduce Transparency, Increase Contrast, the Reduced tier
+/// and print reports get the surface's own fallbacks.
+struct VisionFloatingGlass: View {
+    let cornerRadius: CGFloat
+
+    @Environment(\.visionTheme) private var theme
+    @Environment(\.visionVisualEffects) private var visualEffects
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if theme.isPrintReport || reduceTransparency || visualEffects == .reduced || contrast == .increased {
+            VisionGlassSurface(material: .thick, cornerRadius: cornerRadius)
+        } else {
+            Color.clear.glassEffect(
+                .regular.tint(theme.card.opacity(0.6)),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+}
+
 /// Casts the drop shadows of an elevation or a glass recipe, one `.shadow` per layer. Every token
 /// has one or two; `DesignTokensShadowTests` fails when one gets more than this draws.
 struct DropShadows: ViewModifier {

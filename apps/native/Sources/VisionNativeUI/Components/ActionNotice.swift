@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// The surface of a notice. The web notice is `glass-thick` (components/ui/sonner.tsx
-/// `group notice glass-thick`, index.css `.glass-thick`), drawn as `VisionGlassSurface(.thick)`.
+/// The surface of a notice, which floats over the page: Liquid Glass (ADR-308).
 /// The Reduced tier and Reduce Transparency keep the flat `--card` fill.
 struct NoticeSurface: View {
     @Environment(\.visionTheme) private var theme
@@ -14,8 +13,7 @@ struct NoticeSurface: View {
         if effects == .reduced || reduceTransparency {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card).fill(theme.card)
         } else {
-            // sonner.tsx draws every notice as `glass-thick`, with or without Full effects.
-            VisionGlassSurface(material: .thick, cornerRadius: DesignTokens.Radius.card)
+            VisionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
         }
     }
 }

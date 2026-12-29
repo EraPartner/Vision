@@ -14,7 +14,7 @@ struct ChartTooltipItem: Identifiable, Equatable {
 /// would leave the chart sideways, below it when there is no visible room above, and is kept
 /// inside the visible area at all four edges. Sideways the chart box bounds it; vertically the
 /// visible part of the enclosing scroll view does (the web uses the viewport). `--popover` with
-/// the elevation shadow; `glass-thick` under Full effects.
+/// the elevation shadow; Liquid Glass under Full effects.
 ///
 /// Place it in a chart overlay that spans `bounds`, with `anchor` in the overlay's coordinates.
 struct ChartHoverTooltip: View {
@@ -134,7 +134,7 @@ struct ChartHoverTooltip: View {
         let radius = DesignTokens.Radius.card
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if fullEffects {
-            VisionGlassSurface(material: .thick, cornerRadius: radius)
+            VisionFloatingGlass(cornerRadius: radius)
         } else {
             // `bg-popover shadow-elevation-3`: `0 4px 8px shadow/0.06` (dark 0.35) and the wide
             // ambient layer, whose negative spread SwiftUI cannot draw, at a third of its alpha.
