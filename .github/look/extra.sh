@@ -22,13 +22,6 @@ mouse() { "$OUT/mouse" "$@"; }
 osa 'set frontmost to true'
 menu() { osa "click menu item \"$1\" of menu 1 of menu bar item \"$2\" of menu bar 1"; }
 theme() { osa "click menu item \"$1\" of menu 1 of menu item \"Appearance\" of menu 1 of menu bar item \"View\" of menu bar 1"; sleep 3; }
-update() { osa 'click menu item "Check for Updates…" of menu 1 of menu bar item 2 of menu bar 1'; sleep 3; }
-palette() { osa 'keystroke "k" using command down'; sleep 2; shot "$1" 1600; osa 'key code 53'; sleep 1; }
-open "vision-demo://open/transactions"; sleep 5; mouse move 700 60 0.5
-shot darkside 1600; update; shot darknotice 1600; palette darkpalette
-open "vision-demo://open/"; sleep 4; shot aurora1 1600; sleep 6; mouse move 720 60 0.5; shot aurora2 1600
-P=$(pgrep -f "Vision Native Demo.app/Contents/MacOS" | head -1); sample "$P" 3 -file "$OUT/s.txt" >/dev/null 2>&1
-grep -nE "vision\.aurora|AuroraRenderer|DispatchQueue_1:" "$OUT/s.txt" | cut -c1-200 | head -20
-theme Light
-shot lighthome 1600; open "vision-demo://open/transactions"; sleep 4
-shot lightside 1600; update; shot lightnotice 1600; palette lightpalette
+open "vision-demo://open/"; mouse move 700 60 1; sleep 3; shot aurora1 1600; sleep 6; shot aurora2 1600; sleep 6; shot aurora3 1600
+P=$(pgrep -f "Vision Native Demo.app/Contents/MacOS" | head -1); sample "$P" 5 -file "$OUT/s.txt" >/dev/null 2>&1
+grep -nE "Thread_|[Aa]urora|MetalLayer" "$OUT/s.txt" | cut -c1-200 | head -60

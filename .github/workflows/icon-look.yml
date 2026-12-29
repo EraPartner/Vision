@@ -32,6 +32,7 @@ jobs:
           defaults read com.apple.universalaccess || true
           defaults write com.apple.universalaccess reduceTransparency -bool false || true
           defaults write com.apple.universalaccess increaseContrast -bool false || true
+          defaults write com.apple.universalaccess reduceMotion -bool false || true
           killall cfprefsd || true
           printf 'import AppKit\nlet w = NSWorkspace.shared\nprint("transparency", w.accessibilityDisplayShouldReduceTransparency, "contrast", w.accessibilityDisplayShouldIncreaseContrast, "motion", w.accessibilityDisplayShouldReduceMotion, MTLName())\nimport Metal\nfunc MTLName() -> String { MTLCreateSystemDefaultDevice()?.name ?? "no metal" }\n' > "$RUNNER_TEMP/a.swift"
           xcrun swiftc "$RUNNER_TEMP/a.swift" -o "$RUNNER_TEMP/a" && "$RUNNER_TEMP/a"
