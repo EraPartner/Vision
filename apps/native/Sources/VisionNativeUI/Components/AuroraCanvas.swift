@@ -454,11 +454,15 @@ nonisolated struct AuroraFrame: Equatable, Sendable {
     var framesPerSecond: Int
     /// The canvas in points.
     var size: CGSize = .zero
+    /// The picture in pixels, which the layer scales up to the canvas.
+    var drawableSize: CGSize = .zero
 }
 
 /// The view of the shader: a Metal layer that the renderer draws into from its own queue.
 final class AuroraMetalView: NSView {
+    /// Set up here; from the first frame on only the renderer uses it.
     let metalLayer = CAMetalLayer()
+    private(set) var drawableSize: CGSize = .zero
     var onDrawableSize: (@MainActor () -> Void)?
     /// The window came on screen again (it was minimised, covered, hidden or on another Space).
     var onVisible: (@MainActor () -> Void)?
@@ -505,8 +509,8 @@ final class AuroraMetalView: NSView {
         let scale = min(0.25, 640 / width)
         let size = CGSize(width: max(1, (width * scale).rounded()), height: max(1, (bounds.height * scale).rounded()))
         // Layout also runs when nothing moved; a new drawable size reallocates the drawables.
-        guard size != metalLayer.drawableSize else { return }
-        metalLayer.drawableSize = size
+        guard size != drawableSize else { return }
+        drawableSize = size
         onDrawableSize?()
     }
 }
@@ -616,11 +620,12 @@ actor AuroraRenderer {
     }
 
     private func draw(_ frame: AuroraFrame) {
-        guard frame.size.width > 0, frame.size.height > 0 else { return }
+        guard frame.size.width > 0, frame.size.height > 0, frame.drawableSize.width > 0 else { return }
         autoreleasepool { encode(frame) }
     }
 
     private func encode(_ frame: AuroraFrame) {
+        if layer.drawableSize != frame.drawableSize { layer.drawableSize = frame.drawableSize }
         guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
         let texture = drawable.texture
         let pass = MTLRenderPassDescriptor()
@@ -709,8 +714,9 @@ actor AuroraRenderer {
             let prepared = await self.prepare(device: device)
             guard !Task.isCancelled, let view = self.view else { return }
             if let prepared, let frame = self.frame, let queue = device.makeCommandQueue() {
+                nonisolated(unsafe) let layer = view.metalLayer  // lint:allow nonisolated-unsafe a Metal layer may be drawn from any thread; only the renderer uses it from here on
                 self.renderer = AuroraRenderer(
-                    frame: frame, layer: view.metalLayer, queue: queue, pipeline: prepared.value,
+                    frame: frame, layer: layer, queue: queue, pipeline: prepared.value,
                     lattice: prepared.lattice)
                 self.refresh(redraw: false)
                 self.onLive(true)
@@ -737,6 +743,7 @@ actor AuroraRenderer {
     private func refresh(redraw: Bool) {
         guard let view, let renderer, var next = frame else { return }
         next.size = view.bounds.size
+        next.drawableSize = view.drawableSize
         renderer.frame.withLock { $0 = next }
         if AuroraPlayback.resolve(motionAllowed: next.animated, windowIsLive: next.live) == .loop {
             if playing == nil { playing = Task { await renderer.play() } }
