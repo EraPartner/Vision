@@ -46,7 +46,7 @@ Run from the repository root. No Bun, Node, JavaScript or TypeScript is needed (
 ```bash
 brew install xcodegen
 xcodegen generate --spec apps/native/project.yml
-xcodebuild -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" -configuration Debug CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" -configuration Debug ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
 swift test --package-path apps/native
 swift run --package-path apps/native/Tools vision-native-lint
 ```

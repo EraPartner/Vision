@@ -259,11 +259,13 @@ jobs:
       # error) carry no path:line:col prefix, so they get a second filter. When the prefixed
       # errors are only follow-on module-resolution errors, the tail of the log shows the cause.
       # The shell runs with -e and pipefail, so every filter ends in `|| true`.
+      # ARCHS: the app's own setting does not reach its Swift packages, which Xcode would also
+      # compile for Intel.
       - name: Build the app (Debug, unsigned)
         run: |
           log="$RUNNER_TEMP/build.log"
           xcodebuild -quiet -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES \
+            -configuration Debug ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES \
             build > "$log" 2>&1 || {
             prefixed=$(grep -E ': (error|fatal error): ' "$log" | sed "s#^$GITHUB_WORKSPACE/##" | sort -u || true)
             printf '%s\n' "$prefixed" | head -500 || true
