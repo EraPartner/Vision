@@ -1,0 +1,48 @@
+# TEMPORARY, branch-only: draws the app icon with Apple's own tool and prints the pictures to the
+# log. Removed before the pull request is ready.
+name: Icon look
+on:
+  push:
+    branches: ["claude/project-thread-y84quj"]
+permissions: {}
+jobs:
+  look:
+    if: contains(github.event.head_commit.message, '[look]')
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - name: Look
+        run: |
+          set +e
+          xcodebuild -version
+          curl -fsSL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/x.zip" | shasum -a 256 -c - || exit 1
+          unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec apps/native/project.yml
+          grep -n '\.icon' apps/native/VisionNative.xcodeproj/project.pbxproj
+          tool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+          "$tool" --help
+          cd apps/native/VisionNative
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          for icon in AppIcon AppIconDemo; do
+            mkdir -p "$out/$icon"
+            xcrun actool Assets.xcassets $icon.icon --compile "$out/$icon" --app-icon $icon --platform macosx \
+              --minimum-deployment-target 26.0 --output-partial-info-plist "$out/$icon.plist" --warnings --errors --notices
+            ls -l "$out/$icon"; plutil -p "$out/$icon.plist"
+            xcrun assetutil --info "$out/$icon/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
+            for r in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+              "$tool" $icon.icon --export-image --output-file "$out/$icon-$r.png" --platform macOS --rendition $r --width 256 --height 256 --scale 2 \
+                || "$tool" $icon.icon --export-preview macOS $r 256 256 2 "$out/$icon-$r.png"
+            done
+            sips -s format png "$out/$icon/$icon.icns" --out "$out/$icon-icns.png"
+          done
+          ls -l "$out"
+          for f in "$out"/*.png; do
+            sips -Z 512 "$f" >/dev/null
+            echo "BEGIN $(basename "$f")"; base64 -b 180 -i "$f"; echo "END"
+          done
