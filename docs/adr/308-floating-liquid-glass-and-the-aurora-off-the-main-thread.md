@@ -25,9 +25,9 @@ Accepted. The owner chose both on 2026-12-29. Swift app only.
 ## Context
 
 - Vision's glass surfaces are drawn from the design tokens with system materials
-  ([[docs/adr/250-swift-design-system-parity|ADR-250]]). The toolbar, sidebar, menus and pop-ups of the
-  app are the system's own since [[docs/adr/294-mac-app-behaviour|ADR-294]] and already use
-  Liquid Glass. The owner approved the look of the cards, so a change must not touch them.
+  ([[docs/adr/250-swift-design-system-parity|ADR-250]]). The toolbar, menus and pop-ups of the app are the
+  system's own since [[docs/adr/294-mac-app-behaviour|ADR-294]] and get Liquid Glass from macOS. The
+  sidebar draws its own background (`SidebarGlassBackground`). The owner approved the look of the cards, so a change must not touch them.
 - The Enhanced tier draws a Metal shader behind the page about 20 times a second. `MTKView` calls its
   delegate on the main thread, so each frame waited for the main thread and took time from it.
 
