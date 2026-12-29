@@ -78,6 +78,8 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
     public var sideWidthFraction: CGFloat
     /// Side sheets only: the window edge the drawer slides from (`side="right"` is `.trailing`).
     public var sideEdge: HorizontalEdge
+    /// Dialogs only: the panel is Liquid Glass, for one that works like a control, as Spotlight does.
+    public var isLiquidGlass = false
 
     public init(
         maxWidth: CGFloat? = CGFloat(DesignTokens.Overlay.dialogMaxWidth),
@@ -146,7 +148,7 @@ public struct VisionGlassDialog<Content: View>: View, Sendable {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         panel
             .clipShape(shape)
-            .background(VisionGlassSurface(material: .thick, cornerRadius: radius))
+            .visionFloatingGlass(cornerRadius: radius, isLiquid: metrics.isLiquidGlass)
     }
 
     @ViewBuilder private var panel: some View {

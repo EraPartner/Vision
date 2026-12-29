@@ -449,7 +449,7 @@ struct NativeSidebar: View {
             // Drags the window where the toolbar does not take the press itself.
             WindowDragArea().frame(height: 28).ignoresSafeArea(.container, edges: .top)
         }
-        .background(SidebarGlassBackground())
+        .background { SidebarFill() }
         // The counts' own refetch policies run for the sidebar's lifetime; a route change
         // re-reads any count that is no longer fresh.
         // It idles while the app is inactive or hidden (the web pauses refetch intervals while

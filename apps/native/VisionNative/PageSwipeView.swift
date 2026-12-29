@@ -104,8 +104,9 @@ final class PageSwipeView: NSView {
     }
 }
 
-/// The arrow at the window's edge that follows the fingers, as in Safari.
-private final class SwipeArrowView: NSVisualEffectView {
+/// The arrow at the window's edge that follows the fingers, as in Safari: a disc of Liquid Glass
+/// over the page (ADR-308). The system answers Reduce Transparency and Increase Contrast.
+private final class SwipeArrowView: NSGlassEffectView {
     private static let side: CGFloat = 44
     private let pointsBack: Bool
     private var edge: NSLayoutConstraint?
@@ -113,12 +114,7 @@ private final class SwipeArrowView: NSVisualEffectView {
     init(pointsBack: Bool) {
         self.pointsBack = pointsBack
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        material = .popover
-        blendingMode = .withinWindow
-        state = .active
-        wantsLayer = true
-        layer?.cornerRadius = Self.side / 2
-        layer?.masksToBounds = true
+        cornerRadius = Self.side / 2
         alphaValue = 0
         setAccessibilityElement(false)
         let image = NSImageView()
@@ -126,12 +122,7 @@ private final class SwipeArrowView: NSVisualEffectView {
             systemSymbolName: pointsBack ? "chevron.left" : "chevron.right", accessibilityDescription: nil)
         image.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
         image.contentTintColor = .labelColor
-        image.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(image)
-        NSLayoutConstraint.activate([
-            image.centerXAnchor.constraint(equalTo: centerXAnchor),
-            image.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        contentView = image
     }
 
     @available(*, unavailable)

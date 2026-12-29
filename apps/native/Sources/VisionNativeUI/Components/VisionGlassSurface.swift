@@ -115,26 +115,36 @@ public struct VisionGlassSurface: View, Sendable {
     }
 }
 
-/// Liquid Glass for what floats over the page for a moment: notices and the chart readouts
-/// (ADR-308). Cards, dialogs and sheets keep `VisionGlassSurface`. A tint of the card colour keeps
-/// text readable over a table or a chart. Reduce Transparency, Increase Contrast, the Reduced tier
-/// and print reports get the surface's own fallbacks.
-struct VisionFloatingGlass: View {
+/// Liquid Glass behind a control or message that floats over the page: notices and the Command
+/// Palette (ADR-308). It has no tint, because Apple keeps colour on glass for emphasis, and it is not
+/// for content such as cards and chart readouts, which keep `VisionGlassSurface`. Reduce
+/// Transparency, Increase Contrast, the Reduced tier and print reports get that surface too.
+private struct VisionFloatingGlass: ViewModifier {
     let cornerRadius: CGFloat
+    let isLiquid: Bool
 
     @Environment(\.visionTheme) private var theme
     @Environment(\.visionVisualEffects) private var visualEffects
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    var body: some View {
-        if theme.isPrintReport || reduceTransparency || visualEffects == .reduced || contrast == .increased {
-            VisionGlassSurface(material: .thick, cornerRadius: cornerRadius)
-        } else {
-            Color.clear.glassEffect(
-                .regular.tint(theme.card.opacity(0.6)),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        }
+    func body(content: Content) -> some View {
+        let drawsGlass =
+            isLiquid && !theme.isPrintReport && !reduceTransparency && visualEffects != .reduced
+            && contrast != .increased
+        // One structure for both, so a changed setting does not rebuild the content.
+        content
+            .background { if !drawsGlass { VisionGlassSurface(material: .thick, cornerRadius: cornerRadius) } }
+            .glassEffect(
+                drawsGlass ? .regular : .identity, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+extension View {
+    /// Puts the view on Liquid Glass, or on Vision's own thick surface where glass is not wanted.
+    /// It comes after every modifier that changes how the view looks.
+    func visionFloatingGlass(cornerRadius: CGFloat, isLiquid: Bool = true) -> some View {
+        modifier(VisionFloatingGlass(cornerRadius: cornerRadius, isLiquid: isLiquid))
     }
 }
 

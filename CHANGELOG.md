@@ -56,8 +56,8 @@ app was in development are not listed.
 - **Mac controls.** Menus, alerts, tables, switches and the Settings window are the system's
   ([ADR-294], [ADR-295]).
 - **The app icon** has layers, so it follows the light, dark, clear and tinted icon styles of macOS 26.
-- **Notices and chart readouts** are Liquid Glass; the animated background no longer runs on the main thread
-  ([ADR-308]).
+- **Liquid Glass** for the sidebar, the Command Palette, notices and the page-swipe arrow; the animated
+  background no longer runs on the main thread ([ADR-308]).
 - **PDF reports** are drawn by the app, in its own language, with page numbers and an outline
   ([ADR-295]).
 - **Portfolio returns** ([ADR-300]): the yearly return is money-weighted, the monthly return is

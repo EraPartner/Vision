@@ -2,12 +2,6 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// The surface of a notice, which floats over the page: Liquid Glass, or a bordered card where
-/// glass is not wanted (ADR-308).
-struct NoticeSurface: View {
-    var body: some View { VisionFloatingGlass(cornerRadius: DesignTokens.Radius.card) }
-}
-
 /// A Sonner notice with an optional action button, such as `undoNotice`'s Undo: the title, the
 /// description line and the action, for `duration`. The action also answers ⌘Z while the
 /// notice is up, like the web's undo registry, except while a text field is being edited
@@ -59,7 +53,7 @@ struct ActionNotice: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { NoticeSurface() }
+            .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
             .foregroundStyle(notice.kind == .error ? theme.destructive : theme.foreground)
             .frame(maxWidth: 560)
             .padding(.bottom, bottomPadding)

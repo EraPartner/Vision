@@ -31,47 +31,50 @@ struct NativeNoticeHost: View {
     @State private var hovered = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(center.visibleEntries) { entry in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(
-                            title(entry.notice),
-                            systemImage: ActionNotice.symbol(entry.notice.kind))
-                        if let detail = entry.notice.detail, !detail.isEmpty {
-                            Text(detail).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
+        // One container draws all the glass of the stack; its spacing keeps the notices apart.
+        GlassEffectContainer(spacing: 0) {
+            VStack(spacing: 8) {
+                ForEach(center.visibleEntries) { entry in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(
+                                title(entry.notice),
+                                systemImage: ActionNotice.symbol(entry.notice.kind))
+                            if let detail = entry.notice.detail, !detail.isEmpty {
+                                Text(detail).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
+                            }
                         }
+                        if let key = entry.actionTitleKey {
+                            Button(strings.t(key.rawValue)) { EventTask.start { await center.performAction(entry.id) } }
+                                .buttonStyle(.visionOutline).controlSize(.small)
+                        }
+                        // Sonner's close button.
+                        Button(strings.t(.commonClose), systemImage: "xmark") { center.dismiss(entry.id) }
+                            .labelStyle(.iconOnly).buttonStyle(.vision(.ghost, size: .iconSm))
+                            .foregroundStyle(theme.secondaryLabel)
                     }
-                    if let key = entry.actionTitleKey {
-                        Button(strings.t(key.rawValue)) { EventTask.start { await center.performAction(entry.id) } }
-                            .buttonStyle(.visionOutline).controlSize(.small)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
+                    .foregroundStyle(
+                        entry.notice.kind == .error
+                            ? theme.destructive : entry.notice.kind == .warning ? theme.warning : theme.foreground
+                    )
+                    .frame(maxWidth: 560)
+                    .accessibilityElement(children: .contain)
+                    // Sonner's entry and exit: in from below, out with a fade.
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .bottom)),
+                                removal: .opacity.combined(with: .scale(scale: 0.96))))
+                    .task(id: entry.revision) {
+                        guard announcementsEnabled else { return }
+                        let spoken = Self.announcement(
+                            title(entry.notice), detail: entry.notice.detail,
+                            action: entry.actionTitleKey.map { strings.t($0.rawValue) })
+                        AccessibilityNotification.Announcement(spoken).post()
                     }
-                    // Sonner's close button.
-                    Button(strings.t(.commonClose), systemImage: "xmark") { center.dismiss(entry.id) }
-                        .labelStyle(.iconOnly).buttonStyle(.vision(.ghost, size: .iconSm))
-                        .foregroundStyle(theme.secondaryLabel)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background { NoticeSurface() }
-                .foregroundStyle(
-                    entry.notice.kind == .error
-                        ? theme.destructive : entry.notice.kind == .warning ? theme.warning : theme.foreground
-                )
-                .frame(maxWidth: 560)
-                .accessibilityElement(children: .contain)
-                // Sonner's entry and exit: in from below, out with a fade.
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .bottom)),
-                            removal: .opacity.combined(with: .scale(scale: 0.96))))
-                .task(id: entry.revision) {
-                    guard announcementsEnabled else { return }
-                    let spoken = Self.announcement(
-                        title(entry.notice), detail: entry.notice.detail,
-                        action: entry.actionTitleKey.map { strings.t($0.rawValue) })
-                    AccessibilityNotification.Announcement(spoken).post()
                 }
             }
         }

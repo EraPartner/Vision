@@ -40,8 +40,22 @@ struct VibrancyBackground: NSViewRepresentable {
     }
 }
 
-/// `.glass-chrome` for the sidebar column: the sidebar material under the
-/// `--sidebar-background` gradient, the inset highlight and the rail border.
+/// The open sidebar is the system's own Liquid Glass, which `NavigationSplitView` floats over the
+/// page, so nothing is painted over it (ADR-308). The Reduced tier wants no translucency and fills it;
+/// Reduce Transparency and Increase Contrast are the system's to answer.
+struct SidebarFill: View {
+    @Environment(\.visionTheme) private var theme
+    @Environment(\.visionVisualEffects) private var visualEffects
+
+    var body: some View {
+        if visualEffects == .reduced {
+            Color(token: theme.glass.sidebarTop).ignoresSafeArea().accessibilityHidden(true)
+        }
+    }
+}
+
+/// `.glass-chrome` for the collapsed icon rail, which sits beside the page and not over it: the
+/// sidebar material under the `--sidebar-background` gradient, the inset highlight and the border.
 struct SidebarGlassBackground: View {
     @Environment(\.visionTheme) var theme
     @Environment(\.visionVisualEffects) private var visualEffects

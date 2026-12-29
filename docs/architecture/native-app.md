@@ -2230,8 +2230,8 @@ the app's appearance; native menus follow the system.
 ([[docs/adr/250-swift-design-system-parity|ADR-250]]): `Ease`, `Spring`, `Elevation`, `Glass`,
 `Atmosphere`, `FocusRing`, `Overlay`, `Hover`, `Press`, `Selection`, `Halo`, `Typography`,
 `Control` and the extended `Radius` scale. `GlassMaterialSpec` describes the web glass recipes and
-`VisionGlassSurface` draws them with system materials. Notices and the chart readouts, which float
-over the page, are Liquid Glass instead (`VisionFloatingGlass`,
+`VisionGlassSurface` draws them with system materials. Notices and the Command Palette, which float
+over the page, are Liquid Glass without a tint instead (`visionFloatingGlass`,
 [[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). Vision's dialogs and side sheets are glass
 panels inside the window (`.visionDialog`, `.visionSideSheet`), not system sheets. Alerts and
 confirmations (`.visionAlert`, `.visionConfirmationDialog`) are `NSAlert` sheets, menus are `Menu`,
@@ -2265,10 +2265,10 @@ stored per Mac in the raw-state store, and a section that holds the active page 
 section in admin mode only, and the footer entries with Settings. The detail column shows the
 native screen for the route.
 
-The shell looks like the web sidebar (`ShellGlass`, phase 3a): the sidebar column is a
-behind-window sidebar material under the `.glass-chrome` gradient of `--sidebar-background`
-(0.55 to 0.72, dark 0.74), with the `--glass-highlight` top line and the `--sidebar-border` rail
-edge, and the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
+The open sidebar is the system's own Liquid Glass, which `NavigationSplitView` floats over the page
+canvas; only the Reduced tier fills it (`SidebarFill`,
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). The collapsed icon rail sits beside
+the page and keeps the web sidebar's look (`SidebarGlassBackground`, `ShellGlass`). In both the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
 instead of the system selection highlight. The sidebar stays a `List(selection:)`, so the arrow
 keys move through it; the clear selection tint hides the system highlight and selecting a row goes
 through `navigate`, like a click. `SidebarWidthGuard` keeps the sidebar at its minimum width when

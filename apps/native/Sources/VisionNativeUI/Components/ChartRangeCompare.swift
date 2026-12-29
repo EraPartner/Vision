@@ -206,7 +206,7 @@ struct ChartRangeCompareLayer: View {
     private var readoutBackground: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         if fullEffects {
-            VisionFloatingGlass(cornerRadius: 12)
+            VisionGlassSurface(material: .thick, cornerRadius: 12)
         } else {
             shape.fill(theme.card)
                 .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
