@@ -4,7 +4,7 @@ public enum RuleKind: String, Sendable {
     /// No baseline: every hit needs `// lint:allow <rule> <reason>`.
     case strict
     /// Counted per file in apps/native/lint-baseline.txt; the total per rule may only go down. For a
-    /// new rule whose hits cannot all be fixed at once; no rule needs it since ADR-303.
+    /// new rule whose hits cannot all be fixed at once (ADR-307).
     case ratchet
 }
 
@@ -144,6 +144,7 @@ private let stringAnyDict = #"\[\s*String\s*:\s*Any\s*\]"#
 private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.\w])"#
 
 let deadDeclarationRule = "dead-declaration"
+let testOnlyRule = "test-only-declaration"
 let unusedAllowRule = "unused-allow"
 let switchDefaultRule = "switch-default"
 let stringCompareRule = "string-literal-compare"
@@ -287,6 +288,12 @@ public let lintRules: [LintRule] = {
         rule(
             deadDeclarationRule, .strict, "a declaration whose name occurs nowhere else (remove it)", needles: []
         ) { _, _ in false },
+        // Code that only a test uses ships for nothing, and ties the test to the inside of its type
+        // (ADR-307). Found like the rule above.
+        rule(
+            testOnlyRule, .ratchet,
+            "app code that only tests use (test through what the app calls, and remove it)", needles: []
+        ) { _, _ in false },
         // SQLite's own operators on exact decimals. Found in the SQL strings by `SQLDecimalRule`.
         rule(sqlDecimalRule, .strict, "SQLite arithmetic, comparison or order on an exact decimal", needles: []) { _, _ in
             false
@@ -304,6 +311,14 @@ public let lintRules: [LintRule] = {
         simple(
             "test-sleep", .strict, "a fixed wait in a test (await the condition or inject the clock)", scope: .tests,
             needles: ["sleep"], #"\b(?:Task|Thread)\.sleep\b|\busleep\s*\("#),
+        // Tests that prove little (ADR-307). The app has no request client since ADR-289, so a test
+        // through one checks JSON that nothing sends; a view with a size has only not crashed.
+        simple(
+            "request-client-test", .ratchet, "a test through the request client (use a typed fake of the service)",
+            scope: .tests, needles: ["APIClient("], #"\bAPIClient\("#),
+        simple(
+            "empty-layout-check", .ratchet, "a check that a view has some size (check what it shows)", scope: .tests,
+            needles: ["fittingSize"], #"\bfittingSize\.(?:width|height)\s*>\s*0\b"#),
         // Exhaustiveness: the compiler should force it over the project's own enums.
         rule(
             switchDefaultRule, .strict,
@@ -353,4 +368,4 @@ public let lintRules: [LintRule] = {
 
 public let lintRuleIds: [String] = lintRules.map(\.id)
 /// The rules that need the whole tree; `NativeLint.scanSource` never reports them.
-public let treeRuleIds: Set<String> = [deadDeclarationRule, unusedAllowRule, sqlDecimalRule]
+public let treeRuleIds: Set<String> = [deadDeclarationRule, testOnlyRule, unusedAllowRule, sqlDecimalRule]

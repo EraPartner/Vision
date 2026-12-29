@@ -1,14 +1,16 @@
 /// The `dead-declaration` rule: a function, property or type whose name occurs once in the whole
-/// tree, at its own declaration. The compiler warns about unused locals only.
+/// tree, at its own declaration. The compiler warns about unused locals only. When the other
+/// occurrences are all in tests, it is a hit of `test-only-declaration` instead.
 ///
 /// It compares names, not symbols, so it reports too little rather than too much: a name that is
-/// also used for something else, or only in a test, counts as used. A comment is not a use.
+/// also used for something else counts as used. A comment is not a use.
 enum DeadDeclarations {
     struct Declaration: Sendable {
         let name: String
-        let hit: NativeLint.Hit
-        /// The line of its `lint:allow dead-declaration`, when it has one.
-        let allowance: Int?
+        let file: String
+        let line: Int
+        /// The line of its `lint:allow` by rule, when it has one.
+        let allowances: [String: Int]
     }
 
     /// The names in one file.
@@ -23,7 +25,7 @@ enum DeadDeclarations {
 
     /// Requirements of system protocols, which the system calls by name.
     private static let calledBySystem = Pattern(
-        #"^(?:application|window)[A-Z]|^(?:unownedExecutor|checkIsolated|allKeys|textDidChange|mtkView|validateMenuItem)$"#)
+        #"^(?:application|window)[A-Z]|^(?:makeChartDescriptor|unownedExecutor|checkIsolated|allKeys|textDidChange|mtkView|validateMenuItem)$"#)
 
     private static let declaration = Pattern(
         #"\b(?:func|var|let|class|struct|enum|actor|protocol|typealias)\s+`?([A-Za-z_]\w*)"#)
@@ -38,10 +40,12 @@ enum DeadDeclarations {
             let code = String(decoding: line, as: UTF8.self)
             guard !override.test(code) else { continue }
             for name in declaration.captures(code) where !calledBySystem.test(name) {
-                names.declarations.append(Declaration(
-                    name: name,
-                    hit: NativeLint.Hit(rule: deadDeclarationRule, file: file, line: index + 1, text: name),
-                    allowance: NativeLint.allowance(lexed, index, deadDeclarationRule)))
+                var allowances: [String: Int] = [:]
+                for rule in [deadDeclarationRule, testOnlyRule] {
+                    allowances[rule] = NativeLint.allowance(lexed, index, rule)
+                }
+                names.declarations.append(
+                    Declaration(name: name, file: file, line: index + 1, allowances: allowances))
             }
         }
         return names
@@ -49,15 +53,24 @@ enum DeadDeclarations {
 
     /// The hits over every file, with the `lint:allow` comments that excused one marked as used.
     static func resolve(_ scans: inout [(file: String, scan: NativeLint.FileScan)]) -> [NativeLint.Hit] {
-        var uses: [String: Int] = [:]
-        for (_, scan) in scans { uses.merge(scan.names.uses, uniquingKeysWith: +) }
+        var appUses: [String: Int] = [:]
+        var testUses: [String: Int] = [:]
+        for (file, scan) in scans {
+            switch RuleScope.of(file) {
+            case .app: appUses.merge(scan.names.uses, uniquingKeysWith: +)
+            case .tests: testUses.merge(scan.names.uses, uniquingKeysWith: +)
+            }
+        }
         var hits: [NativeLint.Hit] = []
         for index in scans.indices {
-            for declaration in scans[index].scan.names.declarations where uses[declaration.name] == 1 {
-                if let allowance = declaration.allowance {
+            for declaration in scans[index].scan.names.declarations where appUses[declaration.name] == 1 {
+                let rule = testUses[declaration.name, default: 0] > 0 ? testOnlyRule : deadDeclarationRule
+                if let allowance = declaration.allowances[rule] {
                     scans[index].scan.unusedAllows[allowance] = nil
                 } else {
-                    hits.append(declaration.hit)
+                    hits.append(
+                        NativeLint.Hit(
+                            rule: rule, file: declaration.file, line: declaration.line, text: declaration.name))
                 }
             }
         }

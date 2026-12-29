@@ -61,6 +61,8 @@ let positives: [Positive] = [
     Positive(rule: "system-calendar", source: "let year = Calendar.current.component(.year, from: now)"),
     Positive(rule: "disabled-test", source: #"@Test(.disabled("flaky")) func a() {}"#, file: tests),
     Positive(rule: "test-sleep", source: "try await Task.sleep(for: .seconds(1))", file: tests),
+    Positive(rule: "request-client-test", source: "let client = APIClient(transport: fake)", file: tests),
+    Positive(rule: "empty-layout-check", source: "#expect(host.fittingSize.height > 0)", file: tests),
     Positive(rule: "raw-url-session", source: "let answer = try await URLSession.shared.data(from: url)"),
     Positive(rule: "console-output", source: #"print("done")"#),
     Positive(rule: "raw-string-key", source: #"Text(strings.t("common.close"))"#),
@@ -390,7 +392,7 @@ private func write(_ text: String, to path: String) throws {
     let hits = try NativeLint.run(repo: repo, arguments: []).hits
     #expect(
         hits.map { "\($0.rule) \($0.line) \($0.text)" } == [
-            "dead-declaration 6 mentioned", "dead-declaration 1 text", "unused-allow 12 lint:allow force-try",
+            "test-only-declaration 4 testedOnly", "dead-declaration 6 mentioned", "dead-declaration 1 text", "unused-allow 12 lint:allow force-try",
         ])
 }
 
@@ -420,6 +422,19 @@ private func write(_ text: String, to path: String) throws {
     #expect(
         RepositoryChecks.duplicateDecisions(["286-b.md", "286-a.md"])
             == ["[duplicate-adr] docs/adr has number 286 twice: 286-a.md, 286-b.md"])
+}
+
+@Test func theTestsMayNotOutgrowTheApp() {
+    func failures(tests: Int) -> [String] {
+        RepositoryChecks.testShareFailures([
+            ("apps/native/Sources/VisionBackend/A.swift", 1_000),
+            ("apps/native/Sources/VisionBackend/A.generated.swift", 9_000),
+            ("apps/native/Tests/VisionBackendTests/A.swift", tests),
+        ])
+    }
+    let limit = RepositoryChecks.testLinesPer100AppLines * 10
+    #expect(failures(tests: limit) == [])
+    #expect(failures(tests: limit + 1).count == 1)
 }
 
 /// The repository this test file lives in.

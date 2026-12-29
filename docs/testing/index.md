@@ -2,11 +2,11 @@
 title: Testing Documentation Index
 type: testing-index
 status: active
-date: 2026-12-23
-updated: 2026-11-03
-last-updated: 2026-11-03
-modified: 2026-11-03
-last_updated_timestamp: 2026-11-03T00:00:00Z
+date: 2026-12-29
+updated: 2026-12-29
+last-updated: 2026-12-29
+modified: 2026-12-29
+last_updated_timestamp: 2026-12-29T00:00:00Z
 added_phase_f1_backend_drift_detection: 2026-05-02
 added_phase_f2_stale_refetch: 2026-05-02
 added_phase_f3_dialog_completeness: 2026-05-02
@@ -45,7 +45,9 @@ aliases:
 > This page describes the Electron and TypeScript app, which is archived in Git history
 > ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
 > the current tree. The app in this repository is the Swift app:
-> [[docs/architecture/native-app|Vision Native App Architecture]].
+> [[docs/architecture/native-app|Vision Native App Architecture]]. When and where to write a test for
+> it is in `apps/native/AGENTS.md`, with the reasons in
+> [[docs/adr/307-few-tests-that-each-earn-their-place|ADR-307]].
 
 > [!abstract] Overview
 > Testing documentation for Vision. Covers frameworks, patterns, and best practices for both backend and frontend.

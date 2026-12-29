@@ -19,7 +19,7 @@ import Synchronization
 /// disappear with their cause.
 ///
 /// `RepositoryChecks` adds the checks that are not about one line: the language safety settings are
-/// still on, and no two ADRs share a number. It also fails when two .swift files in one Sources or Tests target share a basename, which
+/// still on, no two ADRs share a number, and the tests stay within their share of the code. It also fails when two .swift files in one Sources or Tests target share a basename, which
 /// Xcode rejects with an error the CI build log does not show next to the module errors.
 public enum NativeLint: Sendable {
     /// Every tree of Swift sources. A rule's scope picks the files it applies to.
@@ -91,6 +91,8 @@ public enum NativeLint: Sendable {
         /// `lint:allow` comments by line, less those that suppressed a hit.
         var unusedAllows: [Int: String] = [:]
         var names = DeadDeclarations.Names()
+        /// Lines with code on them: no blank lines and no comments.
+        var codeLines = 0
     }
 
     static func scan(_ source: [UInt8], file: String, sql: SQLDecimalRule? = nil) -> FileScan {
@@ -146,7 +148,8 @@ public enum NativeLint: Sendable {
         }
         return FileScan(
             hits: hits, unusedAllows: unusedAllows,
-            names: DeadDeclarations.names(source: source, lexed: lexed, file: file))
+            names: DeadDeclarations.names(source: source, lexed: lexed, file: file),
+            codeLines: lexed.code.count { !isBlank($0) })
     }
 
     /// Every .swift file below `directory` (symbolic links are not followed into), sorted.
@@ -375,6 +378,7 @@ public enum NativeLint: Sendable {
             duplicateBasenames(roots: targetRoots.map { path(repo, $0) }, relativeTo: repo)
             + evaluate(hits, baseline: baseline, rules: rules)
             + RepositoryChecks.failures(repo: repo)
+            + RepositoryChecks.testShareFailures(scans.map { ($0.file, $0.scan.codeLines) })
         let summary = rules.filter { $0.kind == .ratchet }.map {
             "\($0.id): \(ruleTotal(current, $0.id)) (baseline \(ruleTotal(baseline, $0.id)))"
         }
