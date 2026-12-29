@@ -224,6 +224,24 @@ import VisionNativeCore
         #expect(Self.close(net.netTakeHome, 50_000 - net.totalPIT))
     }
 
+    /// The rows the Taxes screen shows add up to its totals, with a net professional amount and
+    /// with the factor of Brussels.
+    @Test(arguments: [("brussels", true), ("flanders", false)])
+    func theShownTaxRowsAddUp(region: String, hasFactor: Bool) async throws {
+        let stored = Self.household(taxYear: 2026, [[("employee", 60_000), ("net_professional_amount", 1)]])
+            .replacingOccurrences(of: #""grossIncome":1}"#, with: #""grossIncome":0,"netProfessionalIncome":10000}"#)
+            .replacingOccurrences(of: "flanders", with: region)
+        let database = try Seed.database([Seed.account(1), stored], today: "2026-12-31")
+        let overview = try await Statistics.home(database).taxOverview(year: 2026)
+        let tax = overview.calculation
+        #expect(tax.netProfessionalAmounts == 10_000)
+        let kept = try #require(tax.netIncomeAfterSS) - (tax.professionalExpenses ?? 0) - (tax.otherDeductionsTotal ?? 0)
+        #expect(Self.close(tax.taxableIncome, kept + 10_000))
+        #expect((overview.regionalReduction != nil) == hasFactor)
+        let less = (tax.personalExemptionBenefit ?? 0) + (tax.federalTaxCredits ?? 0) + (overview.regionalReduction ?? 0)
+        #expect(Self.close(tax.federalPITAfterReductions, try #require(tax.federalPITBeforeExemption) - less))
+    }
+
     /// Four quarterly payments of 15,000 a year are 60,000 of income, not the 120,000 of two years.
     @Test func quarterlyPayIsOneYearOfIncome() async throws {
         let payments = [2025, 2026].flatMap { year in

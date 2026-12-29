@@ -1,8 +1,7 @@
 import Foundation
 import Testing
-import VisionNativeCore
-
 @testable import VisionBackend
+@testable import VisionNativeCore
 
 /// The library of saved analyses, the edits a local model proposes for them, and the monitors
 /// (bug sweep, area A11), through the service the app uses.
@@ -301,6 +300,29 @@ import VisionNativeCore
         query["scenarioModel"] = model
         let row = try #require(try await library.service.analysisExecute(query).rows.first)
         #expect(row["\(input.id).account_display_name"] == .string("Main 1"))
+    }
+
+    /// A number under a millionth, and a column of numbers and words, are inputs a run accepts.
+    @Test func aWorkbookWithSmallNumbersAndWordsRuns() async throws {
+        let library = try Library(Self.rows)
+        let input = AnalysisInterchange.workbookScenarioAttachment(
+            ImportedAnalysisWorkbook(
+                columns: ["key", "small", "mixed"],
+                rows: [
+                    ["key": .string("EUR"), "small": .number(0.000_000_1), "mixed": .number(0.5)],
+                    ["key": .string("USD"), "small": .number(2.5), "mixed": .string("none")],
+                ], formulaCells: 0), id: "workbook_1", fileName: "input.xlsx", importedAt: "2025-01-01T00:00:00Z",
+            sha256: String(repeating: "a", count: 64))
+        var query = try Self.value(
+            #"{"requestId":"scenario-2","mode":"visual","plan":{"datasetId":"transactions","fields":["currency"],"#
+                + #""groups":["currency"],"measures":["sum_amount"]}}"#)
+        query["scenarioModel"] = try .object([
+            "attachments": .array([input]),
+            "joins": .array([Self.value(#"{"inputId":"workbook_1","resultColumn":"currency","inputColumn":"key"}"#)]),
+        ])
+        let row = try #require(try await library.service.analysisExecute(query).rows.first)
+        #expect(row["workbook_1.mixed"] == .string("0.5"))
+        #expect(row["workbook_1.small"]?.decimalValue ?? 0 > 0)
     }
 
     /// Two columns never get one id, an id that fits stays, and a column of codes is text.

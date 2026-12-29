@@ -246,9 +246,15 @@ public enum AnalysisInterchange: Sendable {
                 })
             {
                 type = "integer"
-            } else if !values.isEmpty, values.allSatisfy({ decimalPattern(text($0)) }) {
+            } else if !values.isEmpty,
+                values.allSatisfy({
+                    // The text of a small number has an exponent, which the pattern refuses.
+                    if case .number(let number) = $0 { return number.isFinite }
+                    return decimalPattern(text($0))
+                })
+            {
                 type = "decimal"
-            } else if !values.isEmpty, values.allSatisfy({ InterchangeCalendar.looksLikeDate(text($0)) }) {
+            } else if !values.isEmpty, values.allSatisfy({ InterchangeCalendar.realDate(text($0)) != nil }) {
                 type = "date"
             } else {
                 type = "string"
@@ -257,10 +263,13 @@ public enum AnalysisInterchange: Sendable {
                 "id": .string(id), "label": .string(column.isEmpty ? id : column), "type": .string(type),
             ])
         }
+        // A run takes text only in a text column, so its numbers and booleans become text.
+        let textIDs = Set(columns.compactMap { $0["type"] == .string("string") ? $0["id"]?.stringValue : nil })
         let rows: [TaxValue] = imported.rows.map { row in
             var cells: [String: TaxValue] = [:]
             for (column, id) in zip(imported.columns, ids) {
                 switch row[column] {
+                case .number? where textIDs.contains(id), .bool? where textIDs.contains(id): cells[id] = row[column].map { .string(text($0)) }
                 case nil, .null?: cells[id] = .null
                 case .bool(let flag)?: cells[id] = .bool(flag)
                 case .number(let number)?: cells[id] = JSNumber.decimal(number).map(TaxValue.number) ?? .null

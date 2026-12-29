@@ -4777,6 +4777,7 @@
  "tax.pit.row.portfolioTaxesYear": "Portfolio taxes ({year})",
  "tax.pit.row.propertyTaxEstimate": "Estimated property tax",
  "tax.pit.row.refundableChildCredit": "Refundable child tax credit",
+ "tax.pit.row.regionalFactor": "Regional factor",
  "tax.pit.row.selfEmployedContributions": "Self-employed social contributions",
  "tax.pit.row.specialSS": "Special social security contribution",
  "tax.pit.row.spouseIncome": "Spouse professional income",

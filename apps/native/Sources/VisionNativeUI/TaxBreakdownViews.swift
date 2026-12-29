@@ -64,6 +64,11 @@ struct TaxComputationFlowView: View {
         c.refundableChildCredit.map { [operation("tax.pit.row.refundableChildCredit", $0, "−")] } ?? []
     }
 
+    /// Counted in the taxable income and in the take-home, but not in the gross income.
+    private var netProfessionalAmounts: [TaxFlowOperation] {
+        c.netProfessionalAmounts.map { [operation("tax.household.activity.kind.net_professional_amount", $0, "+")] } ?? []
+    }
+
     private var stages: [TaxFlowStage] {
         [grossStage, taxableStage, federalStage, totalPITStage, burdenStage, netStage]
     }
@@ -79,7 +84,7 @@ struct TaxComputationFlowView: View {
                 ] + ownContributions("−") + [
                     operation("tax.profile.field.professionalExpenses", c.professionalExpenses, "−"),
                     operation("tax.profile.section.otherDeductions.title", c.otherDeductionsTotal, "−"),
-                ]))
+                ] + netProfessionalAmounts))
     }
 
     private var taxableStage: TaxFlowStage {
@@ -119,10 +124,7 @@ struct TaxComputationFlowView: View {
         var added: [TaxFlowOperation] = []
         let spouse = c.spouseProfessionalIncome ?? 0
         if spouse > 0 { added.append(operation("tax.pit.row.spouseIncome", spouse, "+")) }
-        if let household = c.householdGrossIncome, let gross = c.grossIncome, household - gross - spouse >= 0.01 {
-            added.append(
-                operation("tax.household.activity.kind.net_professional_amount", household - gross - spouse, "+"))
-        }
+        added += netProfessionalAmounts
         if !added.isEmpty {
             then = TaxFlowGroup(items: [TaxFlowOperation(id: "netOut", label: netOut, amount: nil, sign: "")] + added)
         }
@@ -363,20 +365,26 @@ struct TaxPITBreakdownView: View {
     }
     private var rows: [(String, Decimal?, TaxBreakdownTone)] {
         let c = overview.calculation
-        return [
+        var rows: [(String, Decimal?, TaxBreakdownTone)] = [
             ("taxableIncome", c.taxableIncome, .base),
             ("bracket1", c.federalPITBracket1, .tax), ("bracket2", c.federalPITBracket2, .tax),
             ("bracket3", c.federalPITBracket3, .tax), ("bracket4", c.federalPITBracket4, .tax),
             ("federalBefore", c.federalPITBeforeExemption, .total),
             ("personalExemptionBenefit", c.personalExemptionBenefit, .reduction),
             ("federalTaxCredits", c.federalTaxCredits, .reduction),
+        ]
+        if let regional = overview.regionalReduction { rows.append(("regionalFactor", regional, .reduction)) }
+        rows += [
             ("federalAfter", c.federalPITAfterReductions, .total),
             ("communalSurcharge", c.communalSurcharge, .tax),
-            ("specialSS", c.specialSocialSecurityContribution, .tax), ("totalPIT", c.totalPIT, .grand),
+            ("totalPIT", c.totalPIT, .grand),
             ("portfolioTaxesYear", portfolioTaxes, .tax), ("totalTaxInclPortfolio", totalIncludingPortfolio, .grand),
             ("propertyTaxEstimate", c.propertyTaxEstimate, .tax),
             ("totalWithPropertyEstimate", totalIncludingProperty, .grand),
+            // In none of the totals above, so below them.
+            ("specialSS", c.specialSocialSecurityContribution, .tax),
         ]
+        return rows
     }
     var body: some View {
         TaxCard {

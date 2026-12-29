@@ -612,7 +612,7 @@ enum ImportUploadsArea {
                         matchSourceCounts: prepared.matchSourceCounts,
                         autoLinkedCount: nil, validateErrors: prepared.validateErrors)
                 }
-                let committed = try ImportCommitArea.commitBatch(session, batch: batchId)
+                let committed = try ImportCommitArea.commitBatch(session, batch: batchId, onProgress: onProgress)
                 _ = try session.row(
                     "UPDATE import_batches SET status = 'complete', completed_at = NOW() WHERE id = ? RETURNING id",
                     [.integer(Int64(batchId))])

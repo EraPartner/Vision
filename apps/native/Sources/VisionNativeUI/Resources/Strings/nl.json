@@ -4777,6 +4777,7 @@
  "tax.pit.row.portfolioTaxesYear": "Portefeuillebelastingen ({year})",
  "tax.pit.row.propertyTaxEstimate": "Geschatte onroerende voorheffing",
  "tax.pit.row.refundableChildCredit": "Terugbetaalbaar belastingkrediet voor kinderen",
+ "tax.pit.row.regionalFactor": "Gewestelijke factor",
  "tax.pit.row.selfEmployedContributions": "Sociale bijdragen als zelfstandige",
  "tax.pit.row.specialSS": "Speciale sociale zekerheidsbijdrage",
  "tax.pit.row.spouseIncome": "Beroepsinkomen partner",

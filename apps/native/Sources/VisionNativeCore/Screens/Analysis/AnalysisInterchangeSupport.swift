@@ -455,19 +455,6 @@ enum InterchangeCalendar {
         guard (1...12).contains(month), day >= 1, day <= CalendarDay.daysInMonth(year: year, month: month) else { return nil }
         return (year, month, day)
     }
-    /// `^\d{4}-\d{2}-\d{2}$` without the calendar check.
-    static func looksLikeDate(_ text: String) -> Bool {
-        let scalars = Array(text.unicodeScalars)
-        guard scalars.count == 10 else { return false }
-        for (index, scalar) in scalars.enumerated() {
-            if index == 4 || index == 7 {
-                if scalar != "-" { return false }
-            } else if scalar.value < 0x30 || scalar.value > 0x39 {
-                return false
-            }
-        }
-        return true
-    }
     /// `new Date(ms).toISOString().slice(0, 10)`; nil where JavaScript throws a RangeError.
     static func isoDatePrefix(milliseconds: Double) -> String? {
         guard milliseconds.isFinite, abs(milliseconds) <= 8.64e15 else { return nil }
