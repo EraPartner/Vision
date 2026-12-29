@@ -38,7 +38,7 @@ struct PortfolioTaxMonthlyCostChart: View {
     }
 }
 
-private struct PortfolioTaxBarRow: Identifiable, Equatable {
+private nonisolated struct PortfolioTaxBarRow: Identifiable, Equatable, Sendable {
     let id: String
     let label: String
     let taxes: Decimal
@@ -71,58 +71,8 @@ private struct PortfolioTaxBarChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                // Grouped bars on a quantitative index axis: a categorical axis labels every
-                // month whatever ticks it is given, so long ranges overlapped.
-                ForEach(Array(rows.enumerated()), id: \.element.id) { position, row in
-                    RectangleMark(
-                        // lint:allow double-money chart coordinate, not a money value
-                        xStart: .value(title, Double(position) - 0.34), xEnd: .value(title, Double(position) - 0.02),
-                        yStart: .value(taxLabel, 0.0), yEnd: .value(taxLabel, coordinate(row.taxes))
-                    )
-                    .foregroundStyle(by: .value(title, taxLabel)).cornerRadius(3)
-                    .accessibilityLabel(Text(row.label + " · " + taxLabel))
-                    .accessibilityValue(Text(money(row.taxes)))
-                    RectangleMark(
-                        // lint:allow double-money chart coordinate, not a money value
-                        xStart: .value(title, Double(position) + 0.02), xEnd: .value(title, Double(position) + 0.34),
-                        yStart: .value(feeLabel, 0.0), yEnd: .value(feeLabel, coordinate(row.fees))
-                    )
-                    .foregroundStyle(by: .value(title, feeLabel)).cornerRadius(3)
-                    .accessibilityLabel(Text(row.label + " · " + feeLabel))
-                    .accessibilityValue(Text(money(row.fees)))
-                }
-                if let row = selected, let position = rows.firstIndex(of: row) {
-                    // lint:allow double-money chart coordinate, not a money value
-                    RuleMark(x: .value(title, Double(position))).foregroundStyle(theme.secondaryLabel.opacity(0.5))
-                        .accessibilityHidden(true)
-                }
-            }
-            // lint:allow double-money chart coordinate, not a money value
-            .chartXScale(domain: -0.5...(Double(max(rows.count, 1)) - 0.5))
-            .chartEntrance(.grow)
-            .chartXAxis {
-                // lint:allow double-money chart coordinate, not a money value
-                AxisMarks(values: ChartAxisTicks.evenlySpaced(rows.indices.map(Double.init), count: 12)) { value in
-                    AxisValueLabel {
-                        // lint:allow double-money chart coordinate, not a money value
-                        if let position = value.as(Double.self), rows.indices.contains(Int(position.rounded())) {
-                            Text(rows[Int(position.rounded())].label).font(ChartTickText.font)
-                                .foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                }
-            }
-            .chartForegroundStyleScale(
-                domain: [taxLabel, feeLabel],
-                range: [AnyShapeStyle(taxColor), feeStyle]
-            )
-            .chartLegend(.hidden)
-            .visionChartYAxis(domain: yDomain) { value in
-                VisionFormat.currency(
-                    Decimal(value), code: currency, locale: shell.settings.numberFormat.locale,
-                    fractionDigits: shell.settings.showDecimalPlaces)
-            }
+            SteadyChart(key: plotKey) { marks }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in
                     Rectangle().fill(.clear).contentShape(Rectangle())
@@ -138,6 +88,13 @@ private struct PortfolioTaxBarChart: View {
                                 focused = true
                                 select(value.location.x, proxy: proxy, geometry: geometry)
                             })
+                    if let row = selected, let position = rows.firstIndex(of: row),
+                        let plot = proxy.plotFrame.map({ geometry[$0] }),
+                        // lint:allow double-money chart coordinate, not a money value
+                        let x = proxy.position(forX: Double(position))
+                    {
+                        ChartPlotRule(x: plot.minX + x, plot: plot, color: theme.secondaryLabel.opacity(0.5))
+                    }
                 }
             }
             .frame(height: 280).focusable().focused($focused).chartFocusRing(focused)
@@ -176,6 +133,72 @@ private struct PortfolioTaxBarChart: View {
         .onChange(of: rows) { _, _ in selection = nil }
         .onChange(of: focused) { _, value in if !value { selection = nil } }
         .chartImageActions(title: title)
+    }
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let rows: [PortfolioTaxBarRow]
+        let title: String
+        let currency: CurrencyCode
+        let language: NativeLanguage
+        let withoutColor: Bool
+        let look: ChartLook
+    }
+    private var plotKey: PlotKey {
+        PlotKey(
+            rows: rows, title: title, currency: currency, language: shell.strings.language,
+            withoutColor: withoutColor, look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private var marks: some View {
+        Chart {
+            // Grouped bars on a quantitative index axis: a categorical axis labels every
+            // month whatever ticks it is given, so long ranges overlapped.
+            ForEach(Array(rows.enumerated()), id: \.element.id) { position, row in
+                RectangleMark(
+                    // lint:allow double-money chart coordinate, not a money value
+                    xStart: .value(title, Double(position) - 0.34), xEnd: .value(title, Double(position) - 0.02),
+                    yStart: .value(taxLabel, 0.0), yEnd: .value(taxLabel, coordinate(row.taxes))
+                )
+                .foregroundStyle(by: .value(title, taxLabel)).cornerRadius(3)
+                .accessibilityLabel(Text(row.label + " · " + taxLabel))
+                .accessibilityValue(Text(money(row.taxes)))
+                RectangleMark(
+                    // lint:allow double-money chart coordinate, not a money value
+                    xStart: .value(title, Double(position) + 0.02), xEnd: .value(title, Double(position) + 0.34),
+                    yStart: .value(feeLabel, 0.0), yEnd: .value(feeLabel, coordinate(row.fees))
+                )
+                .foregroundStyle(by: .value(title, feeLabel)).cornerRadius(3)
+                .accessibilityLabel(Text(row.label + " · " + feeLabel))
+                .accessibilityValue(Text(money(row.fees)))
+            }
+        }
+        // lint:allow double-money chart coordinate, not a money value
+        .chartXScale(domain: -0.5...(Double(max(rows.count, 1)) - 0.5))
+        .chartEntrance(.grow)
+        .chartXAxis {
+            // lint:allow double-money chart coordinate, not a money value
+            AxisMarks(values: ChartAxisTicks.evenlySpaced(rows.indices.map(Double.init), count: 12)) { value in
+                AxisValueLabel {
+                    // lint:allow double-money chart coordinate, not a money value
+                    if let position = value.as(Double.self), rows.indices.contains(Int(position.rounded())) {
+                        Text(rows[Int(position.rounded())].label).font(ChartTickText.font)
+                            .foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .chartForegroundStyleScale(
+            domain: [taxLabel, feeLabel],
+            range: [AnyShapeStyle(taxColor), feeStyle]
+        )
+        .chartLegend(.hidden)
+        .visionChartYAxis(domain: yDomain) { value in
+            VisionFormat.currency(
+                Decimal(value), code: currency, locale: shell.settings.numberFormat.locale,
+                fractionDigits: shell.settings.showDecimalPlaces)
+        }
     }
     private func sound(_ name: String, _ amount: (PortfolioTaxBarRow) -> Decimal) -> ChartAudioGraph.Series {
         ChartAudioGraph.Series(

@@ -330,7 +330,7 @@ the sidebar; holding one lists the pages on its side of the history (`historyIte
 Customize Toolbar… adds New transaction, Search, Hide Balances, Import, Report, Back Up Now, Refresh
 and Print. Each button runs a menu command and is dimmed when that is. The toolbar takes every click in its strip, so dialogs and side panels keep their buttons below it
 (`visionToolbarHeight`). `ShellRootView` hosts the SwiftUI shell and draws the scrolled page title
-and the bar veil under the toolbar (`NativeTopbar`).
+under the toolbar (`NativeTopbar`).
 
 The content view is `PageSwipeView` ([[docs/adr/295-mac-app-second-pass|ADR-295]]): a sideways
 two-finger scroll that no scroll view has room for, a three-finger swipe and a mouse's side buttons go
@@ -348,7 +348,8 @@ hue) with the Vision mark, a spinner and the localized `splash.*` status for the
 On failure it shows `app.errorPageTitle`, the reason, Open logs and Try again. The SwiftUI shell
 stays hidden below the launch view until the raw-state store is open and the graph's document
 state is ready, so there is no flash of an unloaded shell. If the store exists but cannot be read,
-the launch error page shows instead of starting from an empty store.
+the launch error page shows instead of starting from an empty store. The launch view is removed once the
+shell shows and made again when it is needed.
 
 The native menus and dialogs follow the system appearance, like Electron. The effective appearance
 (`NativeSettingsAppearanceResolver`, the Swift counterpart of `resolveTheme` and
@@ -2228,8 +2229,10 @@ the app's appearance; native menus follow the system.
 `DesignTokens` also carries the non-colour design system, generated from the CSS
 ([[docs/adr/250-swift-design-system-parity|ADR-250]]): `Ease`, `Spring`, `Elevation`, `Glass`,
 `Atmosphere`, `FocusRing`, `Overlay`, `Hover`, `Press`, `Selection`, `Halo`, `Typography`,
-`Control` and the extended `Radius` scale. `GlassMaterialSpec` describes the web glass recipes and
-`VisionGlassSurface` draws them with system materials. Vision's dialogs and side sheets are glass
+`Control` and the extended `Radius` scale. `GlassMaterialSpec` is the paint of a card. What floats
+over the page (dialogs, side sheets, notices, dropdown lists, the icon rail) is Liquid Glass without a tint
+(`visionFloatingGlass`,
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). Vision's dialogs and side sheets are glass
 panels inside the window (`.visionDialog`, `.visionSideSheet`), not system sheets. Alerts and
 confirmations (`.visionAlert`, `.visionConfirmationDialog`) are `NSAlert` sheets, menus are `Menu`,
 pop-up buttons open an `NSMenu` over Vision's field (`VisionSelect`), and help tags are the
@@ -2262,10 +2265,10 @@ stored per Mac in the raw-state store, and a section that holds the active page 
 section in admin mode only, and the footer entries with Settings. The detail column shows the
 native screen for the route.
 
-The shell looks like the web sidebar (`ShellGlass`, phase 3a): the sidebar column is a
-behind-window sidebar material under the `.glass-chrome` gradient of `--sidebar-background`
-(0.55 to 0.72, dark 0.74), with the `--glass-highlight` top line and the `--sidebar-border` rail
-edge, and the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
+The open sidebar is the system's own Liquid Glass, which `NavigationSplitView` floats over the page
+canvas; only the Reduced tier fills it (`SidebarFill`,
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). The collapsed icon rail is a
+narrow glass panel over the same canvas. In both the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
 instead of the system selection highlight. The sidebar stays a `List(selection:)`, so the arrow
 keys move through it; the clear selection tint hides the system highlight and selecting a row goes
 through `navigate`, like a click. `SidebarWidthGuard` keeps the sidebar at its minimum width when
@@ -2923,7 +2926,8 @@ remain in raw values. Missing provenance source stays unavailable rather than in
 model rows with a scoped error on refresh failure. Search debounces and hides old-query hits;
 route/symbol/range/selection generations discard late reads. Visible children own delayed polling;
 the coordinator propagates online/route changes, resets applicable local controls on entry and
-retires departing reads while preserving already-started write acknowledgements.
+retires departing reads while preserving already-started write acknowledgements. A read in flight that
+no screen asks for again within a second of leaving is cancelled (`ResearchReadCache.abandonReads`).
 Settings and the other global overlays preserve the current Analysis/Research visit, its drafts and the
 Lookup dirty-form guard. `NativeShellModel.routeDidChange` retires those visits on an actual path
 exit, including navigation that occurs while an overlay covers the native screen.
@@ -3332,8 +3336,8 @@ The sidebar header shows the Vision logo button (`NativeSidebar.brandButton` in
 
 `NativeTopbar` (`VisionNativeUI/Components/NativeTopbar.swift`) is drawn by `ShellRootView` under the
 window's transparent toolbar over native detail screens: the page title once the page scrolls past
-96 pt, and the bar veil past 8 pt (`PageScrollObserver`, reset on route change). The buttons over it
-belong to the toolbar. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
+96 pt (`PageScrollObserver`, reset on route change). The buttons over it belong to the toolbar, and the
+system's scroll edge effect softens what scrolls under them. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
 runs under the floating sidebar, so no empty strip shows while the sidebar slides in or out.
 `DeltaPill` (`Components/DeltaPill.swift`) is the shared change chip (tinted
 capsule with a direction arrow, `invert` for spending); the Portfolio holdings, Research and
@@ -3348,7 +3352,8 @@ The Swift shell follows the Electron work of [[docs/adr/255-cheaper-full-effects
 counterpart:
 
 - **Aurora.** The Metal shader draws at about 20 fps on a clock that only runs while it loops
-  (`AuroraShaderClock`). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
+  (`AuroraShaderClock`). `AuroraRenderer`, an actor on a queue of its own, draws it into a Metal layer, not
+  on the main thread ([[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
   and the Core Animation blob layers step aside. On the other tiers the layers' drift asks Core
   Animation for 10 updates a second, or 30 with Full effects (the CSS `steps()` cadence). At rest a
   blob has no transform, as with CSS `animation: none`.
@@ -3356,9 +3361,9 @@ counterpart:
   mounted (`fx-modal-open`). The aurora, the portfolio ticker and the background-query shimmer hold
   until the last panel is gone. System sheets and alerts take key status from the window, which the
   window-liveness pause already covers.
-- **Glass.** Cards and the sidebar rail draw no blurred backdrop, Full effects or not, because the
-  web filters them with `saturate()` alone and SwiftUI has no backdrop saturate. On the reduced
-  tier and under Reduce Transparency, cards and glass surfaces are an opaque `--card`.
+- **Cards.** Cards draw no blurred backdrop, Full effects or not, because the web filters them with
+  `saturate()` alone and SwiftUI has no backdrop saturate. On the reduced tier and under Reduce Transparency
+  they are an opaque `--card`.
 - **AI chat.** `AIChatStreamStore` buffers tokens and publishes them at most once a frame (16 ms).
   `snapshot(id:)` includes the buffered tokens, and any other event publishes them first.
 - **Idle work.** The portfolio ticker also holds while the window is not live. The sidebar's
@@ -3373,8 +3378,7 @@ counterpart:
   leaves the away state to the minute poll. Thermal `.fair` halves the aurora and drift rates.
   The shader source is the resource `Resources/Shaders/Aurora.metal`, compiled asynchronously
   unless the build compiled it into the app: `install-native.sh` sets `VISION_PRECOMPILE_METAL=1`
-  for Release builds on a Mac with Xcode's Metal Toolchain. Its drawables are released after a
-  minute out of sight. The noise values of the grid points a frame reads are worked out once by a
+  for Release builds on a Mac with Xcode's Metal Toolchain. The noise values of the grid points a frame reads are worked out once by a
   compute kernel (`AuroraLattice`) and again only when the drift leaves the grid.
 - **Ticker.** The portfolio tape is one layer that Core Animation slides (`TickerStrip`); while it
   holds, the view stands at the held place. VoiceOver and Switch Control get the SwiftUI timeline,
@@ -3419,10 +3423,6 @@ move or per composited frame.
   (`ColumnSidewaysClip`), not a mask view. A card with an opaque fill (reduced tier, Reduce
   Transparency) drops the shadow cut-out mask of `VisionCardLayerView`. `VisionButtonChrome` casts
   `shadow-sm` from the fill shape and only on the variants that have one.
-- **Topbar.** On the reduced tier and under Reduce Transparency the veil lies over an opaque
-  `--card` instead of a blurred backdrop (`:root.fx-reduced .app-topbar`). On the Standard tier
-  with Full effects off it lies over a `--background` tint at 0.6, so scrolling under it samples
-  no backdrop; Full effects and the enhanced tier keep the material.
 - **Card chrome.** `VisionCardLayerView` draws a large card's shadows, lift and edge highlight from
   nine-slice images shared through `VisionCardChrome` (cached per card style and scale) instead
   of per-card shadow paths; cards smaller than the slices keep the layer shadows.

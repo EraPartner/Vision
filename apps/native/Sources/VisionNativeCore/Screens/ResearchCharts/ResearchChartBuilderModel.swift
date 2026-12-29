@@ -841,6 +841,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         isSaveDialogPresented = false
         layoutName = ""
         pendingConfirmation = nil
+        cache.abandonReads()
         pendingSharedState = nil
         handledShared = nil
     }

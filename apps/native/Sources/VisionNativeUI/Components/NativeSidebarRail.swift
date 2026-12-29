@@ -46,7 +46,11 @@ extension NativeShellModel {
 /// sections, and the footer pages and Settings. The count becomes a small pill on the icon.
 struct NativeSidebarRail: View {
     /// `SIDEBAR_WIDTH_ICON` (3rem).
-    static let width: CGFloat = 48
+    private static let panelWidth: CGFloat = 48
+    /// The gap between the glass and the window's edge, as the open sidebar has.
+    private static let margin: CGFloat = 8
+    /// The room the rail takes beside the page.
+    static let width = panelWidth + margin
     /// `size-8` icon buttons.
     private static let buttonSize: CGFloat = 32
 
@@ -76,12 +80,13 @@ struct NativeSidebarRail: View {
             .accessibilityLabel(model.strings.t(.navPrimary))
             footer
         }
-        .frame(width: Self.width)
+        .frame(width: Self.panelWidth)
         .frame(maxHeight: .infinity)
-        .background { SidebarGlassBackground().ignoresSafeArea() }
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(Color(token: theme.palette.sidebarBorder, opacity: 0.6)).frame(width: 1)
-        }
+        // A narrow sidebar: Liquid Glass over the page canvas (ADR-308), below the traffic lights,
+        // which are wider than it.
+        .visionFloatingGlass()
+        .padding(.top, topInset)
+        .padding([.leading, .bottom], Self.margin)
         .overlay(alignment: .top) {
             // The titlebar strip over the rail drags the window, as over the sidebar.
             WindowDragArea().frame(height: 28).ignoresSafeArea(.container, edges: .top)
@@ -134,7 +139,7 @@ struct NativeSidebarRail: View {
                 }
             }
         }
-        .padding(.top, topInset + 8)
+        .padding(.top, 8)
         .padding(.bottom, 8)
     }
 
@@ -174,7 +179,7 @@ struct NativeSidebarRail: View {
                 model.openSettings()
             }
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, 8)
     }
 
     /// Counted destinations reserve their own line for the badge.

@@ -17,6 +17,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     /// `[outflow, inflow]` per created transfer.
     private(set) var createdTransfers: [[OpenAPI.TransactionCreate]] = []
     private var failing = false
+    private var conflictsTransfers = false
     private var exportedCount: Int? = 3
     private var existing: [String: RecipientID] = [:]
     private var nextRecipient = 300
@@ -28,6 +29,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     func write(to ledger: FakeTransactionsService) { self.ledger = ledger }
 
     func fail(_ on: Bool) { failing = on }
+    func conflictTransfers(_ on: Bool) { conflictsTransfers = on }
     func setExportedCount(_ count: Int?) { exportedCount = count }
     func setExisting(_ names: [String: RecipientID]) { existing = names }
 
@@ -76,6 +78,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
         newTransfers.append(transfer)
         try check()
+        if conflictsTransfers && !transfer.allowDuplicate { throw DomainError.conflict("Duplicate transaction detected") }
         return TransferLegs(outflow: 1001, inflow: 1002)
     }
 
@@ -465,6 +468,27 @@ enum SplitFixture {
         #expect(saved == [expected])
         #expect(await service.created.isEmpty)
         #expect(await bulk.createdNames.isEmpty)
+        #expect(!model.isAddPresented)
+    }
+
+    @Test func aRepeatedTransferAsksAndAddAnywayResubmits() async throws {
+        let bulk = FakeTransactionBulkService()
+        await bulk.conflictTransfers(true)
+        let (model, shell) = try await TxFixture.opened(FakeTransactionsService(), pickers: Self.pickers(), bulk: bulk)
+        defer { withExtendedLifetime(shell) {} }
+        await model.pickers.load()
+        model.requestAdd()
+        let form = try #require(model.addForm)
+        form.setKind(.transfer)
+        form.setAmount("5")
+        form.pickAccount(name: "BE00 1234", id: 7)
+        form.pickToAccount(name: "BE99 0000", id: 9)
+        await model.submitAdd()
+        #expect(form.duplicateDetected)
+        #expect(model.notice?.key == "addTxn.duplicateError")
+        #expect(model.isAddPresented)
+        await model.submitAdd(allowDuplicate: true)
+        #expect(await bulk.newTransfers.map(\.allowDuplicate) == [false, true])
         #expect(!model.isAddPresented)
     }
 

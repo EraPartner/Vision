@@ -91,6 +91,35 @@ struct ResearchCoreTests {
         #expect(cache.cached(key: "b", as: String.self) == nil)
         #expect(cache.cached(key: "d", as: String.self) == "d")
     }
+    @Test func leavingAScreenCancelsOnlyTheReadsNobodyAsksForAgain() async throws {
+        let cache = ResearchReadCache.stopped()
+        let started = AsyncStream<Void>.makeStream()
+        let cancelled = AsyncStream<Int>.makeStream()
+        let left = Task {
+            try await cache.request(key: "left", freshFor: 60) { () -> Int in
+                started.continuation.yield()
+                for await _ in AsyncStream<Void>.makeStream().stream {}
+                cancelled.continuation.yield(2)
+                throw CancellationError()
+            }
+        }
+        // Ends only once the other read was cancelled.
+        let wanted = Task {
+            try await cache.request(key: "wanted", freshFor: 60) { () -> Int in
+                started.continuation.yield()
+                for await value in cancelled.stream { return value }
+                throw CancellationError()
+            }
+        }
+        var running = started.stream.makeAsyncIterator()
+        await running.next()
+        await running.next()
+        cache.abandonReads(after: .zero)
+        #expect(try await cache.request(key: "wanted", freshFor: 60) { 3 } == 2)
+        #expect(try await wanted.value == 2)
+        await #expect(throws: CancellationError.self) { try await left.value }
+        #expect(try await cache.request(key: "left", freshFor: 60) { 4 } == 4)
+    }
     @Test func readCacheCoalescesSameScopeAndInvalidatedLateReadCannotPopulateFreshCache() async throws {
         let transport = ResearchCoreTransport()
         let client = researchCoreClient(transport)

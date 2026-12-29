@@ -2,24 +2,6 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// The surface of a notice. The web notice is `glass-thick` (components/ui/sonner.tsx
-/// `group notice glass-thick`, index.css `.glass-thick`), drawn as `VisionGlassSurface(.thick)`.
-/// The Reduced tier and Reduce Transparency keep the flat `--card` fill.
-struct NoticeSurface: View {
-    @Environment(\.visionTheme) private var theme
-    @Environment(\.visionVisualEffects) private var effects
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        if effects == .reduced || reduceTransparency {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card).fill(theme.card)
-        } else {
-            // sonner.tsx draws every notice as `glass-thick`, with or without Full effects.
-            VisionGlassSurface(material: .thick, cornerRadius: DesignTokens.Radius.card)
-        }
-    }
-}
-
 /// A Sonner notice with an optional action button, such as `undoNotice`'s Undo: the title, the
 /// description line and the action, for `duration`. The action also answers ⌘Z while the
 /// notice is up, like the web's undo registry, except while a text field is being edited
@@ -71,7 +53,7 @@ struct ActionNotice: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { NoticeSurface() }
+            .visionFloatingGlass()
             .foregroundStyle(notice.kind == .error ? theme.destructive : theme.foreground)
             .frame(maxWidth: 560)
             .padding(.bottom, bottomPadding)

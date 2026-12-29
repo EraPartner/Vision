@@ -91,6 +91,7 @@ import Observation
             .categories?, .recipients?:
             break
         }
+        cache.abandonReads()
     }
     public func invalidate() {
         revision += 1

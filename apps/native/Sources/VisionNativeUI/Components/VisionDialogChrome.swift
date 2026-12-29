@@ -93,7 +93,7 @@ struct VisionFieldChromeModifier: ViewModifier {
     }
 
     /// `inset 0 1px 0 0 foreground/0.04`: a 1 pt edge on the top that fades out over the first
-    /// eighth of the field, as `VisionGlassSurface` draws its inset highlight.
+    /// eighth of the field.
     private func insetHighlight(_ shape: RoundedRectangle) -> some View {
         shape.strokeBorder(
             LinearGradient(

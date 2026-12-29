@@ -464,6 +464,8 @@ final class ResearchStack: Sendable {
             for await (provider, answer) in group { answers[provider] = answer }
             return answers
         }
+        // The reader left: what is missing says nothing about the providers.
+        if answers.count < request.providers.count { try Task.checkCancellation() }
         // In the order of preference: the answers arrive in any order.
         let contributors = request.providers.filter { answers[$0] != nil }
         if contributors.isEmpty {

@@ -26,8 +26,8 @@ enum VisionModalKind {
 ///   A side sheet slides in over `Duration.slow` and out over `Duration.normal` on `Ease.outExpo`.
 ///   Reduce Motion presents and dismisses at once (`motion-reduce:animate-none`); there is no
 ///   scale or offset to animate.
-/// - Reduce Transparency: the panel is a `VisionGlassSurface`, which swaps its material for
-///   `--card` at `Glass.reducedTransparencyOpacity`.
+/// - Surface: the panel is Liquid Glass (`visionFloatingGlass`), which the system makes opaque under
+///   Reduce Transparency.
 /// - Keys and focus: the presenting view is disabled and hidden from VoiceOver while the panel is
 ///   up, so focus cannot leave it. Escape closes (unless dismissal is disabled) after any
 ///   handler inside the panel has had its turn. A click on the scrim closes too, unless dismissal

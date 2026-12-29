@@ -106,9 +106,8 @@ struct ResearchChartBuilderSearchView: View {
                 defer { selectedByPointer = false }
                 if value >= 0, !selectedByPointer { proxy.scrollTo(value) }
             }
-        }.background(theme.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md)).overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border)
-        ).visionElevation(DesignTokens.Elevation.level3)
+        }.clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous))
+            .visionFloatingGlass(cornerRadius: DesignTokens.Radius.md)
     }
     private func group(_ key: String) -> some View {
         Text(strings.t(key)).font(.visionCaption).foregroundStyle(theme.tertiaryLabel).padding(.horizontal, 12).padding(

@@ -1,6 +1,8 @@
 import AppKit
-import MetalKit
+import Metal
+import QuartzCore
 import SwiftUI
+import Synchronization
 import VisionNativeCore
 
 private struct VisionCanvasTintKey: EnvironmentKey {
@@ -375,7 +377,7 @@ private struct AuroraGrain: NSViewRepresentable {
 
 /// What the shader draws of the two blobs (auroraBlobs.ts): colours (swapped under the wealth
 /// tint), token alphas and whether they drift.
-struct AuroraShaderBlobs: Equatable {
+nonisolated struct AuroraShaderBlobs: Equatable, Sendable {
     let first: HSLColor
     let second: HSLColor
     let firstAlpha: Double
@@ -401,51 +403,36 @@ struct AuroraShaderView: NSViewRepresentable {
     /// The program compiled and draws, or failed and the layer blobs stay the fallback.
     let onLive: @MainActor (Bool) -> Void
 
-    func makeCoordinator() -> AuroraRenderer { AuroraRenderer() }
+    func makeCoordinator() -> AuroraPlayer { AuroraPlayer() }
 
     func makeNSView(context: Context) -> NSView {
         guard let device = MTLCreateSystemDefaultDevice() else { return NSView() }
-        let view = AuroraMTKView(frame: .zero, device: device)
-        view.delegate = context.coordinator
-        view.colorPixelFormat = .bgra8Unorm
-        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        view.layer?.isOpaque = false
-        // Two drawables, not the default three: a 20 fps quarter-resolution loop never has more
-        // than one frame in flight, so the third only held memory.
-        (view.layer as? CAMetalLayer)?.maximumDrawableCount = 2
-        view.autoResizeDrawable = false
-        view.preferredFramesPerSecond = framesPerSecond
-        let renderer = context.coordinator
-        view.onVisibilityChange = { [weak renderer] visible in renderer?.visibilityChanged(visible) }
-        context.coordinator.attach(view)
-        update(context.coordinator, view: view)
-        context.coordinator.beginPreparation(device: device)
+        let view = AuroraMetalView(device: device)
+        let player = context.coordinator
+        view.onDrawableSize = { [weak player] in player?.sizeChanged() }
+        view.onVisible = { [weak player] in player?.becameVisible() }
+        player.attach(view)
+        update(player)
+        player.beginPreparation(device: device)
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        guard let view = view as? AuroraMTKView else { return }
-        update(context.coordinator, view: view)
-    }
+    func updateNSView(_ view: NSView, context: Context) { update(context.coordinator) }
 
-    static func dismantleNSView(_ view: NSView, coordinator: AuroraRenderer) {
+    static func dismantleNSView(_ view: NSView, coordinator: AuroraPlayer) {
         coordinator.stop()
-        guard let view = view as? AuroraMTKView else { return }
-        view.onVisibilityChange = nil
-        view.isPaused = true
-        view.delegate = nil
+        guard let view = view as? AuroraMetalView else { return }
+        view.onDrawableSize = nil
+        view.onVisible = nil
     }
 
-    private func update(_ renderer: AuroraRenderer, view: AuroraMTKView) {
-        if view.preferredFramesPerSecond != framesPerSecond { view.preferredFramesPerSecond = framesPerSecond }
-        renderer.colors = (Self.rgb(primary), Self.rgb(accent))
-        renderer.blobs = blobs
-        renderer.blobColors = (Self.rgb(blobs.first), Self.rgb(blobs.second))
-        renderer.noiseAlpha = Float(noiseAlpha)
-        renderer.onLive = onLive
-        renderer.animated = animated
-        renderer.live = live
-        renderer.refreshPlayback()
+    private func update(_ player: AuroraPlayer) {
+        player.onLive = onLive
+        player.show(
+            AuroraFrame(
+                colors: [Self.rgb(primary), Self.rgb(accent)], blobColors: [Self.rgb(blobs.first), Self.rgb(blobs.second)],
+                blobs: blobs, noiseAlpha: Float(noiseAlpha), animated: animated, live: live,
+                framesPerSecond: framesPerSecond))
     }
 
     private static func rgb(_ color: HSLColor) -> SIMD4<Float> {
@@ -454,10 +441,49 @@ struct AuroraShaderView: NSViewRepresentable {
     }
 }
 
-final class AuroraMTKView: MTKView {
-    /// The window's occlusion state (minimised, covered, hidden or on another Space).
-    var onVisibilityChange: (@MainActor (Bool) -> Void)?
+/// What a frame is drawn from, apart from the clock of a running loop. The main actor writes it
+/// and the renderer reads it for each frame.
+nonisolated struct AuroraFrame: Equatable, Sendable {
+    /// The noise's primary and accent.
+    var colors: [SIMD4<Float>]
+    var blobColors: [SIMD4<Float>]
+    var blobs: AuroraShaderBlobs
+    var noiseAlpha: Float
+    var animated: Bool
+    var live: Bool
+    var framesPerSecond: Int
+    /// The canvas in points.
+    var size: CGSize = .zero
+    /// The picture in pixels, which the layer scales up to the canvas.
+    var drawableSize: CGSize = .zero
+}
+
+/// The view of the shader: a Metal layer that the renderer draws into from its own queue.
+final class AuroraMetalView: NSView {
+    /// Set up here; from the first frame on only the renderer uses it.
+    let metalLayer = CAMetalLayer()
+    private(set) var drawableSize: CGSize = .zero
+    var onDrawableSize: (@MainActor () -> Void)?
+    /// The window came on screen again (it was minimised, covered, hidden or on another Space).
+    var onVisible: (@MainActor () -> Void)?
     private var occlusionObserver: (any NSObjectProtocol)?
+
+    init(device: any MTLDevice) {
+        super.init(frame: .zero)
+        metalLayer.device = device
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.isOpaque = false
+        // Two drawables, not the default three: a 20 fps quarter-resolution loop never has more
+        // than one frame in flight, so the third only held memory.
+        metalLayer.maximumDrawableCount = 2
+        // Layer-hosting: AppKit never draws into it.
+        layer = metalLayer
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -473,7 +499,7 @@ final class AuroraMTKView: MTKView {
     }
 
     private func reportVisibility() {
-        onVisibilityChange?(window?.occlusionState.contains(.visible) ?? false)
+        if window?.occlusionState.contains(.visible) == true { onVisible?() }
     }
 
     override func layout() {
@@ -485,13 +511,13 @@ final class AuroraMTKView: MTKView {
         // Layout also runs when nothing moved; a new drawable size reallocates the drawables.
         guard size != drawableSize else { return }
         drawableSize = size
-        if isPaused { needsDisplay = true }
+        onDrawableSize?()
     }
 }
 
 /// The aurora's noise grid on the GPU: filled by the `auroraLattice` kernel, and again only when
 /// the drift or a new size reaches past it.
-@MainActor final class AuroraLatticeBuffer {
+nonisolated final class AuroraLatticeBuffer {
     private let pipeline: any MTLComputePipelineState
     private var lattice: AuroraLattice?
     private var values: (any MTLBuffer)?
@@ -531,8 +557,10 @@ final class AuroraMTKView: MTKView {
     }
 }
 
-@MainActor final class AuroraRenderer: NSObject, MTKViewDelegate {
-    struct Uniforms {
+/// Draws the aurora's frames on a queue of its own, so that a busy main thread does not hold up
+/// the aurora and the aurora takes no time from scrolling.
+actor AuroraRenderer {
+    nonisolated struct Uniforms {
         var resolution: SIMD2<Float>
         var time: Float
         var noiseAlpha: Float
@@ -545,43 +573,111 @@ final class AuroraMTKView: MTKView {
         var blobBColor: SIMD4<Float>
     }
 
-    var colors: (SIMD4<Float>, SIMD4<Float>) = (SIMD4(0.18, 0.65, 0.45, 1), SIMD4(0.85, 0.7, 0.4, 1))
-    var animated = true
-    var live = true
-    var blobs = AuroraShaderBlobs(
-        first: HSLColor(hue: 0, saturation: 0, lightness: 0), second: HSLColor(hue: 0, saturation: 0, lightness: 0),
-        firstAlpha: 0, secondAlpha: 0, drift: false)
-    var blobColors: (SIMD4<Float>, SIMD4<Float>) = (SIMD4(0, 0, 0, 1), SIMD4(0, 0, 0, 1))
-    var noiseAlpha: Float = 0.6
-    var onLive: @MainActor (Bool) -> Void = { _ in }
-    private var hasDrawn = false
-    /// What a frame is drawn from, apart from the clock of a running loop.
-    private struct FrameInputs: Equatable {
-        let colors: [SIMD4<Float>]
-        let blobs: AuroraShaderBlobs
-        let noiseAlpha: Float
-        let animated: Bool
-        let live: Bool
-        let size: CGSize
-        let drawableSize: CGSize
-    }
-    private var drawnInputs: FrameInputs?
-    private func inputs(_ view: MTKView) -> FrameInputs {
-        FrameInputs(
-            colors: [colors.0, colors.1, blobColors.0, blobColors.1], blobs: blobs, noiseAlpha: noiseAlpha,
-            animated: animated, live: live, size: view.bounds.size, drawableSize: view.drawableSize)
-    }
-    private var queue: (any MTLCommandQueue)?
-    private var pipeline: (any MTLRenderPipelineState)?
-    private var lattice: AuroraLatticeBuffer?
-    private weak var view: AuroraMTKView?
+    /// Waiting for a drawable blocks, which the shared pool's threads must not do.
+    private let thread = DispatchSerialQueue(label: "vision.aurora", qos: .utility)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { thread.asUnownedSerialExecutor() }
+
+    /// What to draw now. The main actor writes it; every frame reads the latest.
+    nonisolated let frame: Mutex<AuroraFrame>
+    private let layer: CAMetalLayer
+    private let queue: any MTLCommandQueue
+    private let pipeline: any MTLRenderPipelineState
+    private let lattice: AuroraLatticeBuffer
     private var clock = AuroraShaderClock()
+    private var drawn: AuroraFrame?
+
+    init(
+        frame: AuroraFrame, layer: CAMetalLayer, queue: any MTLCommandQueue,
+        pipeline: any MTLRenderPipelineState, lattice: any MTLComputePipelineState
+    ) {
+        self.frame = Mutex(frame)
+        self.layer = layer
+        self.queue = queue
+        self.pipeline = pipeline
+        self.lattice = AuroraLatticeBuffer(pipeline: lattice)
+    }
+
+    /// Draws at the frame rate until the calling task is cancelled.
+    func play() async {
+        defer { clock.stop() }
+        var next = ContinuousClock.now
+        while !Task.isCancelled {
+            draw(frame.withLock { $0 })
+            next += Duration.seconds(1) / max(1, frame.withLock { $0.framesPerSecond })
+            // A late frame is dropped, not made up for.
+            next = max(next, .now)
+            do { try await Task.sleep(until: next, tolerance: .milliseconds(4), clock: .continuous) } catch { return }
+        }
+    }
+
+    /// One frame of a canvas at rest. A held frame is drawn once, and again when what it shows
+    /// changed: an update of the surrounding view alone leaves it (consolidated-95 #20). A paused
+    /// loop keeps its last frame, or draws its first.
+    func rest(redraw: Bool) {
+        let next = frame.withLock { $0 }
+        guard redraw || drawn == nil || (!next.animated && next != drawn) else { return }
+        draw(next)
+    }
+
+    private func draw(_ frame: AuroraFrame) {
+        guard frame.size.width > 0, frame.size.height > 0, frame.drawableSize.width > 0 else { return }
+        autoreleasepool { encode(frame) }
+    }
+
+    private func encode(_ frame: AuroraFrame) {
+        if layer.drawableSize != frame.drawableSize { layer.drawableSize = frame.drawableSize }
+        guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
+        let texture = drawable.texture
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        pass.colorAttachments[0].storeAction = .store
+        let time = frame.animated ? (frame.live ? clock.frame(at: CACurrentMediaTime()) : clock.seconds) : 0
+        guard
+            lattice.prepare(buffer, width: Float(texture.width), height: Float(texture.height), time: Float(time)),
+            let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
+        else { return }
+        // The blobs drift on the shader's clock and rest on a held frame (auroraBlobs.ts).
+        let width = Double(frame.size.width)
+        let height = Double(frame.size.height)
+        let scale = Double(texture.width) / width
+        let curve = DesignTokens.Ease.inOutQuart
+        func circle(_ drift: AuroraBlobDrift, alpha: Double) -> SIMD4<Float> {
+            let progress =
+                frame.blobs.drift && frame.animated
+                ? AuroraDriftClock.progress(elapsed: time, duration: drift.duration, curve: curve) : nil
+            let blob = drift.circle(progress: progress)
+            return SIMD4(
+                Float(blob.x * scale), Float(Double(texture.height) - blob.y * scale), Float(blob.radius * scale),
+                Float(alpha))
+        }
+        var uniforms = Uniforms(
+            resolution: SIMD2(Float(texture.width), Float(texture.height)), time: Float(time),
+            noiseAlpha: frame.noiseAlpha, first: frame.colors[0], second: frame.colors[1],
+            blobA: circle(AuroraBlobDrift.first(width: width, height: height), alpha: frame.blobs.firstAlpha),
+            blobB: circle(AuroraBlobDrift.second(width: width, height: height), alpha: frame.blobs.secondAlpha),
+            blobAColor: frame.blobColors[0], blobBColor: frame.blobColors[1])
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        lattice.bind(encoder)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        if drawn == nil { NativePerformance.event("AuroraFirstFrameEncoded") }
+        drawn = frame
+        buffer.present(drawable)
+        buffer.commit()
+    }
+}
+
+/// Prepares the shader and tells the renderer when to play, hold or pause.
+@MainActor final class AuroraPlayer {
+    var onLive: @MainActor (Bool) -> Void = { _ in }
+    private var frame: AuroraFrame?
+    private var renderer: AuroraRenderer?
+    private weak var view: AuroraMetalView?
     private var preparation: Task<Void, Never>?
-    /// List item 6.11: after a minute out of sight the drawables are released; the first
-    /// visible moment draws the held frame again.
-    private var hiddenRelease: Task<Void, Never>?
-    private var releasedDrawables = false
-    static let releaseDrawablesAfter: Duration = .seconds(60)
+    private var playing: Task<Void, Never>?
     private final class PreparedPipeline {
         let value: any MTLRenderPipelineState
         let lattice: any MTLComputePipelineState
@@ -597,15 +693,32 @@ final class AuroraMTKView: MTKView {
         return cache
     }()
 
+    func attach(_ view: AuroraMetalView) { self.view = view }
+
+    func show(_ next: AuroraFrame) {
+        frame = next
+        refresh(redraw: false)
+    }
+
+    /// The drawables have a new size, so the frame at rest is drawn for it.
+    func sizeChanged() { refresh(redraw: true) }
+
+    /// A frame asked for while the window was covered may have got no drawable.
+    func becameVisible() { refresh(redraw: false) }
+
     func beginPreparation(device: any MTLDevice) {
         preparation?.cancel()
         preparation = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
             guard !Task.isCancelled, let self, self.view != nil else { return }
-            let ready = await self.prepare(device: device)
+            let prepared = await self.prepare(device: device)
             guard !Task.isCancelled, let view = self.view else { return }
-            if ready {
-                self.refreshPlayback()
+            if let prepared, let frame = self.frame, let queue = device.makeCommandQueue() {
+                nonisolated(unsafe) let layer = view.metalLayer  // lint:allow nonisolated-unsafe a Metal layer may be drawn from any thread; only the renderer uses it from here on
+                self.renderer = AuroraRenderer(
+                    frame: frame, layer: layer, queue: queue, pipeline: prepared.value,
+                    lattice: prepared.lattice)
+                self.refresh(redraw: false)
                 self.onLive(true)
             } else {
                 view.isHidden = true
@@ -615,55 +728,38 @@ final class AuroraMTKView: MTKView {
         }
     }
 
-    func visibilityChanged(_ visible: Bool) {
-        hiddenRelease?.cancel()
-        hiddenRelease = nil
-        guard let view else { return }
-        if visible {
-            // A paused view redraws its held frame; a running loop draws anyway.
-            if releasedDrawables {
-                releasedDrawables = false
-                view.needsDisplay = true
-            }
-            return
-        }
-        hiddenRelease = Task { [weak self] in
-            do { try await Task.sleep(for: Self.releaseDrawablesAfter) } catch { return }
-            guard let self, let view = self.view, !(view.window?.occlusionState.contains(.visible) ?? false)
-            else { return }
-            view.releaseDrawables()
-            self.releasedDrawables = true
-            self.hiddenRelease = nil
-        }
-    }
-
     func stop() {
         preparation?.cancel()
         preparation = nil
-        hiddenRelease?.cancel()
-        hiddenRelease = nil
-        view?.isPaused = true
-        view?.delegate = nil
+        playing?.cancel()
+        playing = nil
+        renderer = nil
         view = nil
-        queue = nil
-        pipeline = nil
-        lattice = nil
         onLive = { _ in }
-        clock.stop()
     }
 
-    private func prepare(device: any MTLDevice) async -> Bool {
+    /// `shaderAuroraMode`: loop, a held static frame, or paused on the last frame. The window
+    /// state comes from the canvas (`WindowLivenessProbe`), so one observer serves every layer.
+    private func refresh(redraw: Bool) {
+        guard let view, let renderer, var next = frame else { return }
+        next.size = view.bounds.size
+        next.drawableSize = view.drawableSize
+        renderer.frame.withLock { $0 = next }
+        if AuroraPlayback.resolve(motionAllowed: next.animated, windowIsLive: next.live) == .loop {
+            if playing == nil { playing = Task { await renderer.play() } }
+        } else {
+            playing?.cancel()
+            playing = nil
+            EventTask.start { await renderer.rest(redraw: redraw) }
+        }
+    }
+
+    private func prepare(device: any MTLDevice) async -> PreparedPipeline? {
         let interval = NativePerformance.begin("AuroraPreparation")
         defer { NativePerformance.end("AuroraPreparation", interval) }
         do {
             let key = NSNumber(value: device.registryID)
-            if let cached = Self.pipelines.object(forKey: key) {
-                try Task.checkCancellation()
-                pipeline = cached.value
-                lattice = AuroraLatticeBuffer(pipeline: cached.lattice)
-                queue = device.makeCommandQueue()
-                return queue != nil
-            }
+            if let cached = Self.pipelines.object(forKey: key) { return cached }
             // Metal's asynchronous compiler does not block the main actor while compiling.
             let library: any MTLLibrary
             if let bundled = try? device.makeDefaultLibrary(bundle: .module) {
@@ -671,7 +767,7 @@ final class AuroraMTKView: MTKView {
             } else {
                 // Builds without the optional Metal Toolchain copy the source resource.
                 guard let sourceURL = Bundle.module.url(forResource: "Aurora", withExtension: "metal") else {
-                    return false
+                    return nil
                 }
                 let source = try String(contentsOf: sourceURL, encoding: .utf8)
                 library = try await device.makeLibrary(source: source, options: nil)
@@ -681,89 +777,15 @@ final class AuroraMTKView: MTKView {
             descriptor.vertexFunction = library.makeFunction(name: "auroraVertex")
             descriptor.fragmentFunction = library.makeFunction(name: "auroraFragment")
             descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-            guard let fill = library.makeFunction(name: "auroraLattice") else { return false }
+            guard let fill = library.makeFunction(name: "auroraLattice") else { return nil }
             let filling = try await device.makeComputePipelineState(function: fill)
-            let prepared = try await device.makeRenderPipelineState(descriptor: descriptor)
-            try Task.checkCancellation()
-            guard view != nil else { return false }
-            pipeline = prepared
-            lattice = AuroraLatticeBuffer(pipeline: filling)
-            Self.pipelines.setObject(PreparedPipeline(prepared, lattice: filling), forKey: key)
-            queue = device.makeCommandQueue()
-            return pipeline != nil && queue != nil
+            let value = try await device.makeRenderPipelineState(descriptor: descriptor)
+            let prepared = PreparedPipeline(value, lattice: filling)
+            Self.pipelines.setObject(prepared, forKey: key)
+            return prepared
         } catch {
             // As a lost WebGL context: no shader, the CSS atmosphere remains.
-            return false
+            return nil
         }
-    }
-
-    func attach(_ view: AuroraMTKView) {
-        self.view = view
-    }
-
-    /// `shaderAuroraMode`: loop, a held static frame, or paused on the last frame. The window
-    /// state comes from the canvas (`WindowLivenessProbe`), so one observer serves every layer.
-    func refreshPlayback() {
-        guard let view else { return }
-        let mode = AuroraPlayback.resolve(motionAllowed: animated, windowIsLive: live)
-        let loop = mode == .loop && pipeline != nil
-        if !loop { clock.stop() }
-        view.enableSetNeedsDisplay = !loop
-        view.isPaused = !loop
-        // A held frame is drawn once, and again when what it shows changed: an update of the
-        // surrounding view alone leaves it (consolidated-95 #20). A paused loop keeps its last
-        // frame (or draws its first).
-        if (mode == .held && drawnInputs != inputs(view)) || (mode == .paused && !hasDrawn) {
-            view.needsDisplay = true
-        }
-    }
-
-    nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
-
-    nonisolated func draw(in view: MTKView) {
-        MainActor.assumeIsolated { render(view) }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
-    }
-
-    private func render(_ view: MTKView) {
-        guard let pipeline, let lattice, let queue, let pass = view.currentRenderPassDescriptor,
-            let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer()
-        else { return }
-        let size = view.drawableSize
-        let time = animated ? (live ? clock.frame(at: CACurrentMediaTime()) : clock.seconds) : 0
-        guard
-            lattice.prepare(buffer, width: Float(size.width), height: Float(size.height), time: Float(time)),
-            let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
-        else { return }
-        // The blobs drift on the shader's clock and rest on a held frame (auroraBlobs.ts).
-        let bounds = view.bounds.size
-        let scale = bounds.width > 0 ? Double(size.width / bounds.width) : 0
-        let width = Double(bounds.width)
-        let height = Double(bounds.height)
-        let curve = DesignTokens.Ease.inOutQuart
-        func circle(_ drift: AuroraBlobDrift, alpha: Double) -> SIMD4<Float> {
-            let progress =
-                blobs.drift && animated
-                ? AuroraDriftClock.progress(elapsed: time, duration: drift.duration, curve: curve) : nil
-            let blob = drift.circle(progress: progress)
-            return SIMD4(
-                Float(blob.x * scale), Float(Double(size.height) - blob.y * scale), Float(blob.radius * scale),
-                Float(alpha))
-        }
-        var uniforms = Uniforms(
-            resolution: SIMD2(Float(size.width), Float(size.height)), time: Float(time), noiseAlpha: noiseAlpha,
-            first: colors.0, second: colors.1,
-            blobA: circle(AuroraBlobDrift.first(width: width, height: height), alpha: blobs.firstAlpha),
-            blobB: circle(AuroraBlobDrift.second(width: width, height: height), alpha: blobs.secondAlpha),
-            blobAColor: blobColors.0, blobBColor: blobColors.1)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        lattice.bind(encoder)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        if !hasDrawn { NativePerformance.event("AuroraFirstFrameEncoded") }
-        hasDrawn = true
-        drawnInputs = inputs(view)
-        buffer.present(drawable)
-        buffer.commit()
     }
 }

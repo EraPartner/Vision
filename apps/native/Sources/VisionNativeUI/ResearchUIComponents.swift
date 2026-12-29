@@ -168,9 +168,8 @@ struct ResearchSymbolSearchView: View {
                     }
                 }.padding(6)
             }.frame(height: popupHeight)
-                .background(theme.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(theme.border))
-                .visionElevation(DesignTokens.Elevation.level3)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous))
+                .visionFloatingGlass()
                 .onChange(of: selected) { _, index in if let index { proxy.scrollTo(index, anchor: .center) } }
         }
     }

@@ -3,52 +3,24 @@ import SwiftUI
 import VisionNativeCore
 
 /// What the page draws under the window's transparent toolbar: the page header's title once the
-/// screen has scrolled past 96 pt, and the bar veil once it has scrolled past 8 pt. The buttons over
-/// it are the toolbar's own (`WindowToolbarItem`).
+/// screen has scrolled past 96 pt. The buttons over it are the toolbar's own (`WindowToolbarItem`), and
+/// what scrolls under both is softened by the system's scroll edge effect (ADR-308).
 struct NativeTopbar: View {
     let model: NativeShellModel
     /// The window toolbar's height; the title sits on its centre line.
     var toolbarHeight: CGFloat = 0
     let height: CGFloat
-    /// `scrolled` (`scrollY > 8`): the veil and its hairline show.
-    let veiled: Bool
     /// `titleVisible` (`scrollY > 96`): the inline page title shows.
     let scrolled: Bool
     /// The page header's title (`usePageTitle`); the sidebar item's title when the screen has none.
     var pageTitle: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.visionVisualEffects) private var visualEffects
-    @Environment(\.visionFullEffects) private var fullEffects
     @Environment(\.visionTheme) private var theme
-
-    /// What the veil's gradient lies over: the blurred page, or the opaque `--card` on the reduced
-    /// tier and under Reduce Transparency (`:root.fx-reduced .app-topbar` and the
-    /// `prefers-reduced-transparency` block of index.css set `backdrop-filter: none` and
-    /// `background: hsl(var(--card))`), so those never blur the screen scrolling under the bar.
-    /// The Standard tier with Full effects off (turned down to save GPU work, ADR-255) lays the
-    /// gradient over a `--background` tint instead of a material, so scrolling under the bar does
-    /// not re-sample and blur the screen on every frame; the colour stays the screen background.
-    @ViewBuilder private var veilBackdrop: some View {
-        if visualEffects == .reduced || reduceTransparency {
-            Rectangle().fill(theme.card)
-        } else if visualEffects == .standard && !fullEffects {
-            Rectangle().fill(Color(token: theme.palette.background, opacity: Self.unblurredTint))
-        } else {
-            Rectangle().fill(.ultraThinMaterial)
-        }
-    }
-
-    /// The `--background` tint under the gradient without a blur: with the gradient on top the bar
-    /// is about 93 % (top) to 87 % (bottom) background, so text scrolling under it stays faint.
-    private static let unblurredTint = 0.6
 
     /// AppLayout's topbar `h-14`: the screen content starts below it.
     static let barHeight: CGFloat = 56
     /// `INLINE_TITLE_THRESHOLD` in AppLayout.
     static let titleThreshold: CGFloat = 96
-    /// AppLayout's `setScrolled(window.scrollY > 8)`.
-    static let veilThreshold: CGFloat = 8
     /// Back and Forward with the space around them; the title starts after them.
     static let navigationWidth: CGFloat = 96
     /// Room for the traffic lights when the sidebar no longer holds them: the icon rail
@@ -89,42 +61,12 @@ struct NativeTopbar: View {
         .frame(maxWidth: .infinity)
         // Drags the window where the toolbar does not take the press itself.
         .background { WindowDragArea() }
-        .background {
-            // `.app-topbar::before` (index.css): a `--background` gradient (0.82 → 0.68 light,
-            // 0.7 → 0.56 dark) over a 16 px backdrop blur, the bottom border (`--border` at 0.5 /
-            // 0.7), the inset glass highlight and a soft drop shadow; hidden at scroll-top.
-            veilBackdrop
-                .overlay(
-                    LinearGradient(
-                        colors: [
-                            Color(token: theme.palette.background, opacity: theme.isDark ? 0.7 : 0.82),
-                            Color(token: theme.palette.background, opacity: theme.isDark ? 0.56 : 0.68),
-                        ], startPoint: .top, endPoint: .bottom)
-                )
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(Color(token: theme.palette.glassHighlight, opacity: theme.isDark ? 0.06 : 0.3))
-                        .frame(height: 1)
-                }
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(theme.border.opacity(theme.isDark ? 0.7 : 0.5)).frame(height: 1)
-                }
-                .shadow(
-                    color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.38 : 0.05),
-                    radius: theme.isDark ? 16 : 14, y: theme.isDark ? 14 : 12)
-                .opacity(veiled ? 1 : 0)
-                .allowsHitTesting(false)
-        }
         // `<BackgroundQueryIndicator />` is the header's last child, `absolute inset-x-0 bottom-0`:
         // the 2 pt line runs along the bar's bottom edge, not the window's top edge.
         .overlay(alignment: .bottom) {
             if let calls = model.serviceCalls { BackgroundQueryIndicator(calls: calls) }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Duration.normal), value: scrolled)
-        // `transition: opacity var(--duration-normal) var(--ease-glide)`.
-        .animation(
-            reduceMotion ? nil : .visionCurve(DesignTokens.Ease.glide, duration: DesignTokens.Duration.normal),
-            value: veiled)
     }
 
     private var title: String? {

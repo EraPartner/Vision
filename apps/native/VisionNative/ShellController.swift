@@ -1034,7 +1034,14 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func showLaunchView() {
         isShellRevealed = false
         updateShellVisibility()
-        launchView?.isHidden = false
+        guard launchView == nil, let container else { return }
+        let view = NSHostingView(rootView: LaunchStateView(model: launchModel))
+        view.sizingOptions = []
+        view.frame = container.bounds
+        view.autoresizingMask = [.width, .height]
+        // Over the shell, and under the lock's cover when the app is locked.
+        container.addSubview(view, positioned: .above, relativeTo: shellHost ?? effectView)
+        launchView = view
     }
 
     private func updateShellVisibility() {
@@ -1060,7 +1067,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         isShellRevealed = true
         updateShellVisibility()
-        launchView?.isHidden = true
+        // Shown once at launch and after a failure: it is made again then, not kept for the session.
+        launchView?.removeFromSuperview()
+        launchView = nil
     }
 
     /// Stops the debounced frame save and writes the current frame, drains the debounced
@@ -1175,11 +1184,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         effectView.appearance = Self.vibrancyAppearance(palette)
         effectView.isHidden = true
         container.addSubview(effectView)
-        let launchView = NSHostingView(rootView: LaunchStateView(model: launchModel))
-        launchView.sizingOptions = []
-        launchView.frame = container.bounds
-        launchView.autoresizingMask = [.width, .height]
-        container.addSubview(launchView)
         window.contentView = container
 
         let screens = NSScreen.screens.map { (frame: $0.frame, visibleFrame: $0.visibleFrame) }
@@ -1196,7 +1200,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         self.window = window
         self.container = container
         self.effectView = effectView
-        self.launchView = launchView
+        showLaunchView()
         let appLock = AppLockController(lock: .shared, model: launchModel) { [weak self] in
             self?.updateShellVisibility()
             // What was asked from outside while the window was locked.
@@ -1251,7 +1255,8 @@ final class ShellController: NSObject, NSWindowDelegate {
         host.autoresizingMask = [.width, .height]
         isShellRevealed = !hidden
         host.isHidden = hidden || AppLock.shared.isLocked
-        container?.addSubview(host, positioned: .below, relativeTo: launchView)
+        // Directly over the vibrancy view: the launch view and the lock's cover stay above it.
+        container?.addSubview(host, positioned: .above, relativeTo: effectView)
         shellHost = host
         settingsWindow.attach(model)
         window?.recalculateKeyViewLoop()

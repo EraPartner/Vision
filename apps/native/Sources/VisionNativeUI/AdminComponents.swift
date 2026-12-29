@@ -211,7 +211,7 @@ struct NoticeBanner: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { NoticeSurface() }
+            .visionFloatingGlass()
             .foregroundStyle(notice.kind == .success ? theme.foreground : theme.destructive)
             .frame(maxWidth: 520)
             .padding(.bottom, 20)

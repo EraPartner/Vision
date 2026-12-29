@@ -14,70 +14,17 @@ extension EnvironmentValues {
     }
 }
 
-/// Native material using the screen's appearance. Desktop vibrancy is reserved for Enhanced;
-/// Standard blends the sidebar with the window's own content.
-struct VibrancyBackground: NSViewRepresentable {
-    var material: NSVisualEffectView.Material
-    var blendingMode: NSVisualEffectView.BlendingMode = .withinWindow
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .followsWindowActiveState
-        view.appearance = Self.appearance(context.environment.colorScheme)
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {
-        view.material = material
-        view.blendingMode = blendingMode
-        view.appearance = Self.appearance(context.environment.colorScheme)
-    }
-
-    static func appearance(_ scheme: ColorScheme) -> NSAppearance? {
-        NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-    }
-}
-
-/// `.glass-chrome` for the sidebar column: the sidebar material under the
-/// `--sidebar-background` gradient, the inset highlight and the rail border.
-struct SidebarGlassBackground: View {
-    @Environment(\.visionTheme) var theme
+/// The open sidebar is the system's own Liquid Glass, which `NavigationSplitView` floats over the
+/// page, so nothing is painted over it (ADR-308). The Reduced tier wants no translucency and fills it;
+/// Reduce Transparency and Increase Contrast are the system's to answer.
+struct SidebarFill: View {
+    @Environment(\.visionTheme) private var theme
     @Environment(\.visionVisualEffects) private var visualEffects
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let glass = theme.glass
-        ZStack(alignment: .trailing) {
-            if visualEffects == .reduced || reduceTransparency {
-                Color(token: glass.sidebarTop)
-            } else {
-                // Within the window on every tier (Tor, 2026-11-14: colours stay the same across
-                // performance profiles in the Swift app): desktop vibrancy behind the window let the
-                // wallpaper tint the sidebar on Enhanced only.
-                VibrancyBackground(material: .sidebar, blendingMode: .withinWindow)
-                // No second blur pass over the vibrancy, Full effects or not: the desktop rail
-                // filters with saturate alone (`.app-sidebar.glass-chrome`, index.css phase D),
-                // which SwiftUI cannot apply to a backdrop.
-                LinearGradient(
-                    colors: [
-                        Color(token: glass.sidebarTop, opacity: glass.sidebarTopOpacity),
-                        Color(token: glass.sidebarTop, opacity: glass.sidebarBottomOpacity),
-                    ], startPoint: .top, endPoint: .bottom)
-            }
-            VStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color(token: glass.highlight, opacity: glass.highlightOpacity))
-                    .frame(height: 1)
-                Spacer(minLength: 0)
-            }
-            Rectangle()
-                .fill(Color(token: glass.border, opacity: glass.borderOpacity))
-                .frame(width: 1)
+        if visualEffects == .reduced {
+            Color(token: theme.glass.sidebarTop).ignoresSafeArea().accessibilityHidden(true)
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }
 

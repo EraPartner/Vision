@@ -14,7 +14,7 @@ struct ChartTooltipItem: Identifiable, Equatable {
 /// would leave the chart sideways, below it when there is no visible room above, and is kept
 /// inside the visible area at all four edges. Sideways the chart box bounds it; vertically the
 /// visible part of the enclosing scroll view does (the web uses the viewport). `--popover` with
-/// the elevation shadow; `glass-thick` under Full effects.
+/// the elevation shadow, not glass, because it is content (ADR-308).
 ///
 /// Place it in a chart overlay that spans `bounds`, with `anchor` in the overlay's coordinates.
 struct ChartHoverTooltip: View {
@@ -27,7 +27,6 @@ struct ChartHoverTooltip: View {
     /// The visible part of the enclosing scroll view, in the overlay's coordinates.
     @State private var scrollVisible: CGRect?
     @Environment(\.visionTheme) private var theme
-    @Environment(\.visionFullEffects) private var fullEffects
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gap: CGFloat = 12
@@ -129,22 +128,16 @@ struct ChartHoverTooltip: View {
                 ).animation(VisionMotion.outExpo(DesignTokens.Duration.fast)))
     }
 
-    @ViewBuilder
     private var surface: some View {
-        let radius = DesignTokens.Radius.card
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if fullEffects {
-            VisionGlassSurface(material: .thick, cornerRadius: radius)
-        } else {
-            // `bg-popover shadow-elevation-3`: `0 4px 8px shadow/0.06` (dark 0.35) and the wide
-            // ambient layer, whose negative spread SwiftUI cannot draw, at a third of its alpha.
-            shape.fill(theme.popover)
-                .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
-                .shadow(
-                    color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.35 : 0.06), radius: 4, y: 4)
-                .shadow(
-                    color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.25 : 0.1), radius: 14, y: 12)
-        }
+        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
+        // `bg-popover shadow-elevation-3`: `0 4px 8px shadow/0.06` (dark 0.35) and the wide
+        // ambient layer, whose negative spread SwiftUI cannot draw, at a third of its alpha.
+        return shape.fill(theme.popover)
+            .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+            .shadow(
+                color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.35 : 0.06), radius: 4, y: 4)
+            .shadow(
+                color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.25 : 0.1), radius: 14, y: 12)
     }
 }
 

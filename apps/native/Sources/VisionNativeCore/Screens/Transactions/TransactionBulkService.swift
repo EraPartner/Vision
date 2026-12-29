@@ -52,10 +52,12 @@ public struct NewTransfer: Equatable, Sendable {
     public var currency: CurrencyCode
     public var memo: String?
     public var comment: String?
+    /// Add it although an account already holds the same transaction.
+    public var allowDuplicate: Bool
 
     public init(
         date: CalendarDay, from: Side, to: Side, amount: Decimal, currency: CurrencyCode, memo: String? = nil,
-        comment: String? = nil
+        comment: String? = nil, allowDuplicate: Bool = false
     ) {
         self.date = date
         self.from = from
@@ -64,6 +66,7 @@ public struct NewTransfer: Equatable, Sendable {
         self.currency = currency
         self.memo = memo
         self.comment = comment
+        self.allowDuplicate = allowDuplicate
     }
 
     /// The transaction on one side: its payee is named after the other side's account.
@@ -73,7 +76,7 @@ public struct NewTransfer: Equatable, Sendable {
     private func leg(_ side: Side, payee: RecipientID, amount: Decimal) -> OpenAPI.TransactionCreate {
         OpenAPI.TransactionCreate(
             transactionDate: date, accountId: side.accountId, recipientId: payee, memo: memo, amount: amount,
-            currency: currency, comment: comment)
+            currency: currency, comment: comment, allowDuplicate: allowDuplicate ? true : nil)
     }
 }
 

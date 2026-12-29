@@ -41,31 +41,14 @@ public struct GlassAppearance: Equatable, Sendable {
     }
 }
 
-/// A glass material of the web app (apps/frontend/src/index.css, "Glass materials" section) as
-/// data: the gradient fill, border and elevation per appearance, and the backdrop blur and
-/// saturation. Colours are theme roles, so every theme variant keeps its own glass hue; blur
-/// radii are points and come from `DesignTokens.Glass`.
-///
-/// Depth follows the elevation tokens as in the CSS: thin reads `Elevation.level1`, regular 2,
-/// elevated 3, thick 4. The `.glass` base recipe and its specular `::before` layer are not
-/// modelled: no Card or primitive uses them.
+/// The paint of a card as data (apps/frontend/src/index.css, `.glass-regular`): the gradient fill,
+/// border and elevation per appearance. Colours are theme roles, so every theme variant keeps its
+/// own hue. It is paint and not glass: what floats over the page is Liquid Glass (ADR-308).
 public struct GlassMaterialSpec: Equatable, Sendable {
-    /// The CSS class the recipe mirrors, e.g. `glass-thick`.
-    public let name: String
-    /// `backdrop-filter: blur(...)`, in points.
-    public let blur: Double
-    /// `backdrop-filter: saturate(...)`, as a multiplier.
-    public let saturate: AppearanceValue<Double>
     public let light: GlassAppearance
     public let dark: GlassAppearance
 
-    public init(
-        name: String, blur: Double, saturate: AppearanceValue<Double> = DesignTokens.Glass.saturate,
-        light: GlassAppearance, dark: GlassAppearance
-    ) {
-        self.name = name
-        self.blur = blur
-        self.saturate = saturate
+    public init(light: GlassAppearance, dark: GlassAppearance) {
         self.light = light
         self.dark = dark
     }
@@ -74,26 +57,8 @@ public struct GlassMaterialSpec: Equatable, Sendable {
 }
 
 extension GlassMaterialSpec {
-    /// `.glass-thin`: default Cards and subtle standalone controls (index.css `.glass-thin`).
-    public static let thin = GlassMaterialSpec(
-        name: "glass-thin", blur: DesignTokens.Glass.thinBlur,
-        light: GlassAppearance(
-            fill: GlassGradient(
-                angle: 180,
-                stops: [GlassStop(.surface, 0.72, at: 0), GlassStop(.surface, 0.56, at: 1)]),
-            border: GlassStop(.border, 0.08, at: 0),
-            shadows: DesignTokens.Elevation.level1.light),
-        dark: GlassAppearance(
-            fill: GlassGradient(
-                angle: 180,
-                stops: [GlassStop(.surface, 0.64, at: 0), GlassStop(.surfaceDeep, 0.78, at: 1)]),
-            border: GlassStop(.border, 0.08, at: 0),
-            shadows: DesignTokens.Elevation.level1.dark))
-
-    /// `.glass-regular`: an explicitly stronger content material, the Card under Full effects
-    /// (index.css `.glass-regular`).
+    /// `.glass-regular` (index.css): the Card.
     public static let regular = GlassMaterialSpec(
-        name: "glass-regular", blur: DesignTokens.Glass.regularBlur,
         light: GlassAppearance(
             fill: GlassGradient(
                 angle: 135,
@@ -112,73 +77,6 @@ extension GlassMaterialSpec {
                 ]),
             border: GlassStop(.border, 0.08, at: 0),
             shadows: DesignTokens.Elevation.level2.dark))
-
-    /// `.glass-thick`: dialogs, popovers and important overlays (index.css `.glass-thick`).
-    public static let thick = GlassMaterialSpec(
-        name: "glass-thick", blur: DesignTokens.Glass.thickBlur,
-        light: GlassAppearance(
-            fill: GlassGradient(
-                angle: 135,
-                stops: [
-                    GlassStop(.highlight, 0.5, at: 0), GlassStop(.surface, 0.82, at: 0.4),
-                    GlassStop(.surfaceDeep, 0.7, at: 1),
-                ]),
-            border: GlassStop(.border, 0.14, at: 0),
-            shadows: DesignTokens.Elevation.level4.light),
-        dark: GlassAppearance(
-            fill: GlassGradient(
-                angle: 135,
-                stops: [
-                    GlassStop(.highlight, 0.06, at: 0), GlassStop(.surface, 0.86, at: 0.42),
-                    GlassStop(.surfaceDeep, 0.94, at: 1),
-                ]),
-            border: GlassStop(.border, 0.1, at: 0),
-            shadows: DesignTokens.Elevation.level4.dark))
-
-    /// `.glass-chrome`: the sidebar rail and persistent toolbars (index.css `.glass-chrome`). Its
-    /// shadows are its own, not an elevation level; `ShellGlass` draws the native sidebar.
-    public static let chrome = GlassMaterialSpec(
-        name: "glass-chrome", blur: DesignTokens.Glass.chromeBlur,
-        light: GlassAppearance(
-            fill: GlassGradient(
-                angle: 180,
-                stops: [GlassStop(.sidebarBackground, 0.55, at: 0), GlassStop(.sidebarBackground, 0.72, at: 1)]),
-            border: GlassStop(.sidebarBorder, 0.5, at: 0),
-            shadows: [
-                ShadowLayer(color: .highlight, alpha: 0.28, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.08, x: 0, y: 18, blur: 48, spread: 0, inset: false),
-            ]),
-        dark: GlassAppearance(
-            fill: GlassGradient(
-                angle: 180,
-                stops: [GlassStop(.sidebarBackground, 0.55, at: 0), GlassStop(.sidebarBackground, 0.74, at: 1)]),
-            border: GlassStop(.sidebarBorder, 0.6, at: 0),
-            shadows: [
-                ShadowLayer(color: .highlight, alpha: 0.06, x: 0, y: 1, blur: 0, spread: 0, inset: true),
-                ShadowLayer(color: .shadow, alpha: 0.45, x: 0, y: 20, blur: 56, spread: 0, inset: false),
-            ]))
-
-    /// `.glass-elevated`: hero tiles and featured KPIs (index.css `.glass-elevated`).
-    public static let elevated = GlassMaterialSpec(
-        name: "glass-elevated", blur: DesignTokens.Glass.elevatedBlur,
-        light: GlassAppearance(
-            fill: GlassGradient(
-                angle: 138,
-                stops: [
-                    GlassStop(.highlight, 0.62, at: 0), GlassStop(.surface, 0.78, at: 0.38),
-                    GlassStop(.tint, 0.08, at: 1),
-                ]),
-            border: GlassStop(.border, 0.16, at: 0),
-            shadows: DesignTokens.Elevation.level3.light),
-        dark: GlassAppearance(
-            fill: GlassGradient(
-                angle: 138,
-                stops: [
-                    GlassStop(.highlight, 0.1, at: 0), GlassStop(.surface, 0.84, at: 0.36),
-                    GlassStop(.tint, 0.22, at: 1),
-                ]),
-            border: GlassStop(.border, 0.12, at: 0),
-            shadows: DesignTokens.Elevation.level3.dark))
 }
 
 extension ThemePalette {

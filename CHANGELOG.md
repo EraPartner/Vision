@@ -46,6 +46,8 @@ app was in development are not listed.
 - **Statement balance history** per account and currency ([ADR-281], #575).
 - **"No category" is a choice**: a payee's default category no longer overrides it ([ADR-301]).
 - HEIC and TIFF attachments (#594).
+- **A repeated transfer can be added**: like an expense or income, it asks first and **Add anyway** saves
+  it.
 
 ### Changed
 
@@ -53,6 +55,9 @@ app was in development are not listed.
   [ADR-272]). Bun, Chromium and the local HTTP API are gone.
 - **Mac controls.** Menus, alerts, tables, switches and the Settings window are the system's
   ([ADR-294], [ADR-295]).
+- **The app icon** has layers, so it follows the light, dark, clear and tinted icon styles of macOS 26.
+- **Liquid Glass** replaces Vision's own drawn glass on the sidebar, dialogs, side sheets, notices, dropdown lists
+  and the top bar; the animated background no longer runs on the main thread ([ADR-308]).
 - **PDF reports** are drawn by the app, in its own language, with page numbers and an outline
   ([ADR-295]).
 - **Portfolio returns** ([ADR-300]): the yearly return is money-weighted, the monthly return is
@@ -379,3 +384,4 @@ planned/recurring transactions, en/nl i18n, and an Electron desktop build.
 [ADR-301]: docs/adr/301-exact-prices-and-stored-choices.md
 [ADR-305]: docs/adr/305-backend-messages-in-the-language-of-the-app.md
 [ADR-306]: docs/adr/306-ask-before-unencrypted-automatic-backups.md
+[ADR-308]: docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread.md

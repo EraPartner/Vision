@@ -18,7 +18,6 @@ public struct ShellRootView: View, Sendable {
     /// the crossing is stored: a per-pixel offset here would re-run the whole shell body (and
     /// re-diff the sidebar) on every scroll tick and every resize frame of the sidebar animation.
     @State private var pageScrolled = false
-    @State private var pageVeiled = false
     @State private var pageTitle: String?
     /// The toolbar's height, as the detail column's safe area reports it, so the topbar clearance
     /// only adds what the system does not already reserve.
@@ -74,6 +73,17 @@ public struct ShellRootView: View, Sendable {
             }
             pageColumn(theme)
         }
+        .background {
+            // `.liquid-canvas` is one fixed layer under every route, never part of a page, so a page
+            // switch (a new `.id`, new page sizes) never rebuilds it, resizes its Metal drawable or
+            // restarts its drift.
+            //
+            // It is neither frozen nor clipped to the page: the sidebar and the icon rail are glass
+            // over it. The sidebar floats over the detail column, which reaches under it through a
+            // leading safe-area inset; clipped to the page's frame, the strip under the sidebar was
+            // empty window background, a grey box while the sidebar slid in over it.
+            if isNativeDetail { DetailGlassBackground() }
+        }
     }
 
     /// The screen's clearance for the topbar drawn over the titlebar strip.
@@ -87,17 +97,8 @@ public struct ShellRootView: View, Sendable {
             // and under the titlebar strip; the other states stack them above.
             if !isNativeDetail { shellBanners }
             ZStack {
-                // `.liquid-canvas` is one fixed layer under every route, never part of a page: the
-                // canvas sits beside the screen here, so a page switch (a new `.id`, new page sizes)
-                // never rebuilds it, resizes its Metal drawable or restarts its drift.
-                //
-                // It is neither frozen nor clipped to the column: the sidebar floats over the detail
-                // column, which reaches under it through a leading safe-area inset. Clipped to the
-                // page's frame, the strip under the sidebar was empty window background, which
-                // showed as a grey box while the sidebar slid in over it.
-                if isNativeDetail {
-                    DetailGlassBackground()
-                }
+                // Fills the column where the page is narrower than it.
+                Color.clear.accessibilityHidden(true)
                 if case .native(let screen) = model.detail {
                     FrozenWidthLayout(width: frozenDetailWidth) {
                         NativePageZoomView(factor: model.pageZoom) {
@@ -164,7 +165,7 @@ public struct ShellRootView: View, Sendable {
         .overlay(alignment: .top) {
             if isNativeDetail {
                 NativeTopbar(
-                    model: model, toolbarHeight: titlebarSafeInset, height: NativeTopbar.barHeight, veiled: pageVeiled, scrolled: pageScrolled,
+                    model: model, toolbarHeight: titlebarSafeInset, height: NativeTopbar.barHeight, scrolled: pageScrolled,
                     pageTitle: pageTitle)
                     .ignoresSafeArea(.container, edges: .top)
                     // A page's dialog or sheet runs up to the window's top edge, as the web overlay
@@ -174,7 +175,6 @@ public struct ShellRootView: View, Sendable {
         }
         .onChange(of: model.path) {
             pageScrolled = false
-            pageVeiled = false
         }
     }
 
@@ -197,9 +197,6 @@ public struct ShellRootView: View, Sendable {
     private func pageScrollDidChange(_ offset: CGFloat) {
         let scrolled = offset > NativeTopbar.titleThreshold
         if scrolled != pageScrolled { pageScrolled = scrolled }
-        // AppLayout's `scrolled` (`window.scrollY > 8`) shows the bar veil before the title.
-        let veiled = offset > NativeTopbar.veilThreshold
-        if veiled != pageVeiled { pageVeiled = veiled }
     }
 
     private func unavailableView(_ theme: VisionTheme) -> some View {
@@ -243,9 +240,6 @@ public struct ShellRootView: View, Sendable {
         .environment(\.visionTheme, theme)
         .environment(\.visionStrings, model.strings)
         .environment(\.visionToolbarHeight, titlebarSafeInset)
-        // No system scroll-edge band under the transparent titlebar: the screen canvas runs up
-        // to the window's top edge as the web canvas does; the topbar veil appears on scroll.
-        .scrollEdgeEffectHidden(true, for: .top)
         .background { WindowAppearanceSync(isDark: theme.isDark) }
         // Prominent buttons, toggles and pickers take the web's emerald `--primary` (or the
         // chosen accent) instead of the system blue.
@@ -449,7 +443,7 @@ struct NativeSidebar: View {
             // Drags the window where the toolbar does not take the press itself.
             WindowDragArea().frame(height: 28).ignoresSafeArea(.container, edges: .top)
         }
-        .background(SidebarGlassBackground())
+        .background { SidebarFill() }
         // The counts' own refetch policies run for the sidebar's lifetime; a route change
         // re-reads any count that is no longer fresh.
         // It idles while the app is inactive or hidden (the web pauses refetch intervals while

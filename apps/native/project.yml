@@ -84,7 +84,7 @@ targets:
         PRODUCT_NAME: $(VISION_NATIVE_PRODUCT_NAME_$(VISION_NATIVE_VARIANT))
         PRODUCT_MODULE_NAME: VisionNative
         PRODUCT_BUNDLE_IDENTIFIER: $(VISION_NATIVE_BUNDLE_ID_$(VISION_NATIVE_VARIANT))
-        # VisionNative/Assets.xcassets.
+        # VisionNative/AppIcon.icon and AppIconDemo.icon (Icon Composer).
         VISION_NATIVE_APPICON_standard: AppIcon
         VISION_NATIVE_APPICON_demo: AppIconDemo
         # System controls take Vision's green unless the user picked an accent colour for macOS.

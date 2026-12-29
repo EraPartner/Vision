@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 // The centred glass dialog and the side sheet: Vision's form dialogs, drawn in the window as a
-// `glass-thick` panel over a scrim by `VisionModalPresenter` (VisionModalHost.swift). A question
+// Liquid Glass panel over a scrim by `VisionModalPresenter` (VisionModalHost.swift). A question
 // with buttons is not one of them; it is a system alert (VisionAlert.swift).
 
 // MARK: - Dismissal
@@ -115,7 +115,7 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
 
 // MARK: - Panels
 
-/// The centred glass panel of `DialogContent` (components/ui/dialog.tsx): `glass-thick`, `rounded-sheet` continuous corners, `p-6 gap-5`, `max-w-lg`,
+/// The centred glass panel of `DialogContent` (components/ui/dialog.tsx): Liquid Glass, `rounded-sheet` continuous corners, `p-6 gap-5`, `max-w-lg`,
 /// `max-h-[90vh]` with the content scrolling inside. It draws the panel only; the scrim, the
 /// enter and exit motion and the key handling are the presenter's.
 public struct VisionGlassDialog<Content: View>: View, Sendable {
@@ -146,7 +146,7 @@ public struct VisionGlassDialog<Content: View>: View, Sendable {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         panel
             .clipShape(shape)
-            .background(VisionGlassSurface(material: .thick, cornerRadius: radius))
+            .visionFloatingGlass(in: shape)
     }
 
     @ViewBuilder private var panel: some View {
@@ -270,9 +270,9 @@ extension View {
     }
 }
 
-/// The edge drawer of `SheetContent side="right"` (components/ui/sheet.tsx): `glass-thick`, full
-/// height, `w-3/4` up to `sm:max-w-sm`, `rounded-l-sheet`, `p-6 gap-4`. The trailing corners are
-/// drawn past the window edge, so only the leading corners show rounded.
+/// The edge drawer of `SheetContent side="right"` (components/ui/sheet.tsx): Liquid Glass, full
+/// height, `w-3/4` up to `sm:max-w-sm`, `rounded-l-sheet`, `p-6 gap-4`. Only the corners away from the
+/// window edge are rounded.
 public struct VisionSideSheet<Content: View>: View, Sendable {
     /// `w-3/4` (sheet.tsx side right).
     nonisolated static var widthFraction: CGFloat { 0.75 }
@@ -307,20 +307,16 @@ public struct VisionSideSheet<Content: View>: View, Sendable {
 
     public var body: some View {
         let width = min(available.width * metrics.sideWidthFraction, metrics.maxWidth ?? .infinity)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: leading ? 0 : radius, bottomLeadingRadius: leading ? 0 : radius,
+            bottomTrailingRadius: leading ? radius : 0, topTrailingRadius: leading ? radius : 0,
+            style: .continuous)
         VStack(alignment: .leading, spacing: metrics.spacing) { content }
             .padding(metrics.padding)
             .padding(.top, topInset)
             .frame(width: width, height: available.height, alignment: .topLeading)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: leading ? 0 : radius, bottomLeadingRadius: leading ? 0 : radius,
-                    bottomTrailingRadius: leading ? radius : 0, topTrailingRadius: leading ? radius : 0,
-                    style: .continuous)
-            )
-            .background(
-                VisionGlassSurface(material: .thick, cornerRadius: radius)
-                    .padding(leading ? .leading : .trailing, -radius)
-            )
+            .clipShape(shape)
+            .visionFloatingGlass(in: shape)
     }
 }
 
@@ -372,7 +368,7 @@ extension View {
     }
 
     /// A right-edge drawer. Mirrors components/ui/sheet.tsx `Sheet` + `SheetContent
-    /// side="right"` (the `w-3/4 sm:max-w-sm` glass-thick panel with `rounded-l-sheet`, sliding
+    /// side="right"` (the `w-3/4 sm:max-w-sm` glass panel with `rounded-l-sheet`, sliding
     /// in over `Duration.slow` and out over `Duration.normal` on `Ease.outExpo`). macOS `.sheet`
     /// is always centred, so this has no SwiftUI signature to replace; it is for the web
     /// `Sheet` call sites.

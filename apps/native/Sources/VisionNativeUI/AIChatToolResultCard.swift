@@ -111,7 +111,7 @@ struct AIChatToolResultCard: View {
     }
 }
 
-struct AIChatToolPresentation: Equatable {
+nonisolated struct AIChatToolPresentation: Equatable, Sendable {
     let renderAs: AIChatToolRender
     let rows: [TaxValue]
     let columns: [String]
@@ -120,7 +120,7 @@ struct AIChatToolPresentation: Equatable {
     let rowCount: Int
     let pieRenderable: Bool
     let pieRows: [PieRow]
-    struct PieRow: Equatable, Identifiable {
+    struct PieRow: Equatable, Identifiable, Sendable {
         let id: Int
         let name: String
         let value: Decimal
