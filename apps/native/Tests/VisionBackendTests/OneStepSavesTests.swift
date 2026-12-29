@@ -24,10 +24,13 @@ import VisionNativeCore
         try await database.run { try $0.row("SELECT COUNT(*) AS n FROM \(table)")?.int64("n") } ?? 0
     }
 
-    private static func transfer(to account: AccountID, named name: String) throws -> NewTransfer {
+    private static func transfer(
+        to account: AccountID, named name: String, allowDuplicate: Bool = false
+    ) throws -> NewTransfer {
         NewTransfer(
             date: try CalendarDay(validating: "2026-01-07"), from: .init(accountId: 1, accountName: "Main"),
-            to: .init(accountId: account, accountName: name), amount: 40, currency: .eur, memo: "Savings")
+            to: .init(accountId: account, accountName: name), amount: 40, currency: .eur, memo: "Savings",
+            allowDuplicate: allowDuplicate)
     }
 
     // MARK: - A transfer
@@ -55,6 +58,23 @@ import VisionNativeCore
                 try $0.row("SELECT account_id FROM transactions WHERE id = ?", [.integer(Int64(created.outflow.rawValue))])?
                     .int64("account_id")
             } == 1)
+    }
+
+    /// The same transfer again is the conflict that offers "Add anyway"; confirmed, it is stored with
+    /// both legs.
+    @Test func aRepeatedTransferIsStoredOnceItIsConfirmed() async throws {
+        let dependencies = try Self.services()
+        let service = BackendTransactionsService(dependencies: dependencies)
+        _ = try await service.createTransfer(try Self.transfer(to: 2, named: "Savings"))
+        await #expect {
+            _ = try await service.createTransfer(try Self.transfer(to: 2, named: "Savings"))
+        } throws: { error in
+            if case .conflict? = error as? DomainError { return true }
+            return false
+        }
+        #expect(try await Self.count(dependencies.database, "transactions") == 3)
+        _ = try await service.createTransfer(try Self.transfer(to: 2, named: "Savings", allowDuplicate: true))
+        #expect(try await Self.count(dependencies.database, "transactions WHERE is_transfer = 1") == 4)
     }
 
     /// A closed account refuses the inflow after the outflow and both payees were written; a transfer

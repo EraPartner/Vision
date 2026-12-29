@@ -78,7 +78,7 @@ extension TransactionsModel {
         form.isPending = true
         defer { form.isPending = false }
         if form.draft.kind == .transfer {
-            await submitTransfer(form, format: format)
+            await submitTransfer(form, format: format, allowDuplicate: allowDuplicate)
             return
         }
         guard let body = form.transactionBody(format: format, allowDuplicate: allowDuplicate) else { return }
@@ -99,8 +99,8 @@ extension TransactionsModel {
         }
     }
 
-    private func submitTransfer(_ form: AddTransactionModel, format: NumberFormat) async {
-        guard let transfer = form.transfer(format: format) else { return }
+    private func submitTransfer(_ form: AddTransactionModel, format: NumberFormat, allowDuplicate: Bool) async {
+        guard let transfer = form.transfer(format: format, allowDuplicate: allowDuplicate) else { return }
         do {
             let created = try await bulkService.createTransfer(transfer)
             // The undo needs both legs as they were stored.
@@ -109,7 +109,12 @@ extension TransactionsModel {
             if let legs, legs.count == 2 { recordCreation(.undoAddTransfer, legs.map(TransactionRow.init), stored: stored) }
             await finishAdd(created.outflow)
         } catch {
-            post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
+            if !allowDuplicate, case .conflict? = error as? DomainError {
+                form.markDuplicate()
+                post(.error, "addTxn.duplicateError")
+            } else {
+                post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
+            }
         }
     }
 
