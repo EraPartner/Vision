@@ -64,16 +64,20 @@ struct AIChatToolChart: View {
             return PlottedPoint(index: index, value: value, segment: gaps)
         }
     }
-    private var cartesian: some View {
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let presentation: AIChatToolPresentation
+        let withoutColor: Bool
+        let look: ChartLook
+    }
+    /// The marks and axes. They read nothing the pointer changes: the key decides when they are
+    /// built again.
+    private var marks: some View {
         Chart {
             ForEach(Array(presentation.yKeys.enumerated()), id: \.offset) { series, key in
                 ForEach(plottedPoints(key), id: \.index) { point in
                     cartesianMark(point, key: key, series: series)
                 }
-            }
-            if let selected, presentation.rows.indices.contains(selected) {
-                RuleMark(x: .value(presentation.xKey, Double(selected))).foregroundStyle(
-                    theme.secondaryLabel.opacity(0.4))
             }
         }.chartXScale(domain: -0.5...max(0.5, Double(presentation.rows.count) - 0.5))
             .chartLegend(.hidden)
@@ -98,6 +102,12 @@ struct AIChatToolChart: View {
                     }
                 }
             }
+    }
+    private var cartesian: some View {
+        SteadyChart(
+            key: PlotKey(presentation: presentation, withoutColor: withoutColor, look: ChartLook(theme, shell.settings))
+        ) { marks }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in
                     Rectangle().fill(.clear).contentShape(Rectangle())
@@ -116,6 +126,7 @@ struct AIChatToolChart: View {
                         let frame = proxy.plotFrame.map({ geometry[$0] }),
                         let x = proxy.position(forX: Double(selected))
                     {
+                        ChartPlotRule(x: frame.minX + x, plot: frame, color: theme.secondaryLabel.opacity(0.4))
                         ChartHoverTooltip(
                             title: axisLabel(selected), items: tooltipItems(selected),
                             anchor: CGPoint(x: frame.minX + x, y: frame.minY), bounds: geometry.size)
