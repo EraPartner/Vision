@@ -33,6 +33,8 @@ public enum ResearchReadKey: Sendable {
     private struct Pending {
         let id: UUID
         let task: Task<(any Sendable, Date), any Error>
+        /// False once the reader left the screen that asked; asking again makes it true.
+        var isWanted = true
     }
     /// The most answers kept at once. Search results, quotes and chart series are keyed by what
     /// was asked, so without a bound every query typed would stay in memory for the session.
@@ -43,6 +45,7 @@ public enum ResearchReadKey: Sendable {
 
     private var entries: [String: Entry] = [:]
     private var pending: [String: Pending] = [:]
+    private var abandoning: Task<Void, Never>?
     private var useCounter = 0
     private let capacity: Int
     private let now: @Sendable () -> Date
@@ -87,6 +90,7 @@ public enum ResearchReadKey: Sendable {
         }
         let current: Pending
         if let existing = pending[key] {
+            pending[key]?.isWanted = true
             current = existing
         } else {
             current = Pending(id: UUID(), task: Task { [now] in (try await fetch() as any Sendable, now()) })
@@ -105,6 +109,25 @@ public enum ResearchReadKey: Sendable {
         } catch {
             if pending[key]?.id == current.id { pending[key] = nil }
             throw error
+        }
+    }
+    /// The reader left the screen: every read in flight that nobody asks for again within `grace`
+    /// is cancelled. The next screen, or a quick return, often wants the same answer and joins the
+    /// read that is under way.
+    func abandonReads(after grace: Duration = .seconds(1)) {
+        for key in pending.keys { pending[key]?.isWanted = false }
+        abandoning?.cancel()
+        guard !pending.isEmpty else { return }
+        abandoning = Task { [weak self] in
+            do { try await Task.sleep(for: grace) } catch { return }
+            self?.cancelUnwantedReads()
+        }
+    }
+    private func cancelUnwantedReads() {
+        for (key, read) in pending where !read.isWanted {
+            // Out of `pending` first, so that nobody joins a cancelled read.
+            pending[key] = nil
+            read.task.cancel()
         }
     }
     public func cached<Value: Sendable>(key: String, as type: Value.Type) -> Value? {

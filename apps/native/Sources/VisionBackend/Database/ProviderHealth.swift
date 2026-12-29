@@ -6,10 +6,12 @@ import VisionNativeCore
 enum ProviderHealth {
     /// Records one turn of `provider`: it answered, or it failed with `failure`. A provider outside
     /// the roster (the user's own price address) has no record, and neither has a request the
-    /// Privacy settings refused, which never reached the provider. A record that cannot be written
+    /// Privacy settings refused, which never reached the provider, or one whose reader left. A record that cannot be written
     /// is not worth failing the work it describes.
     static func record(_ provider: String, failure: (any Error)? = nil, in database: BackendDatabase) async {
         if failure is NetworkBlockedError || failure is CancellationError { return }
+        // A cancelled request can also end in the error of the client it was made with.
+        if failure != nil, Task.isCancelled { return }
         await DiagnosticLog.shared.attempt("provider health") {
             try await database.run { session in
                 try record(session, provider, failure: failure.map(failureText))

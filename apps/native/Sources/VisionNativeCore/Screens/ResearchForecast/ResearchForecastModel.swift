@@ -147,6 +147,7 @@ import Observation
     public func didDisappear() {
         active = false
         cancelReads()
+        cache.abandonReads()
         suppressed = true
         horizonMonths = 60
         contributionText = ""
