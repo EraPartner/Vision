@@ -46,6 +46,8 @@ app was in development are not listed.
 - **Statement balance history** per account and currency ([ADR-281], #575).
 - **"No category" is a choice**: a payee's default category no longer overrides it ([ADR-301]).
 - HEIC and TIFF attachments (#594).
+- **A repeated transfer can be added**: like an expense or income, it asks first and **Add anyway** saves
+  it.
 
 ### Changed
 
@@ -53,6 +55,7 @@ app was in development are not listed.
   [ADR-272]). Bun, Chromium and the local HTTP API are gone.
 - **Mac controls.** Menus, alerts, tables, switches and the Settings window are the system's
   ([ADR-294], [ADR-295]).
+- **The app icon** has layers, so it follows the light, dark, clear and tinted icon styles of macOS 26.
 - **PDF reports** are drawn by the app, in its own language, with page numbers and an outline
   ([ADR-295]).
 - **Portfolio returns** ([ADR-300]): the yearly return is money-weighted, the monthly return is
