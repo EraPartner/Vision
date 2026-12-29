@@ -84,6 +84,33 @@ struct LayerCostTests {
         }
     }
 
+    /// The page and the sidebar keep their blur while no dialog is open: with a radius of zero it
+    /// adds no filter, also after a dialog has closed.
+    @Test func aBlurOfNothingIsNotDrawnApart() throws {
+        struct Page: View {
+            var radius: CGFloat
+            var body: some View { VStack { ForEach(0..<4) { Text("Row \($0)").background(.red) } }.blur(radius: radius) }
+        }
+        let host = NSHostingView(rootView: Page(radius: 0))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        for radius in [0, 6, 0] as [CGFloat] {
+            host.rootView = Page(radius: radius)
+            for _ in 0..<10 {
+                NativeAppKitTestApplication.pumpEvents(until: Date(timeIntervalSinceNow: 0.01))
+                host.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+            }
+            let census = LayerCensus(of: try #require(host.layer))
+            #expect(census.entries.isEmpty == (radius == 0), "radius \(radius), \(census.layers) layers: \(census.entries)")
+        }
+    }
+
     // MARK: Helpers
 
     private func difference(_ first: [UInt8], _ second: [UInt8]) -> Int {
