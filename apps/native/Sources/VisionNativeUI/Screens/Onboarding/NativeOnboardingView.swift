@@ -167,7 +167,7 @@ public struct NativeOnboardingView: View, Sendable {
     }
     private var welcome: some View {
         VStack(spacing: 24) {
-            // The web brand moment: the Vision mark on an 80 pt glass-regular tile over a soft
+            // The web brand moment: the Vision mark on an 80 pt card tile over a soft
             // primary-to-accent halo (OnboardingWizard's welcome step).
             ZStack {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
@@ -178,7 +178,7 @@ public struct NativeOnboardingView: View, Sendable {
                     .blur(radius: 24)
                 VisionBrandMark().fill(theme.primary).frame(width: 40, height: 40)
                     .frame(width: 80, height: 80)
-                    .background(VisionGlassSurface(material: .regular, cornerRadius: DesignTokens.Radius.card))
+                    .visionCardBackground()
             }
             .accessibilityHidden(true)
             // The web `Badge variant="secondary"` row.

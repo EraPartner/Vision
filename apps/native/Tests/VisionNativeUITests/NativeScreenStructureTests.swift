@@ -1312,12 +1312,10 @@ actor StaticAccountsService: AccountsService {
     }
 
     @Test(arguments: [ThemeAppearance.light, .dark])
-    func theGlassBackgroundsLayOut(_ appearance: ThemeAppearance) {
+    func thePageBackgroundLaysOut(_ appearance: ThemeAppearance) {
         let theme = VisionTheme(selection: ThemeSelection(appearance: appearance))
         #expect(theme.glass == ShellGlass(selection: theme.selection))
-        let sidebar = layOut(SidebarGlassBackground().environment(\.visionTheme, theme))
         let detail = layOut(DetailGlassBackground().environment(\.visionTheme, theme))
-        #expect(sidebar.frame.width == 1100)
         #expect(detail.frame.width == 1100)
     }
 

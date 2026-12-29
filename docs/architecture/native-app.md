@@ -330,7 +330,7 @@ the sidebar; holding one lists the pages on its side of the history (`historyIte
 Customize Toolbar… adds New transaction, Search, Hide Balances, Import, Report, Back Up Now, Refresh
 and Print. Each button runs a menu command and is dimmed when that is. The toolbar takes every click in its strip, so dialogs and side panels keep their buttons below it
 (`visionToolbarHeight`). `ShellRootView` hosts the SwiftUI shell and draws the scrolled page title
-and the bar veil under the toolbar (`NativeTopbar`).
+under the toolbar (`NativeTopbar`).
 
 The content view is `PageSwipeView` ([[docs/adr/295-mac-app-second-pass|ADR-295]]): a sideways
 two-finger scroll that no scroll view has room for, a three-finger swipe and a mouse's side buttons go
@@ -2229,9 +2229,9 @@ the app's appearance; native menus follow the system.
 `DesignTokens` also carries the non-colour design system, generated from the CSS
 ([[docs/adr/250-swift-design-system-parity|ADR-250]]): `Ease`, `Spring`, `Elevation`, `Glass`,
 `Atmosphere`, `FocusRing`, `Overlay`, `Hover`, `Press`, `Selection`, `Halo`, `Typography`,
-`Control` and the extended `Radius` scale. `GlassMaterialSpec` describes the web glass recipes and
-`VisionGlassSurface` draws them with system materials. Notices and the Command Palette, which float
-over the page, are Liquid Glass without a tint instead (`visionFloatingGlass`,
+`Control` and the extended `Radius` scale. `GlassMaterialSpec` is the paint of a card. What floats
+over the page (dialogs, side sheets, notices, dropdown lists, the icon rail) is Liquid Glass without a tint
+(`visionFloatingGlass`,
 [[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). Vision's dialogs and side sheets are glass
 panels inside the window (`.visionDialog`, `.visionSideSheet`), not system sheets. Alerts and
 confirmations (`.visionAlert`, `.visionConfirmationDialog`) are `NSAlert` sheets, menus are `Menu`,
@@ -2267,8 +2267,8 @@ native screen for the route.
 
 The open sidebar is the system's own Liquid Glass, which `NavigationSplitView` floats over the page
 canvas; only the Reduced tier fills it (`SidebarFill`,
-[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). The collapsed icon rail sits beside
-the page and keeps the web sidebar's look (`SidebarGlassBackground`, `ShellGlass`). In both the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). The collapsed icon rail is a
+narrow glass panel over the same canvas. In both the active row gets the emerald `--primary` pill (0.12, dark 0.16) and primary icons
 instead of the system selection highlight. The sidebar stays a `List(selection:)`, so the arrow
 keys move through it; the clear selection tint hides the system highlight and selecting a row goes
 through `navigate`, like a click. `SidebarWidthGuard` keeps the sidebar at its minimum width when
@@ -3336,8 +3336,8 @@ The sidebar header shows the Vision logo button (`NativeSidebar.brandButton` in
 
 `NativeTopbar` (`VisionNativeUI/Components/NativeTopbar.swift`) is drawn by `ShellRootView` under the
 window's transparent toolbar over native detail screens: the page title once the page scrolls past
-96 pt, and the bar veil past 8 pt (`PageScrollObserver`, reset on route change). The buttons over it
-belong to the toolbar. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
+96 pt (`PageScrollObserver`, reset on route change). The buttons over it belong to the toolbar, and the
+system's scroll edge effect softens what scrolls under them. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
 runs under the floating sidebar, so no empty strip shows while the sidebar slides in or out.
 `DeltaPill` (`Components/DeltaPill.swift`) is the shared change chip (tinted
 capsule with a direction arrow, `invert` for spending); the Portfolio holdings, Research and
@@ -3361,9 +3361,9 @@ counterpart:
   mounted (`fx-modal-open`). The aurora, the portfolio ticker and the background-query shimmer hold
   until the last panel is gone. System sheets and alerts take key status from the window, which the
   window-liveness pause already covers.
-- **Glass.** Cards and the sidebar rail draw no blurred backdrop, Full effects or not, because the
-  web filters them with `saturate()` alone and SwiftUI has no backdrop saturate. On the reduced
-  tier and under Reduce Transparency, cards and glass surfaces are an opaque `--card`.
+- **Cards.** Cards draw no blurred backdrop, Full effects or not, because the web filters them with
+  `saturate()` alone and SwiftUI has no backdrop saturate. On the reduced tier and under Reduce Transparency
+  they are an opaque `--card`.
 - **AI chat.** `AIChatStreamStore` buffers tokens and publishes them at most once a frame (16 ms).
   `snapshot(id:)` includes the buffered tokens, and any other event publishes them first.
 - **Idle work.** The portfolio ticker also holds while the window is not live. The sidebar's
@@ -3423,10 +3423,6 @@ move or per composited frame.
   (`ColumnSidewaysClip`), not a mask view. A card with an opaque fill (reduced tier, Reduce
   Transparency) drops the shadow cut-out mask of `VisionCardLayerView`. `VisionButtonChrome` casts
   `shadow-sm` from the fill shape and only on the variants that have one.
-- **Topbar.** On the reduced tier and under Reduce Transparency the veil lies over an opaque
-  `--card` instead of a blurred backdrop (`:root.fx-reduced .app-topbar`). On the Standard tier
-  with Full effects off it lies over a `--background` tint at 0.6, so scrolling under it samples
-  no backdrop; Full effects and the enhanced tier keep the material.
 - **Card chrome.** `VisionCardLayerView` draws a large card's shadows, lift and edge highlight from
   nine-slice images shared through `VisionCardChrome` (cached per card style and scale) instead
   of per-card shadow paths; cards smaller than the slices keep the layer shadows.

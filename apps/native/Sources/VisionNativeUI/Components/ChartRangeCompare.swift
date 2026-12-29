@@ -41,7 +41,6 @@ struct ChartRangeCompareLayer: View {
     /// redraws); only a moved pointer may take the highlight from the keyboard.
     @State private var hoverX: CGFloat?
     @Environment(\.visionTheme) private var theme
-    @Environment(\.visionFullEffects) private var fullEffects
 
     private static let minimumTickSpacing: CGFloat = 6
     /// How far apart the points under the pointer are drawn.
@@ -202,16 +201,11 @@ struct ChartRangeCompareLayer: View {
         }
     }
 
-    @ViewBuilder
     private var readoutBackground: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        if fullEffects {
-            VisionGlassSurface(material: .thick, cornerRadius: 12)
-        } else {
-            shape.fill(theme.card)
-                .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
-                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-        }
+        return shape.fill(theme.card)
+            .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
     }
 }
 

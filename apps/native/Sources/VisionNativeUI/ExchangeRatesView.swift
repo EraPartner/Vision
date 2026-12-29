@@ -256,7 +256,7 @@ public struct ExchangeRatesView: View, Sendable {
             )
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
+            .visionFloatingGlass()
             .foregroundStyle(notice.kind == .success ? theme.foreground : theme.destructive)
             .padding(.bottom, 20)
             .transition(.move(edge: .bottom).combined(with: .opacity))

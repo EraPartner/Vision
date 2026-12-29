@@ -54,7 +54,7 @@ struct NativeNoticeHost: View {
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
+                    .visionFloatingGlass()
                     .foregroundStyle(
                         entry.notice.kind == .error
                             ? theme.destructive : entry.notice.kind == .warning ? theme.warning : theme.foreground

@@ -373,18 +373,6 @@ public enum DesignTokens: Sendable {
 
     /// Backdrop blur (points) and saturation per glass material.
     public enum Glass: Sendable {
-        /// `--glass-thin-blur`
-        public static let thinBlur: Double = 12
-        /// `--glass-regular-blur`
-        public static let regularBlur: Double = 20
-        /// `--glass-thick-blur`
-        public static let thickBlur: Double = 28
-        /// `--glass-chrome-blur`
-        public static let chromeBlur: Double = 24
-        /// `--glass-elevated-blur`
-        public static let elevatedBlur: Double = 32
-        /// `--glass-saturate`, as a multiplier (180% is 1.8).
-        public static let saturate: AppearanceValue<Double> = AppearanceValue(light: 1.8, dark: 1.5)
         /// Opacity of `--card` that replaces every glass material under Reduce Transparency (`prefers-reduced-transparency: reduce`, index.css @media (prefers-reduced-transparency: reduce)).
         public static let reducedTransparencyOpacity: Double = 1
         /// Alpha of the `--foreground` border of glass materials and cards under Increase Contrast (`prefers-contrast: more`, index.css @media (prefers-contrast: more)).

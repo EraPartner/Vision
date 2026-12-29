@@ -32,9 +32,7 @@ struct NativeShellOverlayHost: View {
         switch kind {
         case .some(.palette):
             // `CommandDialog`: the default `max-w-lg` panel with `p-0`, sized to its content.
-            var metrics = VisionDialogMetrics(padding: 0, spacing: 0)
-            metrics.isLiquidGlass = true
-            return metrics
+            return VisionDialogMetrics(padding: 0, spacing: 0)
         case nil, .shortcuts?, .report?, .onboarding?, .backupQuestion?:
             return VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0)
         }

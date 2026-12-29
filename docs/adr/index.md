@@ -322,7 +322,7 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ### 2026-12-29 · Liquid Glass for floating parts, the aurora off the main thread
 
-[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]] gives the sidebar, the Command Palette, notices and the page-swipe arrow the Liquid Glass of macOS 26, keeps Vision's own glass for cards, chart readouts and dialogs, and draws the animated aurora on a queue of its own. It extends ADR-250 and ADR-261.
+[[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]] replaces Vision's own drawn glass with the Liquid Glass of macOS 26 for what floats over the page, leaves cards and chart readouts without glass, and draws the animated aurora on a queue of its own. It extends ADR-250 and ADR-261.
 
 ### 2026-12-29 · Few tests that each earn their place
 

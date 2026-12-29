@@ -436,18 +436,14 @@ enum AdminFixture {
 }
 
 @Suite struct ShellGlassTests {
-    @Test func theSidebarGlassFollowsTheWebChrome() {
+    @Test func theShellColoursFollowTheTheme() {
         let light = ShellGlass(selection: ThemeSelection(appearance: .light))
         let palette = DesignTokens.palette(.default, .light)
         #expect(light.sidebarTop == palette.sidebarBackground)
-        #expect(light.sidebarTopOpacity == 0.55 && light.sidebarBottomOpacity == 0.72)
-        #expect(light.border == palette.sidebarBorder && light.borderOpacity == 0.5)
         #expect(light.selection == palette.primary && light.selectionOpacity == 0.12)
-        #expect(light.icon == palette.primary)
         #expect(light.detailTint == palette.background)
         let dark = ShellGlass(selection: ThemeSelection(variant: .nord, appearance: .dark))
         #expect(dark.sidebarTop == DesignTokens.palette(.nord, .dark).sidebarBackground)
-        #expect(dark.sidebarBottomOpacity == 0.74 && dark.borderOpacity == 0.6 && dark.selectionOpacity == 0.16)
-        #expect(dark.detailTintOpacity > 0.5 && dark.detailTintOpacity < 1)
+        #expect(dark.selectionOpacity == 0.16)
     }
 }

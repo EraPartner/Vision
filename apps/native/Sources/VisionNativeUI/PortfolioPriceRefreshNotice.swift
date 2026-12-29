@@ -31,7 +31,7 @@ struct PortfolioPriceRefreshNotice: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
+                .visionFloatingGlass()
                 .foregroundStyle(color(notice))
                 .frame(maxWidth: 560, alignment: .leading)
                 .padding(.bottom, 20)

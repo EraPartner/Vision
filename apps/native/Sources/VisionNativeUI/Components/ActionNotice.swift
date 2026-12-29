@@ -53,7 +53,7 @@ struct ActionNotice: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .visionFloatingGlass(cornerRadius: DesignTokens.Radius.card)
+            .visionFloatingGlass()
             .foregroundStyle(notice.kind == .error ? theme.destructive : theme.foreground)
             .frame(maxWidth: 560)
             .padding(.bottom, bottomPadding)

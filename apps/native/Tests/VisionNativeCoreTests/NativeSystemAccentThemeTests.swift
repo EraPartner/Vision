@@ -32,7 +32,7 @@ struct NativeSystemAccentThemeTests {
                     selection.primaryForeground == accent.foreground
                         && selection.sidebarPrimaryForeground == accent.foreground)
                 let glass = ShellGlass(selection: selection)
-                #expect(glass.selection == accent.color && glass.icon == accent.color)
+                #expect(glass.selection == accent.color)
                 #expect(
                     glass.foreground == canonical.palette.sidebarForeground
                         && glass.detailTint == canonical.palette.background)
