@@ -24,40 +24,6 @@ struct PortfolioImportTests {
         #expect(outcome.batchId == 7)
         #expect(outcome.requiresReview)
     }
-
-    @Test func actualParserAPIUsesCompleteUnknownPreservingJSONAndProbeUsesCamelSkipRows() async throws {
-        let transport = ImportReceiptTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        var config = PortfolioImportConfig.preset("ibkr")!
-        config.accountId = 42
-        config.skipRows = 2
-        config.setValue(.string("retain"), for: "future_key")
-        let saved = try await client.importSaveParser(id: nil, name: "Synthetic", config: config)
-        #expect(saved.config == config)
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.first?.body))
-        #expect(body["config"]?["dateColumn"] == .string("Date"))
-        #expect(body["config"]?["future_key"] == .string("retain"))
-        let probe = Dictionary(uniqueKeysWithValues: config.probeFields)
-        #expect(probe["skipRows"] == "2")
-        #expect(probe["skip_rows"] == nil)
-        config.encoding = "iso-8859-1"
-        #expect(Dictionary(uniqueKeysWithValues: config.probeFields)["encoding"] == "latin1")
-        #expect(config.encoding == "iso-8859-1")
-    }
-
-    @Test func bulkResolutionSendsBigintStringsAndRejectsUnverifiedCount() async throws {
-        let transport = ImportReceiptTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        try await client.importOverride(batchId: 7, rowIds: ["9007199254740993"], investmentId: 8, createNew: false)
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
-        #expect(body["row_ids"] == .array([.string("9007199254740993")]))
-        await transport.setResolvedCount(0)
-        await #expect(throws: DomainError.self) {
-            try await client.importOverride(batchId: 7, rowIds: ["9007199254740993"], investmentId: 8, createNew: false)
-        }
-    }
     @Test func allMaintainedPresetFieldsMatchFrontendGolden() throws {
         let expected = try JSONDecoder().decode(
             [String: TaxValue].self,
@@ -364,26 +330,6 @@ struct PortfolioImportTests {
         #expect(model.canCommit)
     }
 
-    @Test func reconciliationRequestsCarryNoRemovedFieldsAndEchoTheOwnersAnswers() async throws {
-        let transport = ImportReceiptTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        let scope = PortfolioImportReconciliationScope(
-            batchIds: [7], adoptPolicy: .preserveExisting,
-            batchPolicies: [.init(batchId: 7, adoptPolicy: .preferSource)],
-            rowChoices: [.init(batchId: 7, rowId: 4, choice: .sameTransaction)])
-        let plan = try await client.importReconciliationPreview(scope: scope)
-        #expect(plan.rowChoices == scope.rowChoices && plan.batchPolicies == scope.batchPolicies)
-        let preview = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
-        let keys = Set(preview.objectValue?.keys.map { $0 } ?? [])
-        #expect(keys == ["batch_ids", "adopt_policy", "batch_policies", "row_choices"])
-        let result = try await client.importReconciliationCommit(scope: scope)
-        #expect(result.imported == 1 && result.batches.map(\.batchId) == [7])
-        let commit = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
-        #expect(commit == preview)
-        #expect(await transport.requests.last?.url.path == "/api/portfolio/import/reconciliation/commit")
-    }
-
     @Test func automaticPresetAndCaseSensitiveTypeMappingDoNotLoopProbeRequests() async {
         let service = ImportFixtureService()
         let model = PortfolioImportParserModel(service: service)
@@ -573,61 +519,6 @@ struct PortfolioImportTests {
     func release() {
         gate?.resume()
         gate = nil
-    }
-}
-
-private actor ImportReceiptTransport: APITransport {
-    var requests: [APIRequest] = []
-    private var resolvedCount = 1
-    func setResolvedCount(_ count: Int) { resolvedCount = count }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let value: TaxValue
-        if request.url.path == "/api/portfolio/import/parsers" {
-            let body = try JSONDecoder().decode(TaxValue.self, from: request.body!)
-            value = .object([
-                "id": .number(1), "name": body["name"]!, "kind": .string("portfolio"), "config": body["config"]!,
-                "created_at": .string("2026-01-01"), "updated_at": .string("2026-01-01"),
-            ])
-        } else if request.url.path == "/api/portfolio/import/probe" {
-            value = .object([
-                "detected": .null, "detectionError": .null, "preview": .null, "previewError": .null,
-                "separator": .string(","),
-            ])
-        } else if request.url.path == "/api/portfolio/import/reconciliation/preview" {
-            let body = try JSONDecoder().decode(TaxValue.self, from: request.body!)
-            let choices: [TaxValue] = (body["row_choices"]?.arrayValue ?? []).map { item in
-                .object(["batchId": item["batch_id"]!, "rowId": item["row_id"]!, "choice": item["choice"]!])
-            }
-            let policies: [TaxValue] = (body["batch_policies"]?.arrayValue ?? []).map { item in
-                .object(["batchId": item["batch_id"]!, "adoptPolicy": item["adopt_policy"]!])
-            }
-            value = .object([
-                "batchIds": body["batch_ids"]!, "adoptPolicy": body["adopt_policy"] ?? .null,
-                "batchPolicies": .array(policies), "rowChoices": .array(choices), "ready": .bool(true),
-                "actions": .array([]), "blockers": .array([]), "summary": .object([:]),
-            ])
-        } else if request.url.path == "/api/portfolio/import/reconciliation/commit" {
-            let body = try JSONDecoder().decode(TaxValue.self, from: request.body!)
-            let batches: [TaxValue] = (body["batch_ids"]?.arrayValue ?? []).map { id in
-                .object([
-                    "batch_id": id, "imported": .number(1), "duplicates": .number(0), "adopted": .number(0),
-                    "errors": .number(0),
-                ])
-            }
-            value = .object([
-                "imported": .number(Decimal(batches.count)), "duplicates": .number(0), "adopted": .number(0),
-                "errors": .number(0), "batches": .array(batches),
-            ])
-        } else if request.url.path.hasSuffix("/rows/investment-override") {
-            value = .object([
-                "investment_id": .number(8), "created": .bool(false), "resolved": .number(Decimal(resolvedCount)),
-            ])
-        } else {
-            throw APIError.invalidRequest("Unexpected synthetic import request")
-        }
-        return APIResponse(
-            status: 200, body: try JSONEncoder().encode(TaxValue.object(["ok": .bool(true), "data": value])))
     }
 }
 

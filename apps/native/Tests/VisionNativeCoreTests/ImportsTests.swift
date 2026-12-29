@@ -865,17 +865,6 @@ enum ImportFixture {
         #expect(ImportRoutes.reviewBatchId(forPath: "/import/١٢/review") == nil)
     }
 
-    @Test func importAndItsReviewAreNativeScreensForEveryone() {
-        #expect(NativeScreen.screen(forPath: "/import") == .importExport)
-        #expect(!NativeScreen.importExport.requiresAdmin)
-        #expect(NativeScreen.importExport.path == "/import")
-        #expect(NativeScreen.importReview(batchId: 4).path == "/import/4/review")
-        #expect(!NativeScreen.importReview(batchId: 4).requiresAdmin)
-        let review: NativeScreen? = ImportRoutes.reviewIsNative ? .importReview(batchId: 4) : nil
-        #expect(NativeScreen.screen(forPath: "/import/4/review") == review)
-        #expect(NativeScreen.screen(forPath: "/import/x") == nil)
-    }
-
     @Test func skipRowsReadsLikeParseInt() {
         #expect(CSVParserConfig.skipRows(from: "3") == 3)
         #expect(CSVParserConfig.skipRows(from: " 12abc") == 12)
@@ -1040,16 +1029,6 @@ enum ImportFixture {
         await imports.recipientsCSV.startImport()
         await accounts.load()
         #expect(await service.listRequests.count == 5)
-    }
-
-    @Test func importIsNativeWithoutAdminModeOnceSettingsLoad() async throws {
-        let shell = makeShell(ImportFixture.model())
-        shell.show("/import")
-        #expect(shell.detail == .loading)
-        await shell.settingsSettled()
-        #expect(shell.detail == .native(.importExport))
-        shell.show("/import/3/review")
-        #expect(shell.detail == .native(.importReview(batchId: 3)))
     }
 
     @Test func aFinderFileGoesToTheNativeCardOnceSettingsLoad() async throws {

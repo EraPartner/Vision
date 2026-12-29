@@ -4,41 +4,18 @@ import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
-/// Link path parameters decode as the web router matched them, so old links keep opening the same
-/// account, import review or table (ADR-278).
-@Suite("Link parameter matching")
+/// Link path parameters open the account, import review or table they name (ADR-278).
+@MainActor @Suite("Link parameter matching")
 struct NativeNavigationParameterTests {
     private func destination(_ raw: String) -> Destination? { DestinationURL.decode(raw)?.destination }
-    private static let maximumBatch = 9_007_199_254_740_991
 
-    /// The batch number the review screens load, when the parameter is a supported one.
-    private func supportedBatchId(_ raw: String) -> Int? {
-        NativeNavigationIdentifier(raw).positiveInteger(upTo: Self.maximumBatch)
-    }
-
-    @Test func parametersMatchInstalledReactRouterEightPointThreeOracle() {
-        // Values from installed react-router 8.3.0 matchRoutes, including its
-        // case-sensitive final %2F replacement after all-or-nothing decodePath.
-        let cases = [
-            ("%31", "1"), ("%2531", "%31"), ("01", "01"), ("1e2", "1e2"),
-            ("%201%20", " 1 "), ("+1", "+1"), ("%2F", "/"), ("%2f", "/"),
-            ("%252F", "/"), ("%252f", "%2f"), ("%25252F", "%252F"),
-            ("one%2Ftwo%zz", "one/two%zz"), ("one%2ftwo%zz", "one%2ftwo%zz"),
-            ("%ED%A0%80", "%ED%A0%80"), ("%C3%A9", "é"), ("%25", "%"),
-            ("one%2Ftwo%3Fq%23fragment", "one/two?q#fragment"),
-        ]
-        for (raw, expected) in cases {
-            let query = "?q=a+b&flag&x=%2f"
-            let account = NativeNavigationIdentifier(expected).positiveInteger(upTo: Int(Int32.max)) ?? 0
-            #expect(destination("/accounts/\(raw)" + query) == .accountDetail(AccountID(rawValue: account), since: nil))
-            #expect(
-                destination("/import/\(raw)/review" + query)
-                    == supportedBatchId(expected).map { Destination.importReview(ImportBatchNumericID(rawValue: $0)) })
-            #expect(
-                destination("/portfolio/import/\(raw)/review" + query)
-                    == .portfolioImportReview(PortfolioImportBatchID(expected)))
-            #expect(destination("/admin/db/\(raw)" + query) == .tableEditor(table: expected))
+    /// The batch number the portfolio review screen loads, when the parameter is a supported one.
+    private func portfolioBatch(_ value: String) -> Int? {
+        guard case .portfolioImportReview(let batch)? = destination("/portfolio/import/\(value)/review") else {
+            Issue.record("no portfolio review for \(value)")
+            return nil
         }
+        return PortfolioImportReviewModel.parseBatchId(batch.rawValue)?.rawValue
     }
 
     @Test func malformedSegmentRetiresDecodingForTheWholePathBeforeMatching() {
@@ -73,49 +50,21 @@ struct NativeNavigationParameterTests {
         #expect(destination(raw)?.screen == .portfolioImportReview(batchId: "1"))
     }
 
-    @Test func supportedNumericAliasesReachMatchedAccountAndImportConsumerInputs() {
-        for (value, expected) in [
-            ("01", 1), ("1e2", 100), ("+1", 1), ("%201%20", 1), ("0x10", 16),
-            ("0b11", 3), ("0o17", 15), ("1.", 1), (".1e1", 1), ("%EF%BB%BF1%EF%BB%BF", 1),
-        ] {
-            #expect(
-                destination("/accounts/\(value)?q=a+b&flag")
-                    == .accountDetail(AccountID(rawValue: expected), since: nil))
-            #expect(
-                destination("/import/\(value)/review?flag") == .importReview(ImportBatchNumericID(rawValue: expected)))
-            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review?flag")
-            else {
-                Issue.record("no portfolio review for \(value)")
-                continue
-            }
-            #expect(supportedBatchId(batchId.rawValue) == expected)
+    @Test func identifiersAreWholeNumbersWithinTheirBounds() {
+        #expect(destination("/accounts/12") == .accountDetail(AccountID(rawValue: 12), since: nil))
+        #expect(destination("/accounts/2147483648") == .accountDetail(AccountID(rawValue: 0), since: nil))
+        for number in [12, 9_007_199_254_740_991] {
+            #expect(destination("/import/\(number)/review") == .importReview(ImportBatchNumericID(rawValue: number)))
+            #expect(portfolioBatch("\(number)") == number)
         }
-    }
-
-    @Test func matchedIdentifiersApplyBackendBoundsAfterSourceNumberRounding() {
-        for (value, expected) in [("2147483648", 2_147_483_648), ("9007199254740991.1", 9_007_199_254_740_991)] {
+        for value in ["0", "-1", "1.5", "1e2", "0x10", "not-a-number", "9007199254740992", "%2F"] {
             #expect(destination("/accounts/\(value)") == .accountDetail(AccountID(rawValue: 0), since: nil))
-            #expect(destination("/import/\(value)/review") == .importReview(ImportBatchNumericID(rawValue: expected)))
-            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review") else {
-                Issue.record("no portfolio review for \(value)")
-                continue
-            }
-            #expect(supportedBatchId(batchId.rawValue) == expected)
-        }
-    }
-
-    @Test func invalidReviewIdentifiersRemainAnExplicitActivationGate() {
-        for value in ["0", "-1", "1.5", "Infinity", "not-a-number", "9007199254740992", "%2F"] {
             #expect(destination("/import/\(value)/review") == nil)
-            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review") else {
-                Issue.record("no portfolio review for \(value)")
-                continue
-            }
-            #expect(supportedBatchId(batchId.rawValue) == nil)
+            #expect(portfolioBatch(value) == nil)
         }
     }
 
-    @Test @MainActor func pathAndBatchParsersKeepTheirPolicies() {
+    @Test func pathAndBatchParsersKeepTheirPolicies() {
         for value in ["01", "1e2", "+1", " 1 ", "0x10"] {
             #expect(PortfolioImportReviewModel.parseBatchId(value) == nil)
         }
@@ -160,17 +109,5 @@ struct NativeNavigationParameterShellTests {
         #expect(shell.detail == .native(.portfolioImportReview(batchId: "1")))
         #expect(shell.link == DestinationURL.decode(raw))
         await shell.settingsSettled()
-    }
-
-    @Test func numericAliasesSelectTheExistingTypedScreens() async {
-        for (raw, expected) in [
-            ("/accounts/1e2", NativeScreen.accountDetail(id: 100)),
-            ("/import/0x10/review", NativeScreen.importReview(batchId: 16)),
-        ] {
-            let shell = makeShell(initial: raw)
-            #expect(shell.detail == .native(expected))
-            #expect(shell.link == DestinationURL.decode(raw))
-            await shell.settingsSettled()
-        }
     }
 }

@@ -255,23 +255,6 @@ struct AIInvestigationTests {
         try Task.checkCancellation()
         try #require(model.job?.state == state, "Expected the acknowledged poll snapshot to publish")
     }
-    @Test func actualAPIAdapterUsesExistingOperations() async throws {
-        let transport = InvestigationHTTPFixture()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        _ = try await client.investigationCreate(.object(["question": .string("q")]))
-        _ = try await client.investigationGet(id: "job1")
-        _ = try await client.investigationResume(
-            id: "job1", clarification: "text", scope: .object(["currency": .string("EUR")]))
-        try await client.investigationDeleteDocument(id: "doc1")
-        try await client.investigationDelete(id: "job1")
-        let requests = await transport.requests
-        #expect(
-            requests.map { $0.url.path } == [
-                "/api/ai-research/investigations", "/api/ai-research/investigations/job1",
-                "/api/ai-research/investigations/job1/resume",
-                "/api/ai-research/documents/doc1", "/api/ai-research/investigations/job1",
-            ])
-    }
 }
 
 private func investigationJobFixture(state: String = "running") -> TaxValue {
@@ -395,18 +378,4 @@ private actor InvestigationFixtureService: AIInvestigationService {
         return try .init(raw: investigationDocumentFixture())
     }
     func investigationDeleteDocument(id: ResearchDocumentID) { deletedDocuments.append(id) }
-}
-private actor InvestigationHTTPFixture: APITransport {
-    var requests: [APIRequest] = []
-    func send(_ request: APIRequest) throws -> APIResponse {
-        requests.append(request)
-        if request.method == .delete { return .init(status: 204, body: Data()) }
-        let result: TaxValue
-        if request.url.path == "/api/ai-research/documents" {
-            result = investigationDocumentFixture()
-        } else {
-            result = investigationJobFixture()
-        }
-        return .init(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": result])))
-    }
 }

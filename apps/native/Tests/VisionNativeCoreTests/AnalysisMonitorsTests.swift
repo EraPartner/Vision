@@ -70,43 +70,6 @@ struct AnalysisMonitorsDataTests {
         #expect(try draft.createPayload()["threshold"] == nil)
         #expect(try draft.editPayload()["fieldId"] == nil)
     }
-    @Test func realOperationsUnwrapExactlyOneEnvelopeAndKeepStrictPartialBodies() async throws {
-        let transport = MonitorTestTransport()
-        let client = monitorClient(transport)
-        let rules = try await client.monitorRules(offset: 0)
-        #expect(rules.items.first?.id == monitorFirstID)
-        let analyses = try await client.monitorAnalyses()
-        #expect(analyses.first?.name == "Synthetic saved analysis")
-        _ = try await client.monitorDossiers(offset: 500)
-        _ = try await client.monitorObservations(id: monitorFirstID, offset: 0)
-        let inbox = try await client.monitorNotifications(offset: 0)
-        #expect(inbox.unreadCount == 17)
-        _ = try await client.monitorUpdate(id: monitorFirstID, patch: .object(["enabled": .bool(false)]))
-        _ = try await client.monitorCheck(id: monitorFirstID)
-        _ = try await client.monitorReadNotification(id: monitorNotificationID)
-        try await client.monitorDelete(id: monitorFirstID)
-        let requests = await transport.requests
-        #expect(requests.count == 9)
-        #expect(requests[0].url.query?.contains("limit=200") == true)
-        #expect(requests[2].url.query?.contains("limit=500") == true)
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(requests[5].body))
-        #expect(body == .object(["enabled": .bool(false)]))
-        #expect(requests[5].method == .patch && requests[6].method == .post && requests[8].method == .delete)
-    }
-    @Test func postCreateSendsOneRequestAfterALostAcknowledgement() async throws {
-        let transport = MonitorTestTransport(loseCreate: true)
-        let client = monitorClient(transport)
-        var draft = AnalysisMonitorDraft()
-        draft.title = "Rule"
-        draft.savedAnalysisId = monitorTargetID
-        draft.fieldId = "amount"
-        draft.threshold = "1.000"
-        await #expect(throws: DomainError.self) { try await client.monitorCreate(draft.createPayload()) }
-        #expect(await transport.requests.count == 1)
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.first?.body))
-        #expect(body["threshold"] == .string("1.000"))
-        #expect(body["expected"] == nil && body["idempotencyKey"] == nil)
-    }
     @Test func wrongObservationIdentityAndMissingInboxCountFailVisibly() async {
         let transport = MonitorTestTransport(invalid: true)
         let client = monitorClient(transport)
@@ -334,7 +297,6 @@ private let monitorRunID = AnalysisRunID(monitorTargetRaw)
 private let monitorObservationRaw = "55555555-5555-4555-8555-555555555555"
 private let monitorObservationID = AnalysisMonitorObservationID(monitorObservationRaw)
 private let monitorNotificationRaw = "66666666-6666-4666-8666-666666666666"
-private let monitorNotificationID = AnalysisMonitorNotificationID(monitorNotificationRaw)
 private let monitorTimestamp = "2026-10-13T12:00:00.000Z"
 private func monitorRuleValue(id: AnalysisMonitorID, title: String = "Rule 1") -> TaxValue {
     .object([

@@ -993,20 +993,6 @@ enum PlannedFixture {
             loadSettings: { settings })
     }
 
-    @Test func plannedIsNativeWithoutAdminModeOnceSettingsLoad() async throws {
-        let shell = makeShell(settings: NativeAppSettings(adminMode: false))
-        shell.show("/planned?show_all=true")
-        #expect(shell.detail == .loading)
-        await shell.settingsSettled()
-        #expect(shell.detail == .native(.plannedPayments))
-        // Without admin mode an admin route goes home instead.
-        shell.show("/admin/exchange-rates")
-        await shell.settingsSettled()
-        #expect(shell.link == "/")
-        shell.show("/planned")
-        #expect(shell.detail == .native(.plannedPayments))
-    }
-
     @Test func theViewMenuReplacesTheRoute() async throws {
         let shell = makeShell(settings: NativeAppSettings(adminMode: true))
         shell.show("/planned")

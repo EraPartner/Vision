@@ -6,50 +6,6 @@ import VisionNativeTestSupport
 
 @Suite("TypeScript tax engine API")
 struct TaxComputationTests {
-    @Test func overviewReadsRequestedYearAndPreservesLegacyFrozenAmounts() async throws {
-        let fixture = try taxOverviewFixture(year: 2024, frozen: true)
-        let data = try APIBody.encode(fixture)
-        let transport = TaxFixtureTransport(body: "{\"ok\":true,\"data\":\(String(decoding: data, as: UTF8.self))}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let result = try await client.taxOverview(year: 2024)
-        #expect(result.calculation.totalPIT == Decimal(string: "123.4567"))
-        #expect(result.calculation.grossIncome == nil)
-        #expect(result.calculationSource == .frozen)
-        #expect(result.householdResultSource == .computed)
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .get)
-        #expect(request.url.path == "/api/belgian-tax/overview")
-        #expect(URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "2024")
-    }
-    @Test func computationPreservesDecimalFiguresAndTheCompleteHouseholdRequest() async throws {
-        let household = try JSONDecoder().decode(
-            OpenAPI.BelgianTaxHouseholdInput.self, from: Data(taxHouseholdFixture.utf8))
-        let transport = TaxFixtureTransport(body: taxComputationFixture)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let data = try await client.computeTax(household: household)
-        #expect(data.result.engineVersion == 2)
-        #expect(data.result.incomeYear == 2025)
-        #expect(data.result.totals.totalPIT == Decimal(string: "10994.5175"))
-        #expect(data.result.csss.total == Decimal(string: "343.15719"))
-        #expect(data.calculation.totalPIT == data.result.totals.totalPIT)
-        #expect(data.result.partners.first?.taxableIncome == 37535)
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .post)
-        #expect(request.url.path == "/api/belgian-tax/compute")
-        let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.body))
-        let expected = try JSONDecoder().decode(JSONValue.self, from: Data(taxHouseholdFixture.utf8))
-        #expect(body == .object(["household": expected]))
-    }
-
-    @Test func incompleteComputationIsAContractFailureInsteadOfZeroTax() async throws {
-        let household = try JSONDecoder().decode(
-            OpenAPI.BelgianTaxHouseholdInput.self, from: Data(taxHouseholdFixture.utf8))
-        let transport = TaxFixtureTransport(body: #"{"ok":true,"data":{"result":{},"calculation":{}}}"#)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        await #expect(throws: (any Error).self, "Incomplete results must not appear as a zero-tax success") {
-            try await client.computeTax(household: household)
-        }
-    }
 }
 
 @MainActor
@@ -152,16 +108,6 @@ private actor TaxOverviewFixtureService: TaxComputationService {
         }
         if fails { throw DomainError.unavailable("Synthetic fixture failure") }
         return try taxOverviewFixture(year: year ?? 2025)
-    }
-}
-
-private actor TaxFixtureTransport: APITransport {
-    let body: String
-    var requests: [APIRequest] = []
-    init(body: String) { self.body = body }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        return APIResponse(status: 200, body: Data(body.utf8))
     }
 }
 

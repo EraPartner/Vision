@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-27
-updated: 2026-12-27
+date: 2026-12-29
+updated: 2026-12-29
 tags:
   [
     architecture,
@@ -2523,8 +2523,10 @@ and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); 
 share a basename.
 
 The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
-and checks that no target lost its safety settings (ADR-290). No rule has counted exceptions: each one has
-its reason beside it (ADR-303). `apps/native/AGENTS.md` lists the rules.
+and checks that no target lost its safety settings (ADR-290). Exceptions have
+their reason beside them (ADR-303). Only the three rules on weak tests have counted hits, and the lint also limits
+the test code to a share of the app code (ADR-307). `apps/native/AGENTS.md` lists the rules and says when a test
+is worth writing.
 A discarded error (`_ = try?`, a bare `try?`, `catch {}`) and a database read behind `try?` are refused: optional work runs in
 `DiagnosticLog.shared.attempt(_:_:)`, which writes the failure to `main.log`. When SQLite ends a whole
 transaction by itself, `BackendSession` refuses every later statement of that transaction's body.
@@ -2533,8 +2535,7 @@ The Swift sources are hand-maintained (ADR-280), so no generated-artifact check 
 `swift run --package-path apps/native/Tools vision-native-lint` locally; the
 pre-commit hook runs it too. The old `Native (macOS)` job,
 the Electron-reader `native-interop` job and the audit fixtures were retired with the first port
-(ADR-214); `NativeInteropExportTests` still writes plain and v2-encrypted bundles when
-`VISION_NATIVE_INTEROP_DIR` is set, and no job consumes them.
+(ADR-214), and the test that wrote bundles for the Electron readers went with ADR-307.
 
 ### Home and shared chart foundations (phase 3g part A)
 
@@ -3305,8 +3306,7 @@ describes the design; this is what remains.
   push/replace/back/forward, Settings ownership, admin hydration and legacy redirects).
   `NativeNavigationStartup` selects the source boot mirror or last route without doing I/O or route
   admission, distinguishing a new-session seed from replacement after a graph reload.
-  `NativeNavigationIdentifier` models JavaScript Number coercion for route IDs only; its binary64
-  conversion is not a financial calculation.
+  An id in a path is a whole number written in digits; `DestinationURL` refuses any other form.
 - **Storage.** `NativeShellStorage` answers the typed settings reads and writes from
   `NativeShellStateStore`, which persists `NativeShellState` to `native/<runtimeId>/raw-state.json`
   version 2 (`RuntimeLayout.rawState`, exposed as `RuntimeSupervisor.rawStatePath`). Atomic commits

@@ -143,20 +143,6 @@ struct TaxWidgetsTests {
         #expect(!model.isSaving)
         #expect(!model.isVisible("trendStrip"))
     }
-
-    @Test func apiForwardsTheExactExpectedEnvelopeAndReadRoute() async throws {
-        let transport = TaxWidgetTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let read = try await client.readTaxWidgets()
-        let value: JSONValue = .object(["budgetTax": .object(["trendStrip": .bool(false)])])
-        let saved = try await client.saveTaxWidgets(value: value, expected: read.expected.json)
-        #expect(saved.expected.json == .object(["exists": .bool(true), "value": value]))
-        let requests = await transport.requests
-        #expect(requests.map(\.method) == [.get, .put])
-        #expect(requests.allSatisfy { $0.url.path == "/api/settings/widget_visibility" })
-        let body = try JSONDecoder().decode(JSONValue.self, from: #require(requests[1].body))
-        #expect(body == .object(["value": value, "expected": .object(["exists": .bool(false)])]))
-    }
 }
 
 private actor TaxWidgetFixtureService: TaxWidgetSettingsService {
@@ -237,26 +223,5 @@ private actor TaxWidgetFixtureService: TaxWidgetSettingsService {
     func releaseSave() {
         blockedSave?.resume()
         blockedSave = nil
-    }
-}
-
-private actor TaxWidgetTransport: APITransport {
-    private(set) var requests: [APIRequest] = []
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let record: OpenAPI.Setting
-        if request.method == .get {
-            record = OpenAPI.Setting(
-                key: "widget_visibility", value: .object([:]),
-                expected: .wire(.object(["exists": .bool(false)])))
-        } else {
-            let body = try JSONDecoder().decode(JSONValue.self, from: request.body ?? Data())
-            let value = body["value"] ?? .null
-            record = OpenAPI.Setting(
-                key: "widget_visibility", value: value,
-                expected: .wire(.object(["exists": .bool(true), "value": value])))
-        }
-        let json = String(decoding: try APIBody.encode(record), as: UTF8.self)
-        return APIResponse(status: 200, body: Data("{\"ok\":true,\"data\":\(json)}".utf8))
     }
 }

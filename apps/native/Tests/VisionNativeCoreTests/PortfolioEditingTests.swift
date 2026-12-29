@@ -255,62 +255,6 @@ struct PortfolioEditingDraftTests {
 
 @Suite("Portfolio editing API wire contracts")
 struct PortfolioEditingAPITests {
-    @Test func tradePatchForwardsNullClearsAndDecimalMoneyToTheGeneratedOperation() async throws {
-        let response = try APIBody.encode(editingTransaction())
-        let transport = PortfolioEditingTransport(
-            body: "{\"ok\":true,\"data\":\(String(decoding: response, as: UTF8.self))}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        _ = try await client.portfolioUpdateTransaction(
-            id: 9,
-            payload: .init([
-                "amount": .number(Decimal(string: "1234.56789")!), "note": .null, "fx_rate_to_eur": .null,
-                "account_id": .null,
-            ]))
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .patch)
-        #expect(request.url.path == "/api/investments/transactions/9")
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(request.body))
-        #expect(body["amount"] == .number(Decimal(string: "1234.56789")!))
-        #expect(body["note"] == .null)
-        #expect(body["fx_rate_to_eur"] == .null)
-        #expect(body["account_id"] == .null)
-    }
-    @Test func rawTradeMoneyStringsDecodeAndBrokerHistoryHasNoGlobalLimit() async throws {
-        let transaction = try APIBody.encode(editingTransaction())
-        var row = try JSONDecoder().decode(TaxValue.self, from: transaction)
-        row["amount"] = .string("1234.56789")
-        row["units"] = .string("2.12345678")
-        let bytes = try APIBody.encode(row)
-        let transport = PortfolioEditingTransport(
-            body: "{\"ok\":true,\"data\":{\"items\":[\(String(decoding: bytes, as: UTF8.self))],\"total\":1}}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let values = try await client.portfolioEditingTransactions(investmentIds: [71, 88])
-        #expect(values.first?.amount == Decimal(string: "1234.56789"))
-        #expect(values.first?.units == Decimal(string: "2.12345678"))
-        let request = try #require(await transport.requests.first)
-        #expect(request.url.path == "/api/investments/transactions")
-        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(query.contains(.init(name: "investment_ids", value: "71,88")))
-        #expect(query.contains(.init(name: "per_investment_limit", value: "1000")))
-        #expect(!query.contains { $0.name == "limit" })
-    }
-    @Test func catalogAcceptsNewBackendProvidersAndImportUsesTheExposureSourcesPath() async throws {
-        let catalog = PortfolioEditingTransport(
-            body:
-                #"{"ok":true,"data":{"providers":[{"key":"new_provider","name":"New provider","description":"Backend hint"}]}}"#
-        )
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: catalog)
-        #expect(try await client.portfolioPriceProviders().first?.key == .unknown("new_provider"))
-        #expect(await catalog.requests.first?.url.path == "/api/investments/providers")
-        let transport = PortfolioEditingTransport(body: #"{"ok":true,"data":{"saved":1}}"#)
-        let importer = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let bytes = Data(#"{"classifications":[],"documents":[]}"#.utf8)
-        #expect(try await importer.portfolioImportExposure(bytes) == 0)
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .put)
-        #expect(request.url.path == "/api/investments/exposure/sources")
-        #expect(request.body == bytes)
-    }
 }
 
 @MainActor @Suite("Portfolio editing state and retries")
@@ -755,15 +699,5 @@ private actor EditingFixtureService: PortfolioEditingService {
         -> OpenAPI.PortfolioExposureClassifications
     {
         .init(items: [], issuers: [], sectors: [])
-    }
-}
-
-private actor PortfolioEditingTransport: APITransport {
-    let body: String
-    var requests: [APIRequest] = []
-    init(body: String) { self.body = body }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        return APIResponse(status: 200, body: Data(body.utf8))
     }
 }

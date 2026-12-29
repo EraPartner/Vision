@@ -182,18 +182,7 @@ public enum WarmupAdapters: Sendable {
         let toRefresh = all.filter { PricesArea.hasLivePriceRefreshConfig($0) }
         guard !toRefresh.isEmpty else { return }
         let cachedPrices = Dictionary(uniqueKeysWithValues: toRefresh.map { ($0.id, $0.currentPrice ?? 0) })
-        var immediate: [PricesArea.Investment] = []
-        var deferredKinesis: [PricesArea.Investment] = []
-        for investment in toRefresh {
-            // `splitStartupPriceRefresh`: a Kinesis holding with a usable stored price defers.
-            if investment.providerOrManual == "kinesis",  // lint:allow string-literal-compare the Kinesis deferral
-                let stored = investment.currentPrice, Warmup.isValidStoredPrice(.number(stored))
-            {
-                deferredKinesis.append(investment)
-            } else {
-                immediate.append(investment)
-            }
-        }
+        let (immediate, deferredKinesis) = Warmup.splitStartupPriceRefresh(toRefresh)
         if !immediate.isEmpty {
             let now = try await database.run { $0.currentInstant() }
             let prices = await PricesArea.livePricesDetailed(

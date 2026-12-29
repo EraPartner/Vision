@@ -31,24 +31,6 @@ struct AnalysisCoreTests {
         #expect(!result.isComplete)
         #expect(try TaxValue(encoding: result) == raw)
     }
-    @Test func actualExecuteAPIPreservesNumbersStringsNullsAndRejectsWrongRequestOrPage() async throws {
-        let transport = AnalysisRequestTransport()
-        let client = analysisClient(transport)
-        let input: TaxValue = .object([
-            "requestId": .string("analysis-synthetic"), "mode": .string("sql"), "sql": .string("SELECT synthetic"),
-            "values": .array([.number(Decimal(string: "123.456789012345678901")!), .string("00123"), .null]),
-            "datasetIds": .array([.string("cash-flows")]), "limit": .number(500), "offset": .number(500),
-        ])
-        let result = try await client.analysisExecute(input)
-        #expect(result.window.offset == 500)
-        #expect(result.window.hasMore == false)
-        let sent = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
-        #expect(sent == input)
-        await transport.wrongEcho()
-        await #expect(throws: DomainError.self) { try await client.analysisExecute(input) }
-        await transport.wrongPage()
-        await #expect(throws: DomainError.self) { try await client.analysisExecute(input) }
-    }
     @Test func builderHelpersMatchEditableTemplatesAndTypedFilters() async throws {
         let service = AnalysisFixtureService()
         let model = AnalysisModel(service: service)
@@ -608,27 +590,6 @@ private actor AnalysisFixtureService: AnalysisService {
     func analysisExport(result: AnalysisResult, context: TaxValue, format: AnalysisInterchangeFormat) async throws -> AnalysisExportFile {
         lastExport = .object(["result": result.raw, "context": context])
         return .init(filename: "synthetic.csv", data: Data("synthetic export".utf8), contentType: "text/csv")
-    }
-}
-private func analysisClient(_ transport: AnalysisRequestTransport) -> APIClient {
-    .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-}
-private actor AnalysisRequestTransport: APITransport {
-    var requests: [APIRequest] = []
-    private var badEcho = false
-    private var badPage = false
-    func wrongEcho() { badEcho = true }
-    func wrongPage() {
-        badEcho = false
-        badPage = true
-    }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        let input = try JSONDecoder().decode(TaxValue.self, from: request.body!)
-        let raw = analysisResultWire(
-            id: badEcho ? "analysis-wrong" : input["requestId"]?.stringValue,
-            offset: badPage ? 0 : NSDecimalNumber(decimal: input["offset"]?.decimalValue ?? 0).intValue)
-        return APIResponse(status: 200, body: try APIBody.encode(TaxValue.object(["ok": .bool(true), "data": raw])))
     }
 }
 

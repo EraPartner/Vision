@@ -66,11 +66,7 @@ public struct PortfolioImportReviewView: View, Sendable {
     }
     private func load() async {
         guard case .native(.portfolioImportReview(let batchId)) = shell.detail else { return }
-        if let id = NativeNavigationIdentifier(batchId.rawValue).positiveInteger(upTo: 9_007_199_254_740_991) {
-            await model.load(batchId: PortfolioImportBatchNumericID(id))
-        } else {
-            await model.load(rawBatchId: batchId.rawValue)
-        }
+        await model.load(rawBatchId: batchId.rawValue)
     }
     private var routingUnavailable: Bool {
         model.requiresAccountRepair && !model.brokerAccounts.contains { $0.id == model.selectedRepairBrokerId }

@@ -25,8 +25,10 @@ the lint also build in a Linux Swift 6.2 container; report such a run as Linux, 
   `try?`, `default:` over an enum, a comparison with a word (`== "income"`), a `Task` nobody keeps,
   `NSLock`, `AnyView`, text keys as strings, declarations nothing uses, fixed waits in tests, a public
   type that does not state whether it is `Sendable`, and more. `LintRules.swift` is the full list.
-- **Ratchet lint rules** (the total may only fall): none now (ADR-303). `lint-baseline.txt` is empty.
-- **Tests:** the ThreadSanitizer job runs every non-UI test.
+- **Ratchet lint rules** (the total may only fall): the three on tests in "Tests" below. `lint-baseline.txt`
+  holds their counts.
+- **Tests:** the ThreadSanitizer job runs every non-UI test. The test code stays within 35 lines per
+  100 lines of app code (`testLinesPer100AppLines` in `RepositoryChecks.swift`).
 
 Fix the code before you reach for an exception. When the rule is wrong for one line, write
 `// lint:allow <rule> <reason>` there, with a reason that a reader can check. Remove it when the
@@ -56,11 +58,51 @@ get a change through, and never disable a test to get CI green. A ratchet rule g
 - **Text.** Every string is in both `Resources/Strings/en.json` and `nl.json`, looked up by `NativeTextKey`,
   or by `NativeTextFamily` when a value chooses the text. A text can be in use while its key is nowhere.
   A message the backend writes stays English in the code and has its Dutch text in `authored.nl.json`.
-- **Tests.** A bug fix has a test that fails without it. Test behaviour through the public boundary,
-  not private structure. Wait for a condition (`becomesTrue`, `polled`), not for a time.
+- **Tests.** See the next section.
 - **Parity files.** When a fix makes a recorded answer in `parity/` wrong, change the answer and add
   `"swift_divergence": "<why>"` to that step.
 - **Dependencies.** The app has none. Adding one needs an ADR and the owner's approval.
+
+## Tests
+
+Keep the suite small and every test worth its upkeep (ADR-307). A test belongs in it when all four hold:
+
+1. It names a failure that the user or their data would notice.
+2. It fails when that behaviour breaks, and passes when only the code inside is rewritten.
+3. Nothing else catches the failure: no other test, not the compiler, not the lint.
+4. It is quick and gives the same answer every time. Wait for a condition (`becomesTrue`, `polled`), not
+   for a time.
+
+**Where to test.** Take the first row that can show the failure.
+
+| What can break | Test |
+| --- | --- |
+| Money, tax, dates, parsers, formats | The public function, one table of cases |
+| A rule or a write in the backend | The service operation on a real SQLite file |
+| A backup, a migration, a file format | Real files, there and back |
+| A decision of a screen: a late answer, a failed save, unsaved edits, undo | The screen model on a typed fake of its service |
+| What only drawing can break: clipping, printing, contrast, accessibility | The view, with a check on what it shows |
+
+**How many.** A bug fix has one test, seen to fail without the fix. A feature has one test per rule it
+adds and one per failure the user can meet. First look for the test that covers the area and add a row
+or a check to it. A test goes in the file of its feature, never in a new file for a report, a review or a
+pull request.
+
+**Do not write**
+
+- a test that repeats the code: a copied constant, a list or a count of what the code declares, a call
+  that only passes through;
+- a counter, a wait or an accessor in the app for a test (`test-only-declaration`), or a check on how often
+  something ran, unless the repeated work was itself the reported bug;
+- a test through the request client (`request-client-test`): the app sends no requests (ADR-289);
+- a check that a view has some size (`empty-layout-check`);
+- a new recorded answer in `parity/`: the old app is archived, so new behaviour gets an ordinary test.
+
+**Removing.** When a better test covers the same failure, delete the weaker one in the same change and give
+the reason in the pull request. Do not delete the only check of a real behaviour, and do not change an
+expected amount to match the output (ADR-215). Ask the owner before a clean-up that removes many tests.
+At the size limit, merge or replace weaker tests first. Raise the limit only with a reason in the pull
+request, and lower it after a clean-up.
 
 ## Adding a rule
 

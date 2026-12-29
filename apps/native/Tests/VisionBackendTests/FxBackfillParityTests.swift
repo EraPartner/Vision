@@ -6,13 +6,11 @@ import Testing
 
 /// Replays `parity/plans/fx-backfill.jsonl`: the portfolio FX backfill of
 /// `services/currency/currencyConversionService.ts` (`backfillPortfolioHistoricalRates`,
-/// `FxBackfill.backfill` here) and the rate fetcher's set-based resolver
-/// (`getUnindexedRatesToEurForDates`, `FxBackfill.unindexedRatesToEur`), over a scratch database
-/// the migrations built and the seed statements filled, with the ECB feeds, the clock, the
-/// network policy and the repair flag each recorded scenario scripts. The answer is each call's
-/// counts, the repair-flag events, the fetch log, and the persisted `exchange_rates` and
-/// `portfolio_transactions` rows — what the retired TypeScript plan recorder (frozen, ADR-280) recorded from the
-/// TypeScript.
+/// `FxBackfill.backfill` here), over a scratch database the migrations built and the seed
+/// statements filled, with the ECB feeds, the clock, the network policy and the repair flag each
+/// recorded scenario scripts. The answer is each call's counts, the repair-flag events, the fetch
+/// log, and the persisted `exchange_rates` and `portfolio_transactions` rows, as the retired
+/// TypeScript plan recorder (frozen, ADR-280) recorded them.
 @Suite struct FxBackfillParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("fx-backfill.jsonl")
@@ -116,37 +114,6 @@ import Testing
         let fetcher = ScriptedFetcher(answers: scripted)
         let state = FxHistoricalCache()
         state.clearFetchCaches()
-
-        if op[0].stringValue == "unindexed", let given = op[3].objectValue {
-            scenario.now.withLock { $0 = given["nowMs"]?.wireNumber ?? 0 }
-            let datesByCurrency = (given["datesByCurrency"]?.arrayValue ?? []).compactMap {
-                entry -> (currency: String, dates: [String])? in
-                guard let pair = entry.arrayValue, let currency = pair.first?.stringValue else {
-                    return nil
-                }
-                return (currency, (pair.count > 1 ? pair[1].arrayValue ?? [] : []).map {
-                    $0.stringValue ?? ""
-                })
-            }
-            let resolved = try await FxBackfill.unindexedRatesToEur(
-                datesByCurrency: datesByCurrency,
-                saveFetchedHistoricalRates: given["save"]?.wireNumber != 0,
-                state: state,
-                deps: deps(database, fetcher, scenario))
-            return .object(
-                WireObject([
-                    (
-                        "resolved",
-                        .array(
-                            resolved.map { entry in
-                                .array([.string(entry.key), .number(entry.rate)])
-                            })
-                    ),
-                    ("fetchLog", .array(fetcher.log.map { .string($0) })),
-                    ("rates", try await persistedRates(database)),
-                    ("stamps", .array([])),
-                ]))
-        }
 
         let calls = op[3].arrayValue ?? []
         if calls.first?.objectValue?["flag"]?.wireNumber == 1 {

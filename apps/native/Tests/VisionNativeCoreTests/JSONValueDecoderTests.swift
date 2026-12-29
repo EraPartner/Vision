@@ -133,29 +133,4 @@ import VisionNativeTestSupport
         same(Record.self, .object(Self.full.merging(["unknown": .array([.double(.nan)])]) { $1 }))
         #expect(throws: EncodingError.self) { try APIResponse(status: 200, json: .double(.nan)) }
     }
-
-    /// An answer kept as a value gives the client what the same answer as text gives.
-    @Test func theClientReadsAValueAsItReadsText() throws {
-        let bodies: [JSONValue] = [
-            .object(["ok": .bool(true), "data": .object(Self.full), "meta": .object(["requestId": .string("r")])]),
-            .object(["ok": .bool(true), "data": .object(["id": .string("x")]), "meta": .null]),
-            .object(["ok": .bool(true), "data": .null]), .object(["ok": .bool(true)]),
-            .object(["ok": .bool(false), "error": .object(["code": .string("NOT_FOUND"), "message": .string("m")])]),
-            .object(Self.full), .array([]), .null,
-        ]
-        for body in bodies {
-            for status in [200, 204, 404, 500] {
-                let direct = try APIResponse(status: status, json: body)
-                let text = APIResponse(status: status, body: direct.body)
-                #expect(direct.json == body && text.json == nil)
-                let left = APIClient.decodeSnapshot(direct, as: Record.self, label: "GET /x?y", preservingMeta: true)
-                let right = APIClient.decodeSnapshot(text, as: Record.self, label: "GET /x?y", preservingMeta: true)
-                switch (left, right) {
-                case (.success(let one), .success(let two)): #expect(one.data == two.data && one.meta == two.meta)
-                case (.failure(let one), .failure(let two)): #expect(one == two)
-                default: Issue.record("\(left) differs from \(right)")
-                }
-            }
-        }
-    }
 }

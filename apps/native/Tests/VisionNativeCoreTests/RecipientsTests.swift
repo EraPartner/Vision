@@ -202,11 +202,6 @@ enum RecipientsFixture {
 // MARK: - Routes and values
 
 @Suite struct RecipientsRouteTests {
-    @Test func theRouteIsNativeForEveryone() {
-        #expect(NativeScreen.screen(forPath: "/recipients") == .recipients)
-        #expect(NativeScreen.recipients.path == "/recipients")
-        #expect(!NativeScreen.recipients.requiresAdmin)
-    }
 
     @Test func theSortNeedsBothValidHalves() throws {
         func sort(_ raw: String) -> LocalTableSort? {

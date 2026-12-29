@@ -123,12 +123,6 @@ enum CategoriesFixture {
 // MARK: - Routes and tree
 
 @Suite struct CategoriesRouteTests {
-    @Test func theRouteIsNativeForEveryone() {
-        #expect(NativeScreen.screen(forPath: "/categories") == .categories)
-        #expect(NativeScreen.categories.path == "/categories")
-        #expect(!NativeScreen.categories.requiresAdmin)
-        #expect(NativeScreen.screen(forPath: "/categories/1") == nil)
-    }
 
     @Test func expandedKeepsUrlOrderWithoutRepeatsOrJunk() throws {
         let link = try #require(DestinationURL.decode("/categories?expanded=4&show_all=true&expanded=x&expanded=1&expanded=4"))

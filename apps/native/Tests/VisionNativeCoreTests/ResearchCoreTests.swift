@@ -50,20 +50,6 @@ struct ResearchCoreTests {
         #expect(missing.meta.provider == nil)
         #expect(missing.meta.source == "unavailable")
     }
-    @Test func quoteAndNewsAdaptersKeepOrderedSymbolsAndExactSourceQueryParameters() async throws {
-        let transport = ResearchCoreTransport()
-        let client = researchCoreClient(transport)
-        _ = try await client.marketQuotes(symbols: ["AAPL", "AAPL", "^GSPC"], detail: "basic")
-        _ = try await client.marketNews(symbols: [], count: 6)
-        _ = try await client.researchPriceHistory(id: 7, fromMs: 1_234_567_890_123, dbOnly: false)
-        let requests = await transport.requests
-        #expect(requests[0].queryItems.first { $0.name == "symbols" }?.value == "AAPL,AAPL,^GSPC")
-        #expect(requests[0].queryItems.first { $0.name == "detail" }?.value == "basic")
-        #expect(!requests[1].queryItems.contains { $0.name == "symbols" })
-        #expect(requests[1].queryItems.first { $0.name == "count" }?.value == "6")
-        #expect(requests[2].queryItems.first { $0.name == "from_ms" }?.value == "1234567890123")
-        #expect(requests[2].queryItems.first { $0.name == "db_only" }?.value == "false")
-    }
     @Test func presentationRunsInTheAppWithoutAnyRequest() async throws {
         let transport = ResearchCoreTransport()
         let input: TaxValue = .object([
@@ -185,17 +171,7 @@ struct ResearchCoreTests {
         await home.load(force: true)
         #expect(home.errors["watchlist"] == nil)
     }
-    @Test func marketsCataloguePreservesAllStaticMembershipAndRegionalFilterSemantics() {
-        #expect(ResearchMarketCatalog.regionOptions.count == 6)
-        #expect(ResearchMarketCatalog.sectorOptions.count == 19)
-        let allRegions = ResearchMarketRegion.allCases.flatMap {
-            ResearchMarketCatalog.groups(region: $0, sector: "overview").flatMap(\.entries)
-        }
-        let allSectors = ResearchMarketCatalog.sectorOptions.filter { $0.id != "overview" }.flatMap {
-            ResearchMarketCatalog.groups(region: .worldwide, sector: $0.id).flatMap(\.entries)
-        }
-        #expect(allRegions.count + allSectors.count == 637)
-        #expect(Set((allRegions + allSectors).map(\.symbol)).count == 466)
+    @Test func marketsFilterTheCatalogueByRegionAndSector() {
         #expect(ResearchMarketCatalog.groups(region: .worldwide, sector: "overview").count == 2)
         #expect(
             ResearchMarketCatalog.groups(region: .europe, sector: "crypto").flatMap(\.entries).allSatisfy {

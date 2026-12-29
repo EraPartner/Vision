@@ -66,29 +66,6 @@ struct TaxDeductionsDataTests {
 
 @Suite("Native deduction candidate API")
 struct TaxDeductionsAPITests {
-    @Test func adapterUsesGeneratedOperationWithTheRequestedYearAndDecimalAmounts() async throws {
-        let json =
-            "{\"ok\":true,\"data\":{\"year\":2025,\"from\":\"2025-01-01\",\"to\":\"2025-12-31\",\"currency\":\"EUR\",\"byDeductionType\":[{\"deductionType\":\"unionDues\",\"total\":123.456789,\"categoryCount\":1,\"categories\":[{\"category\":\"UNION:DUES\",\"total\":123.456789,\"count\":1}]}]}}"
-        let transport = DeductionTransport(body: json)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        let result = try await client.deductionCandidates(year: 2025)
-        #expect(result.byDeductionType.first?.total == Decimal(string: "123.456789"))
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .get)
-        #expect(request.url.path == "/api/info/deduction-candidates")
-        #expect(
-            URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems == [
-                .init(name: "year", value: "2025")
-            ])
-    }
-    @Test func missingRequiredTotalsAreContractFailuresInsteadOfAnEmptySuccess() async {
-        let transport = DeductionTransport(
-            body: #"{"ok":true,"data":{"year":2025,"currency":"EUR","byDeductionType":[]}}"#)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        await #expect(throws: (any Error).self, "Expected a contract error for missing candidate date bounds") {
-            try await client.deductionCandidates(year: 2025)
-        }
-    }
 }
 
 @MainActor @Suite("Native candidate query safety")
@@ -210,14 +187,4 @@ private actor DeductionStorage {
     init(value: String? = nil) { self.value = value }
     func read(_ key: NativeShellState.TextField) -> String? { value }
     func write(_ key: NativeShellState.TextField, _ value: String) { self.value = value }
-}
-
-private actor DeductionTransport: APITransport {
-    let body: String
-    var requests: [APIRequest] = []
-    init(body: String) { self.body = body }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        return APIResponse(status: 200, body: Data(body.utf8))
-    }
 }

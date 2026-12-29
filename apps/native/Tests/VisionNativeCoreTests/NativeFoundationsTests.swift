@@ -15,10 +15,24 @@ import Testing
                 == NativeAppSettings(
                     dateFormat: .dayMonthYearDot, numberFormat: .in, showDecimalPlaces: 0, adminMode: true,
                     colorblindGainLoss: true))
+        let mixed = NativeAppSettings.migrate(
+            .object([
+                "dateFormat": .string("YYYY-MM-DD"), "showDecimalPlaces": .int(42), "adminMode": .bool(true),
+                "colorblindGainLoss": .string("yes"),
+            ]))
+        #expect(mixed == NativeAppSettings(dateFormat: .isoDate, adminMode: true))
         let invalid = NativeAppSettings.migrate(.object(["dateFormat": .string("YY"), "numberFormat": .int(1)]))
         #expect(invalid == .defaults)
         #expect(NativeAppSettings.migrate(.string("nope")) == .defaults)
         #expect(NativeAppSettings.migrate(nil) == .defaults)
+    }
+
+    @Test func modelDefaultsRetainTheDistinctWebMigrationRules() {
+        let raw = NativeAppSettings.migrate(.object(["aiDefaultModel": .string("")]))
+        #expect(raw.aiDefaultModel == "")
+        let invalid = NativeAppSettings.migrate(.object(["aiDefaultModel": .int(123)]))
+        #expect(invalid.aiDefaultModel == nil)
+        #expect(NativeAppSettings.defaults.aiDefaultModel == nil)
     }
 
     @Test func assetLogosStayOffUntilTheUserTurnsThemOn() {

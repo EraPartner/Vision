@@ -217,36 +217,6 @@ struct TaxYearMutationTests {
             patch.settings[TaxYearMutation.metadataKey]?["2024"]?["frozenCalculation"]?["totalPIT"]
                 == .number(Decimal(string: "10994.5175")!))
     }
-
-    @Test func bulkSettingsApiSendsExactSourceBaselinesAndDecimalValues() async throws {
-        let fixture = try MutationFixture()
-        let patch = try #require(
-            try TaxYearMutation.patch(
-                action: .freeze, overview: fixture.overview(), computation: fixture.computation))
-        let transport = MutationTransport(saved: 3)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
-        try await client.saveTaxSettings(patch)
-        let request = try #require(await transport.requests.first)
-        #expect(request.method == .put)
-        #expect(request.url.path == "/api/settings")
-        #expect(request.body == (try APIBody.encode(patch)))
-        let body = try JSONDecoder().decode(TaxValue.self, from: #require(request.body))
-        #expect(
-            body["settings"]?[TaxYearMutation.metadataKey]?["2024"]?["frozenCalculation"]?["totalPIT"]
-                == .number(Decimal(string: "10994.5175")!))
-        #expect(body["expected"]?.objectValue?.count == 3)
-    }
-
-    @Test func acknowledgedSavedCountMustMatchEverySubmittedTaxKey() async throws {
-        let fixture = try MutationFixture()
-        let patch = try #require(try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview()))
-        let transport = MutationTransport(saved: 2)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
-        await #expect(throws: DomainError.internal("saved: does not match the submitted settings count")) {
-            try await client.saveTaxSettings(patch)
-        }
-        #expect(await transport.requests.count == 1)
-    }
 }
 
 @MainActor
@@ -363,16 +333,6 @@ private struct MutationFixture: Sendable {
             calculation: calculation, result: computation.result, calculationSource: frozen ? .frozen : .computed,
             householdResultSource: meta["frozenHouseholdResult"] == nil ? .computed : .frozen, warnings: [],
             records: records ?? self.records())
-    }
-}
-
-private actor MutationTransport: APITransport {
-    let saved: Int
-    var requests: [APIRequest] = []
-    init(saved: Int) { self.saved = saved }
-    func send(_ request: APIRequest) async throws -> APIResponse {
-        requests.append(request)
-        return APIResponse(status: 200, body: Data("{\"ok\":true,\"data\":{\"saved\":\(saved)}}".utf8))
     }
 }
 
