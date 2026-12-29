@@ -22,7 +22,7 @@ jobs:
   analyze:
     name: Analyze (swift)
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       contents: read
       security-events: write
@@ -56,11 +56,14 @@ jobs:
           queries: security-extended
 
       # Under the tracer Xcode does not find the Metal toolchain; CodeQL reads no shaders.
+      # ARCHS: the app's own setting does not reach its Swift packages, which Xcode would also
+      # compile, and CodeQL extract, for Intel. One job at a time: one extractor of the SwiftUI
+      # screens can use more than half of the runner's 7 GB, and several at once end the runner.
       - name: Build the app (Debug, unsigned)
         run: |
           log="$RUNNER_TEMP/build.log"
           xcodebuild -quiet -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal" build > "$log" 2>&1 || {
+            -jobs 1 -configuration Debug ARCHS=arm64 CODE_SIGNING_ALLOWED=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal" build > "$log" 2>&1 || {
             grep -E '(error|fatal error): ' "$log" | sort -u | head -50 || true
             tail -40 "$log" | cut -c1-400
             exit 1
