@@ -225,11 +225,6 @@ enum HouseholdTax {
             let contributions =
                 HouseholdActivityKind.selfEmployedContribution.contains(activity.kind)
                 ? TaxMath.max(activity.socialContributionsPaid ?? 0, 0) : 0
-            if activity.kind == .director, (activity.socialContributionsPaid ?? 0) > 0 {
-                issues.append(
-                    HouseholdTaxIssue(
-                        "director_contributions_not_deducted", .needsSource, partner: partner.id, activity: activity.id))
-            }
             income.grossIncome += gross
             income.employeeSocialSecurity += socialSecurity
             grossAfter[activity.id] = TaxMath.max(gross - TaxMath.max(socialSecurity, 0) - contributions, 0)
@@ -270,12 +265,6 @@ enum HouseholdTax {
             }
         }
         let categories = income.categories
-        if categories.contains(where: { $0.category == .remuneration }),
-            categories.contains(where: { $0.category == .profits })
-        {
-            issues.append(
-                HouseholdTaxIssue("forfait_category_aggregation_unverified", .needsSource, partner: partner.id))
-        }
         if TaxMath.orZero(partner.unionDues) > 0,
             !categories.contains(where: { $0.category == .remuneration && $0.method == .actual }),
             categories.contains(where: { $0.method == .actual })
@@ -284,9 +273,6 @@ enum HouseholdTax {
         }
         let kinds = Set(income.activities.map(\.kind))
         income.csssSubject = !kinds.isDisjoint(with: HouseholdActivityKind.contributionSubject)
-        if income.csssSubject, !kinds.isDisjoint(with: HouseholdActivityKind.otherProfessionalKinds) {
-            issues.append(HouseholdTaxIssue("csss_mixed_activity_base_unverified", .needsSource, partner: partner.id))
-        }
         income.netProfessionalIncome = netAmountIncome > 0 ? categoryNetTotal + netAmountIncome : categoryNetTotal
         income.otherTaxableIncome = TaxMath.amount(partner.otherTaxableIncome)
         income.pensionIncome = TaxMath.sum(income.activities.filter { $0.kind == .pension }, \.netProfessionalIncome)
@@ -363,8 +349,8 @@ enum HouseholdTax {
         var exemptionBenefits: [Double] = []
         var pitAfterExemption: [Double] = []
         var issues: [HouseholdTaxIssue] = []
-        var supplementTotalChildren = 0.0
-        var unusedExemption = 0.0
+        /// Each partner's refundable credit for dependent children (art. 134 §3 and §4, 6°).
+        var childCredits: [Double] = []
         var pensionReductions: [Double] = []
         var donations: [Double] = []
         var donationCeilingReadingsDiffer = false
@@ -378,11 +364,51 @@ enum HouseholdTax {
         if !joint || incomes.count != 2 { return (own, false) }
         let pooled = PersonalIncomeTax.donationReduction(
             TaxMath.sum(gifts) { $0 }, TaxMath.sum(incomes, \.netIncome), table)
+        return (proRata(pooled, taxables), (pooled - TaxMath.sum(own) { $0 }).magnitude > 0.005)
+    }
+
+    /// A joint reduction split over the spouses by the income taxed under art. 130.
+    private static func proRata(_ pooled: Double, _ taxables: [Double]) -> [Double] {
         let taxed = TaxMath.sum(taxables) { $0 }
-        let donations = taxables.indices.map { index in
+        return taxables.indices.map { index in
             taxed > 0 ? (pooled * taxables[index]) / taxed : index == 0 ? pooled : 0
         }
-        return (donations, (pooled - TaxMath.sum(own) { $0 }).magnitude > 0.005)
+    }
+
+    /// Each partner's reductions in a step. A joint assessment splits gifts, childcare and domestic
+    /// staff by taxed income (WIB 92 arts 145/33 to 145/35); the rest stays with the payer.
+    private static func stepReductions(
+        _ own: [TaxReductionBreakdown], _ step: Step, joint: Bool
+    ) -> [TaxReductionBreakdown] {
+        var result = own
+        if joint, own.count == 2 {
+            let childcare = proRata(TaxMath.sum(own, \.childcare), step.taxables)
+            let domesticHelp = proRata(TaxMath.sum(own, \.domesticHelp), step.taxables)
+            for index in own.indices {
+                result[index].childcare = childcare[index]
+                result[index].domesticHelp = domesticHelp[index]
+                result[index].total +=
+                    childcare[index] + domesticHelp[index] - own[index].childcare - own[index].domesticHelp
+            }
+        }
+        for index in own.indices {
+            result[index].total = result[index].total - own[index].donations + step.donations[index]
+            result[index].donations = step.donations[index]
+        }
+        return result
+    }
+
+    /// The reductions one partner's tax can take (WIB 92 art. 178/1, special finance law art. 5/2):
+    /// the reduction for pensions comes off the whole tax, the others off what the autonomy factor
+    /// leaves of the rest, state and regional tax together.
+    private static func charge(
+        _ others: Double, pension: Double, tax: Double, autonomyFactor: Double
+    ) -> (applied: Double, taxLeft: Double) {
+        let first = TaxMath.min(pension, tax)
+        if others <= 0 { return (first, (tax - first) * autonomyFactor) }
+        let room = tax - (tax - first) * (1 - autonomyFactor)
+        let applied = TaxMath.min(first + others, room)
+        return (applied, room - applied)
     }
 
     private static func pensionFigures(
@@ -421,13 +447,16 @@ enum HouseholdTax {
     }
 
     private static func taxStep(
-        _ household: TaxHousehold, _ incomes: [Income], _ mode: AssessmentDecision.Mode,
-        _ transfer: MaritalQuotient.Transfer?, _ table: BelgianTaxTable
+        _ household: TaxHousehold, _ incomes: [Income], _ decision: AssessmentDecision,
+        _ transfer: MaritalQuotient.Transfer?, supplementsToLowerIncome: Bool, _ table: BelgianTaxTable
     ) -> Step {
+        let mode = decision.mode
+        // lint:allow string-literal-compare the assessment reason as `HouseholdAssessment` spells it
+        let treatyExempt = decision.reason == "treaty_exempt_income"
         var step = Step(taxables: taxableIncomes(incomes, joint: mode == .joint, transfer))
         let childcareDeducted = incomes.contains { PersonalIncomeTax.isChildcareDeducted($0.partner.reductions) }
         let allocated = HouseholdExemptions.allocate(
-            mode: mode,
+            mode: mode, treatyExempt: treatyExempt, supplementsToLowerIncome: supplementsToLowerIncome,
             partners: incomes.indices.map { index in
                 HouseholdExemptions.Partner(
                     id: incomes[index].partner.id, isDisabled: incomes[index].partner.isDisabled,
@@ -445,6 +474,14 @@ enum HouseholdTax {
             step.allocations.append(allocation)
             step.exemptionBenefits.append(benefit)
             step.pitAfterExemption.append(tax)
+            let childPart = allocated.childParts[incomes[index].partner.id] ?? 0
+            let exemptWithoutProgression = (incomes[index].partner.treatyExemptProfessionalIncome ?? 0) > 0
+            step.childCredits.append(
+                treatyExempt || (mode != .joint && exemptWithoutProgression)
+                    ? 0
+                    : HouseholdExemptions.childCredit(
+                        otherExemption: allocation.total - childPart, childSupplements: childPart,
+                        taxableIncome: taxable, incomeTax: bracket.total, table.exemptionBrackets))
             step.pensionReductions.append(
                 PersonalIncomeTax.pensionReduction(
                     pensionIncome: pension.pensionIncome[index], netIncome: pension.netIncome[index],
@@ -453,8 +490,11 @@ enum HouseholdTax {
         }
         let gifts = donationReductions(incomes, joint: mode == .joint, step.taxables, table)
         step.issues = allocated.issues
-        step.supplementTotalChildren = allocated.supplements.children + allocated.supplements.childUnder3
-        step.unusedExemption = allocated.unusedExemption
+        let childCredit = TaxMath.sum(step.childCredits) { $0 }
+        let childCreditCap = allocated.supplements.childCount * table.refundableChildCreditCapPerChild
+        if childCredit > childCreditCap {
+            step.childCredits = step.childCredits.map { childCreditCap * ($0 / childCredit) }
+        }
         step.donations = gifts.donations
         step.donationCeilingReadingsDiffer = gifts.readingsDiffer
         return step
@@ -485,32 +525,46 @@ enum HouseholdTax {
         issues += ownHomeBase.issues
         let autonomyFactor = table.regionalAutonomyFactor[household.region] ?? 1
         let surcharge = household.communalSurchargePercent
-        let partnerReductions = incomes.map {
+        // The payments as split before the tax left for them is known: that split needs these reductions.
+        let ownReductions = incomes.map {
             PersonalIncomeTax.reductions(
                 $0.partner.reductions, household.region, donationBaseIncome: $0.netIncome,
-                netProfessionalIncome: $0.netProfessionalIncome, table)
+                netProfessionalIncome: $0.netProfessionalIncome,
+                ownHomeExpenses: PersonalIncomeTax.woonbonusExpenses(
+                    claimed: ownHomeBase.woonbonusPayments[$0.partner.id] ?? 0,
+                    startYear: household.home.mortgageStartYear ?? 0, table),
+                table)
         }
-        let fixedCredits = partnerReductions.map { $0.total - $0.donations }
-        func otherCredits(_ step: Step, _ index: Int) -> Double {
-            fixedCredits[index] + step.donations[index] + step.pensionReductions[index]
+        func charged(_ step: Step, _ index: Int, _ others: Double) -> (applied: Double, taxLeft: Double) {
+            charge(
+                others, pension: step.pensionReductions[index], tax: step.pitAfterExemption[index],
+                autonomyFactor: autonomyFactor)
         }
-        func ownHomeCredits(_ step: Step) -> [HouseholdPartnerID: Double] {
+        func ownHomeCredits(_ step: Step, _ reductions: [TaxReductionBreakdown]) -> [HouseholdPartnerID: Double] {
             var taxRoom: [HouseholdPartnerID: Double] = [:]
             for index in incomes.indices {
-                taxRoom[incomes[index].partner.id] = TaxMath.clampAtZero(
-                    step.pitAfterExemption[index] - otherCredits(step, index))
+                taxRoom[incomes[index].partner.id] = charged(step, index, reductions[index].total).taxLeft
             }
             return ownHome(taxRoom: taxRoom).credits
         }
         func finalTax(_ step: Step) -> Double {
-            let credits = ownHomeCredits(step)
+            let reductions = stepReductions(ownReductions, step, joint: mode == .joint)
+            let credits = ownHomeCredits(step, reductions)
             var total = 0.0
             for index in incomes.indices {
-                let after = step.pitAfterExemption[index]
-                let applied = TaxMath.min(otherCredits(step, index) + (credits[incomes[index].partner.id] ?? 0), after)
-                total += (after - applied) * autonomyFactor * (1 + surcharge / 100)
+                let others = reductions[index].total + (credits[incomes[index].partner.id] ?? 0)
+                total += charged(step, index, others).taxLeft * (1 + surcharge / 100)
             }
             return total
+        }
+        var supplementsToLowerIncome = false
+        func stepFor(_ transfer: MaritalQuotient.Transfer?) -> Step {
+            taxStep(
+                household, incomes, decision, transfer, supplementsToLowerIncome: supplementsToLowerIncome, table)
+        }
+        func transfer(_ quotient: MaritalQuotientResult) -> MaritalQuotient.Transfer? {
+            guard quotient.applied, let from = quotient.fromPartnerID, let to = quotient.toPartnerID else { return nil }
+            return MaritalQuotient.Transfer(from: from, to: to, transfer: quotient.transfer)
         }
         var quotient = MaritalQuotientResult(cap: table.maritalQuotientCap)
         if mode == .joint, incomes.count == 2 {
@@ -520,20 +574,30 @@ enum HouseholdTax {
             }
             let cap = MaritalQuotient.cap(quotientPartners, incomeYear: incomeYear, table)
             issues += cap.issues
-            quotient = MaritalQuotient.compute(
-                quotientPartners[0], quotientPartners[1], rate: table.maritalQuotientRate, cap: cap.cap
-            ) { finalTax(taxStep(household, incomes, mode, $0, table)) }
+            func quotientOf() -> MaritalQuotientResult {
+                MaritalQuotient.compute(
+                    quotientPartners[0], quotientPartners[1], rate: table.maritalQuotientRate, cap: cap.cap
+                ) { finalTax(stepFor($0)) }
+            }
+            quotient = quotientOf()
+            // Art. 134 §4 al. 3: the dependents' supplements go to the lower income when the
+            // couple's tax is lower that way.
+            if TaxMath.amount(household.dependents.children) + TaxMath.amount(household.dependents.otherPersons) > 0 {
+                let usual = finalTax(stepFor(transfer(quotient)))
+                supplementsToLowerIncome = true
+                let other = quotientOf()
+                if finalTax(stepFor(transfer(other))) < usual - 0.005 {
+                    quotient = other
+                } else {
+                    supplementsToLowerIncome = false
+                }
+            }
         }
-        var appliedTransfer: MaritalQuotient.Transfer?
-        if quotient.applied, let from = quotient.fromPartnerID, let to = quotient.toPartnerID {
-            appliedTransfer = MaritalQuotient.Transfer(from: from, to: to, transfer: quotient.transfer)
-        }
-        let step = taxStep(household, incomes, mode, appliedTransfer, table)
+        let appliedTransfer = transfer(quotient)
+        let step = stepFor(appliedTransfer)
         issues += step.issues
-        let credits = ownHomeCredits(step)
-        if step.unusedExemption > 0, step.supplementTotalChildren > 0 {
-            issues.append(HouseholdTaxIssue("refundable_child_credit_not_modelled", .needsSource))
-        }
+        let partnerReductions = stepReductions(ownReductions, step, joint: mode == .joint)
+        let credits = ownHomeCredits(step, partnerReductions)
         if step.donationCeilingReadingsDiffer {
             issues.append(HouseholdTaxIssue("donation_joint_ceiling_unverified", .needsSource))
         }
@@ -557,15 +621,11 @@ enum HouseholdTax {
         var results: [PartnerTaxResult] = incomes.indices.map { index in
             let income = incomes[index]
             let id = income.partner.id
-            var reductions = partnerReductions[index]
-            let donations = step.donations[index]
-            reductions.total = reductions.total - reductions.donations + donations
-            reductions.donations = donations
+            let reductions = partnerReductions[index]
             let ownHomeCredit = credits[id] ?? 0
             let after = step.pitAfterExemption[index]
             let pensionReduction = TaxMath.min(step.pensionReductions[index], after)
-            let reductionsApplied = TaxMath.min(pensionReduction + reductions.total + ownHomeCredit, after)
-            let federal = (after - reductionsApplied) * autonomyFactor
+            let (reductionsApplied, federal) = charged(step, index, reductions.total + ownHomeCredit)
             let communal = federal * (surcharge / 100)
             let investment = PersonalIncomeTax.investmentSide(
                 dividendIncome: income.partner.annualDividendIncome, savingsInterest: income.partner.annualSavingsInterest,
@@ -592,21 +652,25 @@ enum HouseholdTax {
             $0.ownHomeCredit > 0
                 && $0.pensionReduction + $0.reductions.total + $0.ownHomeCredit > $0.pitAfterExemption + 0.005
         }
-        if mode == .joint, results.count == 2,
-            results.contains(where: { $0.reductions.total - $0.reductions.donations > 0 }) || ownHomeCreditLost
-        {
+        if mode == .joint, results.count == 2, ownHomeCreditLost {
             issues.append(HouseholdTaxIssue("joint_reduction_allocation_unverified", .needsSource))
         }
         let contributionNet = taxableIncomes(incomes, joint: mode == .joint, nil)
+        // Alimony lowers the pension left out by its share of the income (circular Ci.RH.331/483.361 no. 17).
+        let excludedPensions = incomes.indices.map { index in
+            let income = incomes[index]
+            return contributionNet[index] < income.netIncome
+                ? income.pensionIncome * contributionNet[index] / income.netIncome : income.pensionIncome
+        }
         let contributionBases = incomes.indices.map {
-            TaxMath.clampAtZero(contributionNet[$0] - incomes[$0].pensionIncome)
+            TaxMath.clampAtZero(contributionNet[$0] - excludedPensions[$0])
         }
         var csss = HouseholdTaxResult.SpecialContribution()
         let anySubject = incomes.contains { $0.csssSubject }
         if mode == .joint, incomes.count == 2 {
             if anySubject {
                 let base = TaxMath.clampAtZero(
-                    TaxMath.sum(contributionNet) { $0 } - TaxMath.sum(incomes, \.pensionIncome))
+                    TaxMath.sum(contributionNet) { $0 } - TaxMath.sum(excludedPensions) { $0 })
                 let total = TaxContributions.specialContribution(base, table.csssTableJoint)
                 let weight = TaxMath.sum(contributionBases) { $0 }
                 csss = HouseholdTaxResult.SpecialContribution(scale: "joint", base: base, total: total)
@@ -647,9 +711,10 @@ enum HouseholdTax {
         totals.totalPIT = totals.federalPITAfterReductions + totals.communalSurcharge
         totals.specialSocialSecurityContribution = csss.total
         totals.propertyTaxEstimate = propertyTax
+        totals.refundableChildCredit = TaxMath.sum(step.childCredits) { $0 }
         totals.totalTaxBurden =
             totals.totalPIT + totals.employeeSocialSecurity + TaxMath.sum(results, \.socialContributionsPaid)
-            + csss.total + propertyTax
+            + csss.total + propertyTax - totals.refundableChildCredit
         totals.netTakeHome = totals.grossIncome - totals.totalTaxBurden
         return HouseholdTaxResult(
             incomeYear: incomeYear, assessment: decision, partners: results, quotient: quotient, csss: csss,

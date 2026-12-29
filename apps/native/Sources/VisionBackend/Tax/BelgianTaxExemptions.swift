@@ -46,8 +46,9 @@ enum HouseholdExemptions {
     /// `AllocateExemptionsResult`.
     struct Result {
         var allocations: [HouseholdPartnerID: ExemptionAllocation]
+        /// Per partner, the part of the total that is child supplements (art. 132 al. 1, 1°-6°).
+        var childParts: [HouseholdPartnerID: Double]
         var supplements: Supplements
-        var unusedExemption: Double
         var issues: [HouseholdTaxIssue]
     }
 
@@ -84,23 +85,41 @@ enum HouseholdExemptions {
         return partners.first
     }
 
-    /// `allocateExemptions(input)`.
+    /// The refundable credit for dependent children of one taxpayer before its cap (WIB 92 art. 134
+    /// §3): the tax on the tax-free sum that the income's own tax cannot absorb, as far as it lies
+    /// on the child supplements. These come last in the sum; the rest counts up to the income.
+    static func childCredit(
+        otherExemption: Double, childSupplements: Double, taxableIncome: Double, incomeTax: Double,
+        _ brackets: [BelgianTaxTable.Bracket]
+    ) -> Double {
+        if childSupplements <= 0 { return 0 }
+        let other = TaxMath.min(otherExemption, TaxMath.max(taxableIncome, 0))
+        let onOther = PersonalIncomeTax.exemptionBenefit(other, brackets)
+        let onSum = PersonalIncomeTax.exemptionBenefit(other + childSupplements, brackets)
+        let credit = TaxMath.min(onSum - incomeTax, onSum - onOther)
+        return credit < 0.005 ? 0 : credit
+    }
+
+    /// `allocateExemptions(input)`. Under a joint assessment the supplements go to the higher
+    /// income, or with `supplementsToLowerIncome` to the lower one (WIB 92 art. 134 §4 al. 3).
     static func allocate(
-        mode: AssessmentDecision.Mode, partners: [Partner], dependents: TaxHousehold.Dependents,
-        childcareDeducted: Bool, _ table: BelgianTaxTable
+        mode: AssessmentDecision.Mode, treatyExempt: Bool = false, supplementsToLowerIncome: Bool = false,
+        partners: [Partner], dependents: TaxHousehold.Dependents, childcareDeducted: Bool, _ table: BelgianTaxTable
     ) -> Result {
         var issues: [HouseholdTaxIssue] = []
         let supplements = supplements(dependents, childcareDeducted: childcareDeducted, table)
         var supplementPartner = claimant(partners.map(\.id), dependents.claimantPartnerID) ?? .a
         let jointPair = mode == .joint && partners.count == 2
         if jointPair {
+            let lower = supplementsToLowerIncome ? 1 : 0
             if partners[0].taxableIncome > partners[1].taxableIncome {
-                supplementPartner = partners[0].id
+                supplementPartner = partners[lower].id
             } else if partners[1].taxableIncome > partners[0].taxableIncome {
-                supplementPartner = partners[1].id
+                supplementPartner = partners[1 - lower].id
             }
         }
-        let coAssessed = partners.count == 2
+        let childSupplements = supplements.children + supplements.childUnder3
+        var childParts: [HouseholdPartnerID: Double] = [:]
         var allocations: [HouseholdPartnerID: ExemptionAllocation] = [:]
         for partner in partners {
             let carries = partner.id == supplementPartner
@@ -109,13 +128,13 @@ enum HouseholdExemptions {
             allocation.dependentSupplements = carries ? supplements.total : 0
             allocation.disability = partner.isDisabled ? table.disabledSupplement : 0
             if partner.isIsolatedParent == true, supplements.childCount > 0 {
-                if !coAssessed, mode == .single {
+                // Art. 133 asks for a taxpayer taxed alone with a dependent child; a partner in the
+                // same home does not matter (circular 2026/C/101 no. 7), treaty-exempt income does.
+                if mode != .joint, !treatyExempt, carries {
                     allocation.isolatedParentSupplement = table.isolatedParentSupplement
                 } else {
                     issues.append(
-                        HouseholdTaxIssue(
-                            "isolated_parent_supplement_not_granted", mode == .joint ? .warning : .needsSource,
-                            partner: partner.id))
+                        HouseholdTaxIssue("isolated_parent_supplement_not_granted", .warning, partner: partner.id))
                 }
             }
             allocation.ownTotal =
@@ -125,24 +144,36 @@ enum HouseholdExemptions {
             allocation.total = allocation.ownTotal
             allocation.applied = TaxMath.min(allocation.ownTotal, TaxMath.max(partner.taxableIncome, 0))
             allocations[partner.id] = allocation
+            childParts[partner.id] = carries ? childSupplements : 0
         }
         if jointPair, var first = allocations[partners[0].id], var second = allocations[partners[1].id] {
             let firstShort = TaxMath.max(partners[0].taxableIncome, 0) < first.ownTotal
             let secondShort = TaxMath.max(partners[1].taxableIncome, 0) < second.ownTotal
-            if firstShort != secondShort {
+            if firstShort || secondShort {
+                /// Art. 134 §4 al. 1: the partner without the supplements gives the whole surplus (4°),
+                /// the one with them no more than the other's income can still take (3°). What the
+                /// latter gives counts as the other parts of the sum first (al. 2, 1°).
                 func transfer(
                     _ giver: Partner, _ giving: inout ExemptionAllocation, _ receiver: Partner,
                     _ receiving: inout ExemptionAllocation
                 ) {
-                    let balance = giving.ownTotal - TaxMath.max(giver.taxableIncome, 0)
+                    var balance = giving.ownTotal - TaxMath.max(giver.taxableIncome, 0)
+                    if giver.id == supplementPartner {
+                        balance = TaxMath.min(
+                            balance, TaxMath.clampAtZero(TaxMath.max(receiver.taxableIncome, 0) - receiving.ownTotal))
+                        let moved = TaxMath.clampAtZero(balance - (giving.ownTotal - childSupplements))
+                        childParts[giver.id] = childSupplements - moved
+                        childParts[receiver.id] = moved
+                    }
+                    if balance <= 0 { return }
                     giving.transferredOut = balance
                     giving.total = giving.ownTotal - balance
-                    giving.applied = TaxMath.min(giving.total, TaxMath.max(giver.taxableIncome, 0))
                     receiving.transferredIn = balance
                     receiving.total = receiving.ownTotal + balance
                     receiving.applied = TaxMath.min(receiving.total, TaxMath.max(receiver.taxableIncome, 0))
                 }
-                if firstShort {
+                // With both short only the partner without the supplements has a surplus to give.
+                if firstShort, !secondShort || partners[1].id == supplementPartner {
                     transfer(partners[0], &first, partners[1], &second)
                 } else {
                     transfer(partners[1], &second, partners[0], &first)
@@ -151,11 +182,7 @@ enum HouseholdExemptions {
                 allocations[partners[1].id] = second
             }
         }
-        var unused = 0.0
-        for partner in partners {
-            if let allocation = allocations[partner.id] { unused += allocation.total - allocation.applied }
-        }
-        return Result(allocations: allocations, supplements: supplements, unusedExemption: unused, issues: issues)
+        return Result(allocations: allocations, childParts: childParts, supplements: supplements, issues: issues)
     }
 }
 

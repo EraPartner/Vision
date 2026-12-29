@@ -157,20 +157,25 @@ enum PersonalIncomeTax {
     }
 
     /// The premiums that count for one partner (WIB 92 art. 145/6): 15% of the first tranche
-    /// of net professional income plus 6% of the rest, at most the cap. Swift only; the
-    /// TypeScript engine applies the cap to every income (tax source audit, finding 3).
-    static func lifeInsuranceLimit(netProfessionalIncome: Double, _ table: BelgianTaxTable) -> Double {
+    /// of net professional income, pensions included (art. 23 §1, 5°), plus 6% of the rest, at
+    /// most the cap, less `ownHomeExpenses`: the loan payments that count for the woonbonus of
+    /// art. 145/37 without its increases. Swift only; the TypeScript engine applies the cap to
+    /// every income (tax source audit, finding 3).
+    static func lifeInsuranceLimit(
+        netProfessionalIncome: Double, ownHomeExpenses: Double = 0, _ table: BelgianTaxTable
+    ) -> Double {
         let income = TaxMath.max(netProfessionalIncome, 0)
         let first = TaxMath.min(income, table.lifeInsuranceFirstTranche)
-        return TaxMath.min(
+        let limit = TaxMath.min(
             first * table.lifeInsuranceFirstRate + (income - first) * table.lifeInsuranceRestRate,
             table.lifeInsuranceCap)
+        return TaxMath.clampAtZero(limit - ownHomeExpenses)
     }
 
     /// `computeTaxReductions(inputs, region, donationBaseIncome, table)`.
     static func reductions(
         _ inputs: TaxHousehold.Reductions, _ region: BelgianRegion, donationBaseIncome: Double,
-        netProfessionalIncome: Double, _ table: BelgianTaxTable
+        netProfessionalIncome: Double, ownHomeExpenses: Double = 0, _ table: BelgianTaxTable
     ) -> TaxReductionBreakdown {
         let pensionCap =
             inputs.alternativePensionScheme ? table.pensionSavingsCapAlternative : table.pensionSavingsCapStandard
@@ -184,7 +189,9 @@ enum PersonalIncomeTax {
             inputs.lifeInsuranceEligible
             ? TaxMath.min(
                 TaxMath.orZero(inputs.lifeInsurancePremiums),
-                lifeInsuranceLimit(netProfessionalIncome: netProfessionalIncome, table)) * table.lifeInsuranceRate
+                lifeInsuranceLimit(
+                    netProfessionalIncome: netProfessionalIncome, ownHomeExpenses: ownHomeExpenses, table))
+                * table.lifeInsuranceRate
             : 0
         result.groupInsurance =
             inputs.employeeGroupInsuranceEligible
@@ -194,9 +201,11 @@ enum PersonalIncomeTax {
         result.childcare =
             inputs.childcareEligible
             ? TaxMath.min(TaxMath.orZero(inputs.childcareCosts), childcareDayCap) * table.childcareRate : 0
+        // Half of the wages counts, up to the cap (WIB 92 art. 145/34 al. 5).
         result.domesticHelp =
             inputs.domesticHelpEligible
-            ? TaxMath.min(TaxMath.orZero(inputs.domesticHelpCosts), table.domesticHelpCap) * table.domesticHelpRate : 0
+            ? TaxMath.min(TaxMath.orZero(inputs.domesticHelpCosts) / 2, table.domesticHelpCap) * table.domesticHelpRate
+            : 0
         result.serviceVouchers = serviceVoucherCredit(inputs, region, table)
         result.total =
             result.pension + result.lifeInsurance + result.groupInsurance + result.donations + result.childcare
@@ -332,6 +341,15 @@ enum PersonalIncomeTax {
             if woonbonusChildCount(inputs) >= 3 { cap += table.flemishWoonbonusExtraChildren }
         }
         return (cap, rate)
+    }
+
+    /// The part of the claimed loan payments that lowers the life insurance limit (WIB 92 art.
+    /// 145/6): up to the art. 145/37 basket without its increases. Loans from 2016 fall under
+    /// art. 145/38/2, which art. 145/6 does not name.
+    static func woonbonusExpenses(claimed: Double, startYear: Double, _ table: BelgianTaxTable) -> Double {
+        if startYear > 2015 { return 0 }
+        return TaxMath.min(
+            claimed, startYear < 2015 ? table.flemishWoonbonusBaseCap : table.flemishWoonbonus2015BaseCap)
     }
 
     /// `ChequeHabitatParts`.

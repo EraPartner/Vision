@@ -33,6 +33,8 @@ struct BelgianTaxCalculation: Sendable {
     /// Only the wire form and the breakdown show it.
     let selfEmployedContributions: Double
     let specialSocialSecurityContribution: Double
+    /// Paid back beyond the tax; only shown when there is one.
+    let refundableChildCredit: Double
     let personalExemptionAmount: Double
     let netIncomeAfterSS: Double
     let professionalExpenses: Double
@@ -123,7 +125,7 @@ struct BelgianTaxCalculation: Sendable {
         let specialSS = result.csss.total
         let propertyTax = result.propertyTaxEstimate
         let totalPIT = Self.totalPIT(result)
-        let burden = totalPIT + employeeSS + contributions + specialSS + propertyTax
+        let burden = totalPIT + employeeSS + contributions + specialSS + propertyTax - result.totals.refundableChildCredit
         let effectiveRate = householdGross > 0 ? (burden / householdGross) * 100 : 0
         var marginalRate = table.brackets[0].rate * 100
         for partner in lines {
@@ -181,6 +183,9 @@ struct BelgianTaxCalculation: Sendable {
         let surcharge = household.communalSurchargePercent
         breakdown.append(Self.row("Communal Surcharge (\(text(surcharge))%)", -communal, rate: surcharge))
         if specialSS > 0 { breakdown.append(Self.row("Special Social Security Contribution", -specialSS)) }
+        if result.totals.refundableChildCredit > 0 {
+            breakdown.append(Self.row("Refundable child tax credit", result.totals.refundableChildCredit))
+        }
         if propertyTax > 0 { breakdown.append(Self.row("Property Tax (estimate)", -propertyTax)) }
         breakdown.append(Self.row("Net Take-Home", netTakeHome))
 
@@ -194,6 +199,7 @@ struct BelgianTaxCalculation: Sendable {
         self.employeeSocialSecurity = employeeSS
         self.selfEmployedContributions = contributions
         self.specialSocialSecurityContribution = specialSS
+        self.refundableChildCredit = result.totals.refundableChildCredit
         self.personalExemptionAmount = TaxMath.sum(lines) { $0.exemption.ownTotal }
         self.netIncomeAfterSS = netAfterSS
         self.professionalExpenses = expenses
@@ -241,7 +247,10 @@ struct BelgianTaxCalculation: Sendable {
             spouseProfessionalIncome: try ScreenValue.decimal(spouseProfessionalIncome),
             householdGrossIncome: try ScreenValue.decimal(householdGrossIncome),
             employeeSocialSecurity: try ScreenValue.decimal(employeeSocialSecurity),
+            selfEmployedContributions: selfEmployedContributions > 0
+                ? try ScreenValue.decimal(selfEmployedContributions) : nil,
             specialSocialSecurityContribution: try ScreenValue.decimal(specialSocialSecurityContribution),
+            refundableChildCredit: refundableChildCredit > 0 ? try ScreenValue.decimal(refundableChildCredit) : nil,
             personalExemptionAmount: try ScreenValue.decimal(personalExemptionAmount),
             netIncomeAfterSS: try ScreenValue.decimal(netIncomeAfterSS),
             professionalExpenses: try ScreenValue.decimal(professionalExpenses),
@@ -286,6 +295,7 @@ struct BelgianTaxCalculation: Sendable {
                 selfEmployedContributions > 0 ? number(selfEmployedContributions) : nil
             ),
             ("specialSocialSecurityContribution", number(specialSocialSecurityContribution)),
+            ("refundableChildCredit", refundableChildCredit > 0 ? number(refundableChildCredit) : nil),
             ("personalExemptionAmount", number(personalExemptionAmount)),
             ("netIncomeAfterSS", number(netIncomeAfterSS)),
             ("professionalExpenses", number(professionalExpenses)),

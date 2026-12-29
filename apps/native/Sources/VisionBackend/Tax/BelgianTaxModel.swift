@@ -92,13 +92,13 @@ struct HouseholdActivityKind: RawRepresentable, Hashable, Sendable {
     static let otherProfessional = HouseholdActivityKind(rawValue: "other_professional")
     static let netProfessionalAmount = HouseholdActivityKind(rawValue: "net_professional_amount")
 
-    /// Kinds whose personal social contributions come off the gross before the forfait.
-    static let selfEmployedContribution: Set<HouseholdActivityKind> = [.selfEmployedProfits, .selfEmployedFees, .helpingSpouse]
+    /// Kinds whose personal social contributions come off the gross before the forfait
+    /// (WIB 92 arts 51 al. 1 and 52, 7°; Com.IB 92 art. 52 names directors too).
+    static let selfEmployedContribution: Set<HouseholdActivityKind> = [
+        .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
+    ]
     /// Kinds subject to the special social security contribution.
     static let contributionSubject: Set<HouseholdActivityKind> = [.employee, .civilServant]
-    static let otherProfessionalKinds: Set<HouseholdActivityKind> = [
-        .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse, .otherProfessional,
-    ]
 
     /// `forfaitCategoryOf(kind)`.
     var forfaitCategory: ForfaitCategory {

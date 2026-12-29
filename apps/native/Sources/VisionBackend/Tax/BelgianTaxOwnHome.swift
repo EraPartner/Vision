@@ -13,6 +13,8 @@ enum HouseholdOwnHome {
         var regime: MortgageCreditRegime
         var borrowers: [HouseholdPartnerID]
         var credits: [HouseholdPartnerID: Double]
+        /// The loan payments each partner claims under the Flemish woonbonus.
+        var woonbonusPayments: [HouseholdPartnerID: Double] = [:]
         var issues: [HouseholdTaxIssue]
     }
 
@@ -116,10 +118,14 @@ enum HouseholdOwnHome {
         for partner in partners { credits[partner.id] = 0 }
         func borrower(_ id: HouseholdPartnerID) -> Partner? { partners.first { $0.id == id } }
         guard let shareB else {
+            var woonbonusPayments: [HouseholdPartnerID: Double] = [:]
             if let id = borrowers.first, let partner = borrower(id) {
                 credits[id] = PersonalIncomeTax.ownHomeCredit(inputs(id), table, regime, taxpayer(partner))
+                if regime == .flemishWoonbonus { woonbonusPayments[id] = PersonalIncomeTax.mortgagePayments(home) }
             }
-            return Allocation(regime: regime, borrowers: borrowers, credits: credits, issues: issues)
+            return Allocation(
+                regime: regime, borrowers: borrowers, credits: credits, woonbonusPayments: woonbonusPayments,
+                issues: issues)
         }
         guard regime != .none, let partnerA = borrower(.a), let partnerB = borrower(.b) else {
             return Allocation(regime: regime, borrowers: borrowers, credits: credits, issues: issues)
@@ -143,7 +149,9 @@ enum HouseholdOwnHome {
             }
             credits[.a] = claimed[0] * baskets[0].rate
             credits[.b] = claimed[1] * baskets[1].rate
-            return Allocation(regime: regime, borrowers: borrowers, credits: credits, issues: issues)
+            return Allocation(
+                regime: regime, borrowers: borrowers, credits: credits,
+                woonbonusPayments: [.a: claimed[0], .b: claimed[1]], issues: issues)
         }
         let parts = [
             PersonalIncomeTax.chequeHabitatParts(inputs(.a), table, taxpayer(partnerA)),
