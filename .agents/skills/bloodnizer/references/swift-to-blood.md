@@ -166,8 +166,9 @@ Stays in Swift, with Vision's network policy.
 
 ### crypto
 
-Stays in Swift with CryptoKit. Blood calls its own encryption and TLS unaudited. For real use its README names
-`crypto.awslc`, a wrapper around the audited AWS-LC library; the wrapper itself is not audited. Backups have to stay
+Stays in Swift with CryptoKit. The README of 0.0.28 calls Blood's own encryption and TLS unaudited and not for
+production. The package `crypto.awslc` wraps the audited AWS-LC library. The guide of 0.0.28 calls it early, and the
+README on Blood's main branch (2026-12-31) recommends it for real use; the wrapper itself is not audited. Backups have to stay
 readable (`.visionbak`), so this is a decision for the owner.
 
 ### files
