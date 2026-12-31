@@ -1,0 +1,58 @@
+namespace loan_schedule
+
+test "numbers are written as JavaScript writes them" {
+    let numbers: Vec<(f64, str)> = [
+        (0.0, "0"), (-0.0, "0"), (1.0, "1"), (-1.5, "-1.5"), (0.1, "0.1"), (100.0, "100"), (1019.06, "1019.06"),
+        (123456789012345680000.0, "123456789012345680000"), (1e20, "100000000000000000000"), (1e21, "1e+21"),
+        (0.000001, "0.000001"), (1e-7, "1e-7"), (-1.5e-7, "-1.5e-7"), (5e-324, "5e-324"), (std.f64.NAN, "NaN")
+    ]
+    for pair in numbers { assert js_number_text(pair.0) == pair.1 }
+}
+
+test "text becomes a number as JavaScript's Number does it" {
+    let texts: Vec<(str, f64)> = [
+        ("", 0.0), (" 12 ", 12.0), ("\u{a0}7\u{feff}", 7.0), ("0x10", 16.0), (".5", 0.5), ("5.", 5.0), ("1e3", 1000.0),
+        ("-0b1", std.f64.NAN), ("inf", std.f64.NAN), ("nan", std.f64.NAN), ("1_000", std.f64.NAN), ("+", std.f64.NAN),
+        ("-Infinity", -std.f64.INFINITY)
+    ]
+    for pair in texts {
+        let got = js_number(pair.0)
+        assert got == pair.1 || std.f64.is_nan(got) && std.f64.is_nan(pair.1)
+    }
+}
+
+test "money is rounded half to even" {
+    assert money(2.125) == 2.12
+    assert money(2.135) == 2.14
+    assert money(1.005) == 1.0
+    assert money(-0.125) == -0.12
+    assert money(1e29) == 1e29
+}
+
+test "a payment day is held to the end of a short month" {
+    let answer = plan(Loan {
+        kind: .FixedPrincipal, principal: 300.0, annual_rate: 0.0, term_months: 3, start: "2027-12-31", payment_day: 31
+    })?
+    assert answer.schedule[0].due_date == "2027-12-31"
+    assert answer.schedule[1].due_date == "2028-01-31"
+    assert answer.schedule[2].due_date == "2028-02-29"
+    assert answer.schedule[2].remaining_principal == 0.0
+}
+
+test "a refused request says every reason" {
+    let reason = try { std.json.encode(generate(std.json.Value.parse("{\"loan_type\":\"amortizing\"}")?)?) } catch {
+        Refused { message } => message
+        std.json.Bad { .. } => "bad"
+        std.Malformed { .. } => "malformed"
+        std.Overflow { .. } => "overflow"
+    }
+    assert reason == "Invalid loan configuration: loan_principal must be a positive number, loan_term_months must be an integer between 1 and 600, loan_start_date must be in YYYY-MM-DD format, loan_payment_day must be an integer between 1 and 31"
+}
+
+test "the C function asks for more room instead of cutting an answer short" {
+    let request: [u8; 2] = [123, 125]
+    let small: [u8; 4] = [7, 7, 7, 7]
+    let length = loan_schedule_c(request, mut small)
+    assert length > 4
+    assert small[0] == 7
+}

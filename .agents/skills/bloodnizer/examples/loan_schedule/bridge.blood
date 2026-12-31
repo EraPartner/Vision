@@ -1,0 +1,26 @@
+/// The C function that Swift calls. Text in, text out: the header has no types of ours to keep in step.
+namespace loan_schedule
+
+/// Reads a request (JSON text) and writes `{"ok": plan}`, `{"refused": reason}` or `{"broken": reason}`.
+/// Returns the length of the answer. When that is more than `out` holds, nothing was written: call again with
+/// that much room. 0 means a trap: read `blood_last_trap_code()` on the same thread.
+@export("vision_loan_schedule")
+pub fn loan_schedule_c(request: [u8], mut out: [u8]) -> u64 {
+    let answer = answer_text(request)
+    if answer.len() <= out.len() {
+        for i in 0..answer.len() { out[i] = answer.byte(i) }
+    }
+    answer.len()
+}
+
+priv fn answer_text(request: [u8]) -> str {
+    try {
+        let parsed = std.json.Value.parse_bytes(request)?
+        "{\"ok\":${std.json.encode(generate(parsed)?)}}"
+    } catch {
+        Refused { message } => "{\"refused\":${std.json.encode(message)}}"
+        std.json.Bad { .. } => "{\"broken\":\"not JSON\"}"
+        std.Malformed { .. } => "{\"broken\":\"malformed\"}"
+        std.Overflow { .. } => "{\"broken\":\"overflow\"}"
+    }
+}

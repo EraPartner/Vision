@@ -1,0 +1,163 @@
+/// The installment table of a loan. A port of LoanRepaymentSchedule.swift (the arithmetic) and
+/// LoanSchedule.swift (the request and its reasons).
+namespace loan_schedule
+
+@derive(Copy, Eq)
+pub enum Kind { Amortizing, FixedPrincipal, InterestOnly }
+
+/// The stored word of a kind. A derived `Show` prints `Kind.Amortizing`, so words are always written out.
+pub fn Kind.parse(word: str) -> Option<Kind> {
+    match word {
+        "amortizing" => .Some(.Amortizing)
+        "fixed_principal" => .Some(.FixedPrincipal)
+        "interest_only" => .Some(.InterestOnly)
+        _ => .None
+    }
+}
+
+/// The field names are the ones of the answer.
+@derive(std.Json)
+pub struct Installment {
+    installment_number: i64
+    due_date: str
+    payment_amount: f64
+    principal_amount: f64
+    interest_amount: f64
+    remaining_principal: f64
+}
+
+@derive(std.Json)
+pub struct Plan {
+    regular_payment_amount: f64
+    first_due_date: Option<str>
+    schedule: Vec<Installment>
+}
+
+/// The request is refused, with the reason the user reads.
+pub struct Refused { message: str }
+
+/// Half-even to two places, doubles in and out, through the shortest text of the number.
+/// A number above 7.9e28 does not fit `Decimal`. It has no cents, so it is its own answer.
+pub fn money(value: f64) -> f64 {
+    let rounded: Option<decimal.Decimal> = try to_cents(value)
+    match rounded {
+        .Some(cents) => cents.to_f64()
+        .None => value
+    }
+}
+
+priv fn to_cents(value: f64) -> decimal.Decimal fails { std.Malformed, std.Overflow } {
+    decimal.Decimal.parse(js_number_text(value))?.round_dp(2)?
+}
+
+/// `offset` months after the month of `start`, on day `preferred` or the last day of that month.
+/// A year below 100 means 1900 to 1999, as JavaScript's `Date.UTC` reads it.
+fn add_months_at_day(year: i64, month: i64, offset: i64, preferred: i64) -> str {
+    let full = if year < 100 { year + 1900 } else { year }
+    let months = full * 12 + month - 1 + offset
+    let y = months.div_floor(12)
+    let m = months.rem_floor(12) + 1
+    let last = std.time.days_in_month(y.to_i32(), std.time.Month(m.to_u8())).to_i64()
+    "${padded(y, 4)}-${padded(m, 2)}-${padded(std.num.min(preferred, last), 2)}"
+}
+
+fn padded(n: i64, width: u64) -> str {
+    let digits = "$n"
+    let out = ""
+    for _ in digits.len()..width { out.push("0") }
+    out.push(digits)
+    out
+}
+
+pub struct Loan { kind: Kind, principal: f64, annual_rate: f64, term_months: i64, start: str, payment_day: i64 }
+
+/// The schedule of a checked loan: a positive principal, a rate from 0 to 100, 1 to 600 months, a
+/// `YYYY-MM-DD` start and a payment day from 1 to 31.
+pub fn plan(loan: Loan) -> Plan fails { std.Malformed, std.Overflow } {
+    let year = std.num.parse_i64(loan.start[0..4])?
+    let month = std.num.parse_i64(loan.start[5..7])?
+    let rate = loan.annual_rate / 100.0 / 12.0
+    let term = loan.term_months.to_f64()
+    let regular = match loan.kind {
+        .Amortizing => if std.f64.abs(rate) < 0.0000001 { loan.principal / term } else {
+            (loan.principal * rate) / (1.0 - std.f64.pow(1.0 + rate, -term))
+        }
+        .FixedPrincipal => loan.principal / term
+        .InterestOnly => loan.principal * rate
+    }
+    // A first installment before the loan exists shifts the whole schedule a month.
+    let shift: i64 = if add_months_at_day(year, month, 0, loan.payment_day) < loan.start { 1 } else { 0 }
+    let remaining = loan.principal
+    let schedule: Vec<Installment> = []
+    for number in 1..=loan.term_months {
+        let interest = money(remaining * rate)
+        let principal = match loan.kind {
+            .Amortizing => money(regular - interest)
+            .FixedPrincipal => money(loan.principal / term)
+            .InterestOnly => 0.0
+        }
+        if number == loan.term_months || principal > remaining { principal = money(remaining) }
+        remaining = money(std.num.max(0.0, remaining - principal))
+        schedule.push(Installment {
+            installment_number: number
+            due_date: add_months_at_day(year, month, number - 1 + shift, loan.payment_day)
+            payment_amount: money(principal + interest)
+            principal_amount: principal
+            interest_amount: interest
+            remaining_principal: remaining
+        })
+    }
+    let first: Option<str> = if schedule.is_empty() { .None } else { .Some(schedule[0].due_date.clone()) }
+    Plan { regular_payment_amount: money(regular), first_due_date: first, schedule }
+}
+
+priv fn number_of(request: std.json.Value, key: str) -> f64 {
+    let .Some(value) = request.get_view(key) else { return std.f64.NAN }
+    js_to_number(value)
+}
+
+priv fn text_of(request: std.json.Value, key: str) -> str {
+    let .Some(value) = request.get_view(key) else { return "" }
+    if js_truthy(value) { js_text(value) } else { "" }
+}
+
+priv fn is_day_shape(text: str) -> bool {
+    if text.len() != 10 { return false }
+    for i in 0..10u64 {
+        let b = text.byte(i)
+        if i == 4 || i == 7 { if b != 45 { return false } } else if b < 48 || b > 57 { return false }
+    }
+    true
+}
+
+priv fn is_whole(x: f64, from: f64, to: f64) -> bool { std.f64.round(x) == x && x >= from && x <= to }
+
+/// Checks a request and answers its schedule, or every reason why not in one message.
+pub fn generate(request: std.json.Value) -> Plan fails { Refused, std.Malformed, std.Overflow } {
+    let word = js_trim(text_of(request, "loan_type"))
+    let principal = number_of(request, "loan_principal")
+    let rate = number_of(request, "loan_annual_interest_rate")
+    if request.get_view("loan_annual_interest_rate") is .None { rate = 0.0 }
+    let term = number_of(request, "loan_term_months")
+    let start = text_of(request, "loan_start_date")
+    let day = number_of(request, "loan_payment_day")
+
+    let reasons: Vec<str> = []
+    if word.is_empty() { reasons.push("loan_type is required for loan planned transactions") }
+    if !std.f64.is_finite(principal) || principal <= 0.0 { reasons.push("loan_principal must be a positive number") }
+    if !std.f64.is_finite(rate) || rate < 0.0 || rate > 100.0 {
+        reasons.push("loan_annual_interest_rate must be between 0 and 100")
+    }
+    if !is_whole(term, 1.0, 600.0) { reasons.push("loan_term_months must be an integer between 1 and 600") }
+    if !is_day_shape(start) { reasons.push("loan_start_date must be in YYYY-MM-DD format") }
+    if !is_whole(day, 1.0, 31.0) { reasons.push("loan_payment_day must be an integer between 1 and 31") }
+    if !reasons.is_empty() { fail Refused { message: "Invalid loan configuration: ${std.text.join(reasons, ", ")}" } }
+
+    let .Some(kind) = Kind.parse(word) else {
+        fail Refused {
+            message: "Unsupported loan_type '$word'. Use amortizing, fixed_principal, or interest_only."
+        }
+    }
+    // Both conversions are of whole numbers in a checked range: `.to_i64()` itself never complains.
+    plan(Loan { kind, principal, annual_rate: rate, term_months: term.to_i64(), start, payment_day: day.to_i64() })?
+}

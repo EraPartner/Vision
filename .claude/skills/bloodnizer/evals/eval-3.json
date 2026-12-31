@@ -1,0 +1,12 @@
+{
+  "skills": [
+    "bloodnizer"
+  ],
+  "query": "Review this Blood line for Vision: let day = std.time.Day(form_day.to_u8())",
+  "files": [],
+  "expected_behavior": [
+    "Says that to_u8 wraps without an error, so 257 becomes day 1",
+    "Asks for a range check before the conversion",
+    "Does not claim that the code compiles without having compiled it"
+  ]
+}

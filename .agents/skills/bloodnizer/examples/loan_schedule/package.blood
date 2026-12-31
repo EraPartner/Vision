@@ -1,0 +1,7 @@
+Package {
+    name: "loan_schedule"
+    version: "0.1.0"
+    entry: "loan_schedule.main"
+    deps: [Dep { name: "decimal", source: .Blood }]
+    ffi: Ffi { symbols: ["vision_*"] }
+}

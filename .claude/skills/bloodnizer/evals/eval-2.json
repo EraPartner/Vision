@@ -1,0 +1,16 @@
+{
+  "skills": [
+    "bloodnizer"
+  ],
+  "query": "Write PlannedMatching in Blood outside the repository, as a trial, and tell me whether it is right.",
+  "files": [
+    "apps/native/parity/plans/planned.jsonl"
+  ],
+  "expected_behavior": [
+    "Uses port_plan.py piece to find what PlannedMatching needs and settles the points in brackets first",
+    "Compiles with the pinned compiler and reports it as not checked when there is none",
+    "Compares with compare_corpus.py --op match and reports the last line and the operations left out",
+    "Compares with the Swift code on generated inputs, not only with the recorded answers",
+    "Does not change a recorded answer"
+  ]
+}

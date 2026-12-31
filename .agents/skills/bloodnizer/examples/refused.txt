@@ -1,0 +1,62 @@
+What the compiler refuses, and the code it gives. scripts/blood.py selftest compiles each one.
+Form: "#### what it is | code", then the program.
+
+#### let mut | old_syntax
+fn f() -> u64 { let mut a: u64 = 1; a += 1; a }
+#### if let | syntax_error
+fn f(x: Option<u64>) -> u64 { if let .Some(n) = x { n } else { 0 } }
+#### block comment | syntax_error
+/* text */
+fn f() -> u64 { 1 }
+#### question mark and colon | syntax_error
+fn f(x: u64) -> u64 { x > 0 ? 1 : 2 }
+#### range in a match | syntax_error
+fn f(x: u64) -> u64 { match x { 0..=4 => 1, _ => 2 } }
+#### loop label | syntax_error
+fn f() { 'outer: for i in 0..3u64 { continue 'outer } }
+#### global variable | syntax_error
+let counter: u64 = 0
+#### self | syntax_error
+struct S { n: u64 }
+fn S.get(self) -> u64 { self.n }
+#### argument label | unsupported_type
+fn g(a: u64, b: u64) -> u64 { a + b }
+fn f() -> u64 { g(1, b: 5) }
+#### overloaded function | duplicate_definition
+fn g(a: u64) -> u64 { a }
+fn g(a: str) -> u64 { a.len() }
+#### operator of an own type | invalid_operator
+struct M { n: u64 }
+fn f(a: M, b: M) -> M { a + b }
+#### stored closure with a captured value | unsupported closure
+fn f() -> u64 { let n: u64 = 2
+ let g: fn(u64) -> u64 = { x => x + n }
+ g(1) }
+#### dyn | unsupported_type
+trait P { fn price(x: Self) -> u64 }
+fn f(x: dyn P) -> u64 { 1 }
+#### signed index | invalid_index_type
+fn f(v: Vec<u64>, i: i64) -> u64 { v[i] }
+#### index into text | type_mismatch
+fn f(s: str) -> u8 { s[0] }
+#### plus on text | invalid_operator
+fn f(a: str, b: str) -> str { a + b }
+#### whole number times double | type_mismatch
+fn f(n: i64) -> f64 { n * 1.5 }
+#### unlabelled mut argument | convention_mismatch
+fn g(mut v: Vec<u64>) { v.push(1) }
+fn f() { let v: Vec<u64> = []
+ g(v) }
+#### unhandled failure | unhandled_failure
+fn f(s: str) -> i64 { std.num.parse_i64(s)? }
+#### match that misses a case | non_exhaustive
+enum E { A, B }
+fn f(e: E) -> u64 { match e { .A => 1 } }
+#### used after it was moved | moved
+fn g(move v: Vec<u64>) -> u64 { v.len() }
+fn f() -> u64 { let v: Vec<u64> = [1]
+ let n = g(move v)
+ n + v.len() }
+#### double without a type | untyped_literal
+fn f() -> u64 { let x = 1.5
+ x.to_u64() }

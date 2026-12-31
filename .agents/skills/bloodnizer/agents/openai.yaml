@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vision Bloodnizer"
+  short_description: "Plan, port and check Vision's Swift code in Blood"
+  default_prompt: "Use $bloodnizer to plan or port one piece of Vision's Swift code to Blood."

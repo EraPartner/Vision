@@ -1,0 +1,17 @@
+/// Answers a recorded corpus: one line of JSON per row, for scripts/compare_corpus.py.
+namespace loan_schedule
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, std.NotFound } {
+    let corpus = std.sys.Fs.read_text(std.os.args()[0])?
+    for line in corpus.lines() {
+        let row = std.json.Value.parse(line)?
+        let request = row.get("op")?.at(1)?
+        let answer = try { std.json.encode(generate(request)?) } catch {
+            Refused { message } => std.json.encode(message)
+            std.Malformed { .. } => "\"malformed\""
+            std.Overflow { .. } => "\"overflow\""
+        }
+        std.sys.Stdio.write_out("$answer\n")?
+    }
+}
