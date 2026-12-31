@@ -1,0 +1,249 @@
+/// What references/swift-to-blood.md says, as tests. `scripts/blood.py selftest` runs them.
+namespace rules
+
+// Whole numbers
+
+test "a conversion that does not fit is not reported" {
+    let big: i64 = 300
+    let negative: i64 = -1
+    let huge: f64 = 1e300
+    let half: f64 = -1.5
+    assert big.to_u8() == 44
+    assert negative.to_u64() == std.u64.MAX
+    assert huge.to_i64() == std.i64.MAX
+    assert std.f64.NAN.to_i64() == 0
+    assert half.to_i64() == -1
+    assert half.to_u64() == 0
+}
+
+test "a refined type checks, but only what reaches it" {
+    let day: i64 = 40
+    let wrapped: i64 = 257
+    assert std.time.Day.check(day.to_u8()) is .None
+    assert std.time.Day.check(wrapped.to_u8()) is .Some(_)
+}
+
+test "division of a negative number goes to zero, as in Swift" {
+    let n: i64 = -7
+    assert n / 2 == -3
+    assert n % 2 == -1
+    assert n.div_floor(2) == -4
+    assert n.rem_floor(2) == 1
+}
+
+// Doubles
+
+test "a double's own text is not JavaScript's" {
+    let one: f64 = 1.0
+    let large: f64 = 1e20
+    let small: f64 = 0.000001
+    let zero: f64 = -0.0
+    assert "$one" == "1.0"
+    assert "$large" == "1e20"
+    assert "$small" == "1e-6"
+    assert "$zero" == "-0.0"
+}
+
+test "round goes away from zero and max skips a NaN" {
+    assert std.f64.round(2.5) == 3.0
+    assert std.f64.round(-2.5) == -3.0
+    assert std.f64.round_ties_even(2.5) == 2.0
+    assert std.f64.max(std.f64.NAN, 1.0) == 1.0
+}
+
+test "parse_f64 takes inf and nan, and no grouping" {
+    let accepted: Vec<str> = ["inf", "nan", "Infinity", ".5", "5.", "+5"]
+    for text in accepted {
+        let number: Option<f64> = try std.num.parse_f64(text)
+        assert number is .Some(_)
+    }
+    let refused: Vec<str> = [" 1", "1_000", "0x10", ""]
+    for text in refused {
+        let number: Option<f64> = try std.num.parse_f64(text)
+        assert number is .None
+    }
+}
+
+// Decimal
+
+fn decimal_text(text: str) -> str fails { std.Malformed, std.Overflow } { decimal.Decimal.parse(text)?.to_str() }
+
+test "Decimal keeps 28 places and rounds the rest away without a word" {
+    assert decimal_text("0.1234567890123456789012345678901")? == "0.1234567890123456789012345679"
+    assert decimal_text("2375112224106749635993937362.905530268682")? == "2375112224106749635993937362.9"
+    assert decimal_text("1.50")? == "1.50"
+    assert decimal_text("-0")? == "0"
+    let beyond: Option<str> = try decimal_text("79228162514264337593543950336")
+    assert beyond is .None
+    let exact: Option<decimal.Decimal> = try decimal.Decimal.parse_exact("0.1234567890123456789012345678901")
+    assert exact is .None
+}
+
+test "Decimal rounds half to even" {
+    assert decimal.Decimal.parse("2.125")?.round_dp(2)?.to_str() == "2.12"
+    assert decimal.Decimal.parse("-2.135")?.round_dp(2)?.to_str() == "-2.14"
+}
+
+// Text
+
+test "text is bytes, and equal only when its bytes are" {
+    let composed = "é"
+    let combined = "e\u{301}"
+    assert composed != combined
+    assert composed.len() == 2
+    let scalars: u64 = 0
+    for _ in "é🇧🇪".chars() { scalars += 1 }
+    assert scalars == 3
+    assert std.text.grapheme_count("é🇧🇪") == 2
+}
+
+test "trim leaves a no-break space, and split keeps empty parts" {
+    assert "\u{a0}x\n".trim() == "\u{a0}x"
+    assert ",a,,b,".split(",").len() == 5
+    assert "a\r\nb\n".lines().len() == 2
+}
+
+test "text sorts by its bytes" {
+    let words: Vec<str> = ["b", "a", "B", "é", "z"]
+    words.sort()
+    assert std.text.join(words, "") == "Babzé"
+}
+
+test "sort_by keeps the order of equals" {
+    let rows: Vec<(u64, u64)> = [(1, 1), (0, 2), (1, 3), (0, 4)]
+    rows.sort_by { a, b => a.0.cmp(b.0) }
+    assert rows[0].1 == 2 && rows[1].1 == 4 && rows[2].1 == 1 && rows[3].1 == 3
+}
+
+// Maps
+
+test "a Map keeps insertion order until something is removed" {
+    let m: Map<str, u64> = Map.new()
+    let keys: Vec<str> = ["z", "a", "m", "b"]
+    for key in keys { m.insert(key.clone(), 1) }
+    assert std.text.join(m.keys(), "") == "zamb"
+    let _ = m.remove("z")
+    assert std.text.join(m.keys(), "") == "bam"
+}
+
+test "an OrderedMap keeps it after a removal" {
+    let m: std.OrderedMap<str, u64> = std.OrderedMap.new()
+    let keys: Vec<str> = ["z", "a", "m", "b"]
+    for key in keys { m.insert(key.clone(), 1) }
+    let _ = m.remove("z")
+    assert std.text.join(m.keys(), "") == "amb"
+}
+
+// Values, enums, errors
+
+struct Draft { rows: Vec<u64> }
+
+test "a struct with a list is moved or cloned, never shared" {
+    let a = Draft { rows: [1] }
+    let b = a.clone()
+    b.rows.push(2)
+    assert a.rows.len() == 1 && b.rows.len() == 2
+}
+
+@derive(Copy, Eq, Show)
+enum Interval { Weekly, TwoWeeks }
+
+test "a derived Show prints the type's name too" {
+    let interval = Interval.Weekly
+    assert "$interval" == "Interval.Weekly"
+}
+
+@derive(Copy, std.Json)
+enum Word { Weekly, TwoWeeks }
+
+@derive(std.Json)
+struct Row { firstName: str, other: Option<u64>, word: Word, amount: f64 }
+
+test "derived JSON keeps names as written, writes null and 1.0, and ignores unknown keys" {
+    let row = Row { firstName: "x", other: .None, word: .TwoWeeks, amount: 1.0 }
+    assert std.json.encode(row) == "{\"firstName\":\"x\",\"other\":null,\"word\":\"TwoWeeks\",\"amount\":1.0}"
+    let read = std.json.decode<Row>("{\"firstName\":\"x\",\"word\":\"Weekly\",\"amount\":1,\"new\":true}")?
+    assert read.other is .None
+}
+
+test "a JSON value keeps the text of its numbers" {
+    let value = std.json.Value.parse("{\"b\":1.10,\"a\":12345678901234567890}")?
+    assert "$value" == "{\"b\":1.10,\"a\":12345678901234567890}"
+}
+
+@derive(Copy)
+enum Problem { Missing, TooBig { limit: u64 } }
+
+fn risky(n: u64) -> u64 fails { Problem } {
+    if n > 5 { fail Problem.TooBig { limit: 5 } }
+    n
+}
+
+test "an enum of errors is caught case by case" {
+    let got = risky(9) catch {
+        Problem.Missing => 0
+        Problem.TooBig { limit } => limit
+    }
+    assert got == 5
+}
+
+fn or_zero(value: Option<u64>) -> u64 {
+    let .Some(n) = value else { return 0 }
+    n
+}
+
+test "let else is Swift's guard let" { assert or_zero(.None) == 0 && or_zero(.Some(3)) == 3 }
+
+fn with_default(a: u64, b: u64 = 5) -> u64 { a + b }
+
+test "a default value works, by position" { assert with_default(1) == 6 && with_default(1, 1) == 2 }
+
+fn add_two(mut v: Vec<u64>) { v.push(2) }
+
+test "mut stands at the call, like &" {
+    let v: Vec<u64> = [1]
+    add_two(mut v)
+    assert v.len() == 2
+}
+
+// In place of `any Protocol`
+
+trait Priced { fn price(x: Self) -> u64 }
+
+@derive(Copy)
+struct Share { n: u64 }
+
+impl Priced for Share { fn price(x: Share) -> u64 { x.n } }
+
+fn twice<T: Priced>(x: T) -> u64 { x.price() * 2 }
+
+test "a trait works for a type known when it is compiled" { assert twice(Share { n: 2 }) == 4 }
+
+service Rates { fn rate(code: str) -> f64 }
+
+layer Rates.Fixed: Rates { fn rate(code: str) -> f64 { if code == "EUR" { 1.0 } else { 1.5 } } }
+
+fn converted(amount: f64, code: str) -> f64 needs { Rates } { amount * Rates.rate(code) }
+
+test "a service is chosen by the caller, as an injected Swift protocol is" {
+    provide { Rates.Fixed } { assert converted(2.0, "USD") == 3.0 }
+}
+
+test "a closure may change a local while it is called" {
+    let total: u64 = 0
+    let v: Vec<u64> = [1, 2, 3]
+    v.for_each({ x => total += x })
+    assert total == 6
+}
+
+// Dates
+
+test "days and months are calendar arithmetic" {
+    let end = std.time.date(2026, 1, 31)?
+    assert "${std.time.add_months(end, 1)}" == "2026-02-28"
+    assert "${std.time.add_days(end, 1)}" == "2026-02-01"
+    assert std.time.days_from_civil(end) == 20484
+    let loose: Option<std.time.Date> = try std.time.parse_date("2026-1-03")
+    let impossible: Option<std.time.Date> = try std.time.parse_date("2026-02-30")
+    assert loose is .None && impossible is .None
+}

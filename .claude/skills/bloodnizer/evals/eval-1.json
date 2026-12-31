@@ -1,0 +1,13 @@
+{
+  "skills": [
+    "bloodnizer"
+  ],
+  "query": "A new Blood version came out. Start moving the forecast into the app in Blood.",
+  "files": [],
+  "expected_behavior": [
+    "Checks that the owner has asked for this piece in words, and does not treat the new version as the reason to start",
+    "Names the ADR that has to supersede ADR-280 and ADR-272 before the first piece is in the app",
+    "Runs scripts/blood.py selftest with the new version before changing the pin",
+    "Plans with port_plan.py instead of listing files by hand"
+  ]
+}

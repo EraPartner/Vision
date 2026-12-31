@@ -48,7 +48,7 @@ scripts/commitlint.sh --from origin/main --to HEAD             # commit messages
 ```
 
 Use the repository skills in `.agents/skills/` for database migrations, localization, releases,
-and documentation synchronization.
+porting to Blood, and documentation synchronization.
 
 ## Provider and host behavior
 
