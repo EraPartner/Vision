@@ -212,8 +212,8 @@ struct AccountSubtotalText: View {
                     Text(strings.t(.accountsGroupSubtotalIncomplete))
                         .foregroundStyle(theme.warning)
                 }
-                MoneyText(amount: total.amount, currency: currency, settings: settings, signed: false, colored: false)
-                    .fontWeight(.medium)
+                MoneyText(
+                    amount: total.amount, currency: currency, settings: settings, signed: false, colored: false, weight: .medium)
             }
         }
         .font(.visionFootnote)

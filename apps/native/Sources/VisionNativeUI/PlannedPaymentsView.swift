@@ -643,8 +643,7 @@ public struct PlannedPaymentsView: View, Sendable {
                 alignment: .trailing
             ) {
                 payment in
-                MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
-                    .fontWeight(.semibold)
+                MoneyText(amount: payment.amount, currency: payment.currency, settings: settings, weight: .semibold)
             },
             // 150 pt fits the Dutch "Vervaldatum" beside the sort arrow, filter and resize handle.
             LocalDataColumn(key: PlannedColumn.dueDate.rawValue, title: title(.dueDate), width: 150, minWidth: 60) {
@@ -940,9 +939,8 @@ struct PlannedHistorySheet: View {
             HStack(spacing: 8) {
                 MoneyText(
                     amount: entry.amount, currency: entry.currency ?? LedgerCurrency.display(shell.settings),
-                    settings: shell.settings
+                    settings: shell.settings, weight: .semibold
                 )
-                .fontWeight(.semibold)
                 Button {
                     model.closeHistory()
                     shell.navigate(to: entry.route)

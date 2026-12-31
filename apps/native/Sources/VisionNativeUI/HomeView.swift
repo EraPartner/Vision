@@ -959,8 +959,8 @@ public struct HomeView: View, Sendable {
                 Spacer()
                 if let amount {
                     MoneyText(
-                        amount: amount.0, currency: amount.1, settings: settings, signed: signed, colored: colored
-                    ).fontWeight(.medium)
+                        amount: amount.0, currency: amount.1, settings: settings, signed: signed, colored: colored,
+                        weight: .medium)
                 } else if let trailing {
                     Text(trailing).monospacedDigit().foregroundStyle(trailingIsLoss ? theme.loss : theme.secondaryLabel)
                 }

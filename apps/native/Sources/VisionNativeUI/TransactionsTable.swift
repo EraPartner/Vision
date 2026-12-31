@@ -731,8 +731,7 @@ private struct TransactionColumnText: View {
             HStack(spacing: 4) { ForEach(row.tags.prefix(3), id: \.id) { TagChip(slug: $0.slug, color: $0.color) } }
         case .currency: Text(row.displayCurrency.rawValue)
         case .amount:
-            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true)
-                .fontWeight(.medium)
+            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true, weight: .medium)
         case .runningBalance:
             if let balance = row.runningBalance {
                 MoneyText(
@@ -1127,8 +1126,7 @@ struct TransactionRowView: View, Equatable {
             .onSubmit { saveRow() }
             .onExitCommand { model.cancelEditing() }
         } else {
-            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true)
-                .fontWeight(.medium)
+            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true, weight: .medium)
                 .strikethrough(!row.isActive)
                 .minimumScaleFactor(0.85)
         }
