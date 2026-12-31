@@ -506,8 +506,7 @@ struct ImportReviewGroupView: View {
                     .fixedSize()
             }
             Spacer(minLength: 8)
-            MoneyText(amount: row.amountValue, currency: row.currencyCode, settings: settings)
-                .fontWeight(.medium)
+            MoneyText(amount: row.amountValue, currency: row.currencyCode, settings: settings, weight: .medium)
                 .fixedSize()
         }
         .font(.visionFootnote)

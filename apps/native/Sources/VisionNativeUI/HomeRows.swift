@@ -37,8 +37,7 @@ struct HomeInsetRow<Leading: View>: View {
             }
             Spacer(minLength: 8)
             if let amount {
-                MoneyText(amount: amount.0, currency: amount.1, settings: settings, signed: true, colored: true)
-                    .fontWeight(.medium)
+                MoneyText(amount: amount.0, currency: amount.1, settings: settings, weight: .medium)
             }
             if chevron {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))

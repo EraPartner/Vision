@@ -31,6 +31,36 @@ import VisionNativeCore
         return normalized
     }
 
+    /// The cents are drawn in a font of the app's own, because the system's `textScale` slows a table
+    /// down. They must look as the system draws them, also after a macOS update.
+    @Test(arguments: [Font.Weight.regular, .medium, .semibold], [Font.visionBody, .visionCallout, .visionFootnote, .visionCaption])
+    func centsLookAsTheSystemDrawsThem(_ weight: Font.Weight, _ role: Font) throws {
+        func ink(_ small: Text) throws -> [UInt8] {
+            let line = Text("\(Text(verbatim: "1.234"))\(small)").font(role.weight(weight)).monospacedDigit()
+            let renderer = ImageRenderer(
+                content: line.foregroundStyle(.black).fixedSize().frame(width: 100, height: 30, alignment: .leading)
+                    .background(.white))
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            var bytes = [UInt8](repeating: 0, count: image.width * image.height)
+            let context = try #require(
+                CGContext(
+                    data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8,
+                    bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return bytes
+        }
+        func apart(_ first: [UInt8], _ second: [UInt8]) -> Int {
+            zip(first, second).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        }
+        let cents = Text(verbatim: ",56 €")
+        let fonts = try #require(
+            MoneySmallFonts.fonts(beside: role.weight(weight), weight: nil, in: EnvironmentValues().fontResolutionContext))
+        let system = try ink(cents.textScale(.secondary))
+        let missing = apart(system, try ink(Text(verbatim: " ")))
+        #expect(apart(system, try ink(fonts.fraction.applied(to: cents))) * 50 < missing)
+    }
+
     @Test(arguments: [NativeLanguage.en, .nl])
     func duplicateCountsAndMissingDates(_ language: NativeLanguage) throws {
         let shell = NativeScreenStructureTests().makeShell(language: language, appearance: .light)

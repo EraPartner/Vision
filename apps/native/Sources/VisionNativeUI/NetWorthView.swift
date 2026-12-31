@@ -330,8 +330,8 @@ public struct NetWorthView: View, Sendable {
                         .font(.visionFootnote.weight(withinRounding ? .regular : .medium))
                         .foregroundStyle(withinRounding ? theme.secondaryLabel : theme.warning)
                     } trailing: {
-                        MoneyText(amount: total, currency: currency, settings: settings, signed: false, colored: false)
-                            .fontWeight(.medium)
+                        MoneyText(
+                            amount: total, currency: currency, settings: settings, signed: false, colored: false, weight: .medium)
                             .foregroundStyle(theme.foreground)
                     }
                 }
@@ -464,8 +464,8 @@ public struct NetWorthView: View, Sendable {
                             .foregroundStyle(MoneyTone(value).color(theme, neutral: theme.secondaryLabel))
                     } else {
                         MoneyText(
-                            amount: value, currency: currency, settings: settings, signed: false, colored: false
-                        ).fontWeight(column == .netWorth ? .bold : .regular)
+                            amount: value, currency: currency, settings: settings, signed: false, colored: false,
+                            weight: column == .netWorth ? .bold : .regular)
                     }
                 } else {
                     Text("—")
