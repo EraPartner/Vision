@@ -54,6 +54,8 @@ get a change through, and never disable a test to get CI green. A ratchet rule g
 - **Widths.** A view keeps the breakpoint it reached (`widthStep`), not its width, which would run it again for
   every point. Steps that follow each other are one task, not a `task(id:)` whose id each step changes: SwiftUI
   leaves out changes within one frame (ADR-312).
+- **Charts.** A line is a drawing of a `VisionLineChart`. `LineMark` and `LinePlot` are for VoiceOver, because Swift
+  Charts lays them out again for every width (ADR-313).
 - **Money and dates.** Money is `Decimal` or `PrecisionDecimal`, shown through `VisionFormat`, which also
   hides balances. Calendar days are `CalendarDay` or `PlannedDay`, computed with `PlannedDates.local`.
 - **SQL.** Values are bound with `?`. Only names from a fixed list in the code go into the text.

@@ -317,31 +317,39 @@ private struct ResearchWatchlistPriceChart: View {
         let dateTitle = shell.strings.t(.networthDate)
         let priceTitle = shell.strings.t(.watchlistChartPriceLabel)
         let context = labelContext
-        return Chart {
-            ForEach(plot.marks, id: \.offset) { mark in
-                AreaMark(
-                    x: .value(dateTitle, mark.time),
-                    yStart: .value(priceTitle, baseline),
-                    yEnd: .value(priceTitle, mark.close)
-                )
-                .foregroundStyle(ChartFill.areaGradient(theme.primary)).interpolationMethod(.monotone)
-                .accessibilityHidden(true)
-                LineMark(
-                    x: .value(dateTitle, mark.time),
-                    y: .value(priceTitle, mark.close)
-                )
-                .foregroundStyle(theme.primary).lineStyle(StrokeStyle(lineWidth: 2))
-                .interpolationMethod(.monotone)
-                .accessibilityLabel(
-                    labelMemo.label("d|\(mark.offset)", context: context) {
-                        VisionFormat.appDate(mark.time, format: shell.settings.dateFormat, timeZone: .current)
-                    }
-                )
-                .accessibilityValue(
-                    labelMemo.label("v|\(mark.offset)", context: context) {
-                        let value = points[mark.offset].close ?? 0
-                        return money(value)
-                    })
+        let fill = ChartFill.areaGradient(theme.primary)
+        let stroke = StrokeStyle(lineWidth: 2)
+        let span = ChartPlane.span(plot.marks.map(\.time))
+        let plane = ChartPlane(dates: span, y: domain)
+        let line = plot.marks.map { CGPoint(x: $0.time.timeIntervalSince1970, y: $0.close) }
+        let drawings = [plane.area(line, fill: fill), plane.line(line, color: theme.primary, stroke: stroke)]
+        return VisionLineChart(drawings: drawings, marksOnTop: true) { withLines in
+            if withLines {
+                ForEach(plot.marks, id: \.offset) { mark in
+                    AreaMark(
+                        x: .value(dateTitle, mark.time),
+                        yStart: .value(priceTitle, baseline),
+                        yEnd: .value(priceTitle, mark.close)
+                    )
+                    .foregroundStyle(fill).interpolationMethod(.monotone)
+                    .accessibilityHidden(true)
+                    LineMark(
+                        x: .value(dateTitle, mark.time),
+                        y: .value(priceTitle, mark.close)
+                    )
+                    .foregroundStyle(theme.primary).lineStyle(stroke)
+                    .interpolationMethod(.monotone)
+                    .accessibilityLabel(
+                        labelMemo.label("d|\(mark.offset)", context: context) {
+                            VisionFormat.appDate(mark.time, format: shell.settings.dateFormat, timeZone: .current)
+                        }
+                    )
+                    .accessibilityValue(
+                        labelMemo.label("v|\(mark.offset)", context: context) {
+                            let value = points[mark.offset].close ?? 0
+                            return money(value)
+                        })
+                }
             }
             if metrics?.hasValidTarget == true {
                 RuleMark(y: .value(shell.strings.t(.watchlistChartTargetPrice), coordinate(item.targetPrice)))
@@ -361,6 +369,7 @@ private struct ResearchWatchlistPriceChart: View {
                     }
             }
         }
+        .chartXScale(domain: span)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { value in
                 AxisTick()

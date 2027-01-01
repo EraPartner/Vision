@@ -408,7 +408,10 @@ struct InsightTimelineChart: View {
         let rects = barRects
         let stacks = stacksAreas
         let domain = yDomain(rects: rects, stacks: stacks)
-        return Chart {
+        return VisionLineChart(
+            drawings: lines(plot, on: ChartPlane(x: xDomain, y: domain), stacks: stacks),
+            entrance: sparkline ? nil : bars || stackedBars ? .grow : .sweep
+        ) { withLines in
             ForEach(rects) { bar in
                 RectangleMark(
                     xStart: .value(title, bar.x0), xEnd: .value(title, bar.x1),
@@ -418,14 +421,9 @@ struct InsightTimelineChart: View {
                 .cornerRadius(3)
             }
             ForEach(plot.drawn) { line in
-                // Per line, not per point: the fill gradient and the line style are the same
-                // for every point of a line.
                 let area = drawsArea(line)
-                let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
-                let strokeWidth: CGFloat = line.id == KnownSeries.actual.rawValue ? 2.5 : (area ? 2 : 1.5)
-                let stroke = StrokeStyle(lineWidth: strokeWidth, dash: dash(line))
                 // Bars are drawn above as BarRects.
-                if !(bars && !line.dashed) {
+                if !(bars && !line.dashed), withLines || (area && stacks) {
                     let points = line.points.compactMap { point in
                         index[point.key].map {
                             ChartDrawnPoint(line: line.id, x: $0, floor: domain.lowerBound, y: coordinate(point.value))
@@ -447,7 +445,7 @@ struct InsightTimelineChart: View {
                                 points, x: .value(title, \.position), yStart: .value(line.label, \.floor),
                                 yEnd: .value(line.label, \.y), series: .value(title, \.line)
                             )
-                            .foregroundStyle(fill)
+                            .foregroundStyle(areaStyle(line))
                             .interpolationMethod(.monotone)
                             .accessibilityHidden(true)
                         }
@@ -455,15 +453,15 @@ struct InsightTimelineChart: View {
                             points, x: .value(title, \.position), y: .value(line.label, \.y), series: .value(title, \.line)
                         )
                         .foregroundStyle(by: .value(title, line.label))
-                        .lineStyle(stroke)
+                        .lineStyle(stroke(line))
                         .interpolationMethod(.monotone)
                     }
                 }
             }
-            if zeroLine {
+            if zeroLine, withLines {
                 RuleMark(y: .value(title, 0.0))
                     .foregroundStyle(theme.secondaryLabel)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .lineStyle(zeroStroke)
                     .accessibilityHidden(true)
             }
         }
@@ -487,7 +485,27 @@ struct InsightTimelineChart: View {
             }
         }
         .visionChartYAxis(domain: domain, hidden: sparkline, label: yLabel)
-        .chartEntrance(sparkline ? nil : bars || stackedBars ? .grow : .sweep)
+    }
+
+    /// Everything but bars and stacked areas, the dashed zero line last.
+    private func lines(_ plot: ChartSeriesPlot, on plane: ChartPlane, stacks: Bool) -> [ChartDrawing] {
+        let index = plot.layout.index
+        var drawings = plot.drawn.flatMap { line -> [ChartDrawing] in
+            let area = drawsArea(line)
+            guard !(bars && !line.dashed), !(area && stacks) else { return [] }
+            let points = line.points.compactMap { point in
+                index[point.key].map { CGPoint(x: Double($0), y: coordinate(point.value)) }
+            }
+            return (area ? [plane.area(points, fill: areaStyle(line))] : [])
+                + [plane.line(points, color: lineColor(line), stroke: stroke(line))]
+        }
+        if zeroLine { drawings.append(plane.rule(at: 0, color: theme.secondaryLabel, stroke: zeroStroke)) }
+        return drawings
+    }
+    private var zeroStroke: StrokeStyle { StrokeStyle(lineWidth: 1, dash: [4, 4]) }
+    private func stroke(_ line: InsightChartSeries) -> StrokeStyle {
+        let width: CGFloat = line.id == KnownSeries.actual.rawValue ? 2.5 : (drawsArea(line) ? 2 : 1.5)
+        return StrokeStyle(lineWidth: width, dash: dash(line))
     }
 
     /// The tooltip's rows: every series with a value at `key`, in series order, with its swatch.

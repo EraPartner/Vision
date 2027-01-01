@@ -192,46 +192,26 @@ struct ResearchForecastChart: View {
     /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
     /// built again.
     private var marks: some View {
-        Chart {
-            ForEach(points, id: \.monthIndex) { point in
-                if let date = date(point.date) {
-                    AreaMark(
-                        x: .value("date", date),
-                        yStart: .value("p10", coordinate(point.p10)),
-                        yEnd: .value("p90", coordinate(point.p90)),
-                        series: .value("interval", "p10-p90")
-                    )
-                    .foregroundStyle(theme.primary.opacity(0.06))
-                    .interpolationMethod(.monotone)
-                    .accessibilityHidden(true)
-                    AreaMark(
-                        x: .value("date", date),
-                        yStart: .value("p25", coordinate(point.p25)),
-                        yEnd: .value("p75", coordinate(point.p75)),
-                        series: .value("interval", "p25-p75")
-                    )
-                    .foregroundStyle(theme.primary.opacity(0.10))
-                    .interpolationMethod(.monotone)
-                    .accessibilityHidden(true)
-                }
-            }
-            ForEach(series) { line in
-                ForEach(points, id: \.monthIndex) { point in
-                    if let date = date(point.date) {
-                        LineMark(
-                            x: .value("date", date),
-                            y: .value(label(line), coordinate(point[keyPath: line.value])),
-                            series: .value("series", line.id)
-                        )
-                        .foregroundStyle(line.color)
-                        .interpolationMethod(.monotone)
-                        .lineStyle(StrokeStyle(lineWidth: line.width, dash: line.dashed ? [5, 4] : []))
-                        .accessibilityLabel(fullDate(point.date) + ", " + label(line))
-                        .accessibilityValue(money(point[keyPath: line.value]))
-                    }
-                }
+        let domain = yDomain
+        // Each date is parsed once. A date that is none has no place in the chart.
+        let places = points.compactMap { point in date(point.date).map { (point: point, date: $0) } }
+        let span = ChartPlane.span(places.map(\.date))
+        let plane = ChartPlane(dates: span, y: domain)
+        func line(_ value: KeyPath<ResearchForecastPoint, Decimal>) -> [CGPoint] {
+            places.map { CGPoint(x: $0.date.timeIntervalSince1970, y: coordinate($0.point[keyPath: value])) }
+        }
+        let drawings =
+            [
+                plane.band(from: line(\.p10), to: line(\.p90), fill: outerFill),
+                plane.band(from: line(\.p25), to: line(\.p75), fill: innerFill),
+            ] + series.map { plane.line(line($0.value), color: $0.color, stroke: stroke($0)) }
+        return VisionLineChart(drawings: drawings) { withLines in
+            if withLines {
+                bands
+                lineMarks
             }
         }
+        .chartXScale(domain: span)
         .chartLegend(.hidden)
         .chartXAxis {
             AxisMarks(values: .stride(by: .month, count: tickMonths)) { value in
@@ -248,7 +228,56 @@ struct ResearchForecastChart: View {
                 }
             }
         }
-        .visionChartYAxis(domain: yDomain) { money(Decimal($0)) }
+        .visionChartYAxis(domain: domain) { money(Decimal($0)) }
+    }
+
+    private var outerFill: Color { theme.primary.opacity(0.06) }
+    private var innerFill: Color { theme.primary.opacity(0.10) }
+    private func stroke(_ line: Series) -> StrokeStyle {
+        StrokeStyle(lineWidth: line.width, dash: line.dashed ? [5, 4] : [])
+    }
+
+    @ChartContentBuilder private var bands: some ChartContent {
+        ForEach(points, id: \.monthIndex) { point in
+            if let date = date(point.date) {
+                AreaMark(
+                    x: .value("date", date),
+                    yStart: .value("p10", coordinate(point.p10)),
+                    yEnd: .value("p90", coordinate(point.p90)),
+                    series: .value("interval", "p10-p90")
+                )
+                .foregroundStyle(outerFill)
+                .interpolationMethod(.monotone)
+                .accessibilityHidden(true)
+                AreaMark(
+                    x: .value("date", date),
+                    yStart: .value("p25", coordinate(point.p25)),
+                    yEnd: .value("p75", coordinate(point.p75)),
+                    series: .value("interval", "p25-p75")
+                )
+                .foregroundStyle(innerFill)
+                .interpolationMethod(.monotone)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+    @ChartContentBuilder private var lineMarks: some ChartContent {
+        ForEach(series) { line in
+            ForEach(points, id: \.monthIndex) { point in
+                if let date = date(point.date) {
+                    LineMark(
+                        x: .value("date", date),
+                        y: .value(label(line), coordinate(point[keyPath: line.value])),
+                        series: .value("series", line.id)
+                    )
+                    .foregroundStyle(line.color)
+                    .interpolationMethod(.monotone)
+                    .lineStyle(stroke(line))
+                    .accessibilityLabel(fullDate(point.date) + ", " + label(line))
+                    .accessibilityValue(money(point[keyPath: line.value]))
+                }
+            }
+        }
     }
 
     private func label(_ line: Series) -> String { shell.strings.t(.researchForecast, of: line.id) }

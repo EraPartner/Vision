@@ -320,6 +320,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
 
+### 2027-01-01 · A chart draws its own lines
+
+[[docs/adr/313-a-chart-draws-its-own-lines|ADR-313]] draws the lines of a chart and the areas under them as paths over the plot of Swift Charts, which a new size only stretches. VoiceOver still gets the marks.
+
 ### 2027-01-01 · Cards below the window follow a resize later
 
 [[docs/adr/312-cards-below-the-window-follow-a-resize-later|ADR-312]] lets the cards of a page that nobody sees keep their width while the window is resized, keeps breakpoints and not widths in views, and gives the cards their turn in one task, so that none is left out.

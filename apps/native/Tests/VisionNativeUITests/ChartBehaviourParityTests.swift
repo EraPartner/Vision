@@ -1,4 +1,5 @@
 import AppKit
+import Charts
 import SwiftUI
 import Testing
 import VisionNativeCore
@@ -37,6 +38,61 @@ struct ChartBehaviourParityTests {
         #expect(AnalysisScatterHit.nearest(to: CGPoint(x: 99, y: 198), marks: marks, radius: radius) == marks[1])
         #expect(AnalysisScatterHit.nearest(to: CGPoint(x: 100, y: 121), marks: marks, radius: radius) == marks[2])
         #expect(AnalysisScatterHit.nearest(to: CGPoint(x: 100, y: 80), marks: marks, radius: radius) == nil)
+    }
+
+    private nonisolated struct Point: Sendable {
+        let x: Double
+        let low: Double
+        let y: Double
+        var floor = -40.0
+    }
+
+    /// The app draws the lines of a chart itself, because Swift Charts lays out each point again for every
+    /// width. They must stand and look as Swift Charts draws them, also after a macOS update.
+    @Test func linesOverAPlotLookAsSwiftChartsDrawsThem() throws {
+        func picture(_ chart: some View) throws -> [UInt8] {
+            let renderer = ImageRenderer(
+                content: chart.chartXScale(domain: -1...12).chartYScale(domain: -40...60)
+                    .frame(width: 420, height: 240).background(.white).environment(\.colorScheme, .light))
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            var bytes = [UInt8](repeating: 0, count: image.width * image.height)
+            let context = try #require(
+                CGContext(
+                    data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8,
+                    bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return bytes
+        }
+        func apart(_ first: [UInt8], _ second: [UInt8]) -> Int {
+            zip(first, second).count { abs(Int($0) - Int($1)) > 16 }
+        }
+        let heights: [Double] = [3, 30, 12, 12, -25, -20, 44, 41, 18, 52, 7]
+        let points = heights.enumerated().map { Point(x: Double($0), low: $1 / 2 - 10, y: $1) }
+        let line = points.map { CGPoint(x: $0.x, y: $0.y) }
+        let fill = ChartFill.areaGradient(.blue)
+        let stroke = StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round, dash: [12, 6])
+        let plane = ChartPlane(x: -1...12, y: -40...60)
+        let drawn = try picture(
+            VisionLineChart(drawings: [
+                plane.area(line, fill: fill),
+                plane.band(from: points.map { CGPoint(x: $0.x, y: $0.low) }, to: line, fill: .green.opacity(0.3)),
+                plane.line(line, color: .black, stroke: stroke), plane.rule(at: 0, color: .red, stroke: StrokeStyle(lineWidth: 1)),
+            ]) { _ in RectangleMark(x: .value("x", 11.0), yStart: .value("y", 0.0), yEnd: .value("y", 20.0), width: 8) })
+        let marks = try picture(
+            Chart {
+                RectangleMark(x: .value("x", 11.0), yStart: .value("y", 0.0), yEnd: .value("y", 20.0), width: 8)
+                AreaPlot(points, x: .value("x", \.x), yStart: .value("y", \.floor), yEnd: .value("y", \.y))
+                    .foregroundStyle(fill).interpolationMethod(.monotone)
+                AreaPlot(points, x: .value("x", \.x), yStart: .value("low", \.low), yEnd: .value("high", \.y))
+                    .foregroundStyle(.green.opacity(0.3)).interpolationMethod(.monotone)
+                LinePlot(points, x: .value("x", \.x), y: .value("y", \.y))
+                    .foregroundStyle(.black).lineStyle(stroke).interpolationMethod(.monotone)
+                RuleMark(y: .value("y", 0.0)).foregroundStyle(.red).lineStyle(StrokeStyle(lineWidth: 1))
+            })
+        let without = try picture(VisionLineChart(drawings: []) { _ in RuleMark(y: .value("y", 0.0)) })
+        #expect(apart(without, marks) > 5_000)
+        #expect(apart(drawn, marks) < 200)
     }
 
     /// Finding 17, and the other opening animations: the window server moves the part, which already stands where

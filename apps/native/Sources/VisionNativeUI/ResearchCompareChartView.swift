@@ -145,16 +145,13 @@ struct ResearchCompareChartView: View {
         let symbolTitle = shell.strings.t(.researchCompareSymbol)
         return Chart {
             ForEach(plot.lines, id: \.symbol) { line in
-                let strokes = dash(line.symbol)
-                ForEach(line.marks, id: \.offset) { mark in
-                    LineMark(
-                        x: .value(dateTitle, mark.time),
-                        y: .value(rebasedTitle, mark.value),
-                        series: .value(symbolTitle, line.symbol)
-                    )
-                    .foregroundStyle(by: .value(symbolTitle, line.symbol))
-                    .lineStyle(StrokeStyle(lineWidth: 2, dash: strokes)).interpolationMethod(.monotone)
-                }
+                // Not a `VisionLineChart`: the "100" beside the rule moves where the lines begin.
+                LinePlot(
+                    line.marks, x: .value(dateTitle, \.time), y: .value(rebasedTitle, \.value),
+                    series: .value(symbolTitle, \.symbol)
+                )
+                .foregroundStyle(by: .value(symbolTitle, line.symbol))
+                .lineStyle(StrokeStyle(lineWidth: 2, dash: dash(line.symbol))).interpolationMethod(.monotone)
             }
             RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(
                 theme.secondaryLabel.opacity(0.5)
@@ -192,8 +189,8 @@ struct ResearchCompareChartView: View {
 
 /// The compare chart's lines as plot coordinates, with long ones thinned (`ChartDecimation`).
 struct ComparePlot {
-    struct Mark {
-        let offset: Int
+    nonisolated struct Mark: Sendable {
+        let symbol: String
         let time: Date
         let value: Double
     }
@@ -220,7 +217,7 @@ struct ComparePlot {
             var marks: [Mark] = []
             for (offset, row) in data.rows.enumerated() {
                 guard let value = row.values[symbol] else { continue }
-                marks.append(Mark(offset: offset, time: times[offset], value: NSDecimalNumber(decimal: value).doubleValue))
+                marks.append(Mark(symbol: symbol, time: times[offset], value: NSDecimalNumber(decimal: value).doubleValue))
             }
             let kept = ChartDecimation.indices(of: marks.map(\.value))
             lines.append(Line(symbol: symbol, marks: kept.count == marks.count ? marks : kept.map { marks[$0] }))
