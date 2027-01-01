@@ -44,7 +44,6 @@ struct ChartBehaviourParityTests {
         let x: Double
         let low: Double
         let y: Double
-        var floor = -40.0
     }
 
     /// The app draws the lines of a chart itself, because Swift Charts lays out each point again for every
@@ -82,12 +81,21 @@ struct ChartBehaviourParityTests {
         let marks = try picture(
             Chart {
                 RectangleMark(x: .value("x", 11.0), yStart: .value("y", 0.0), yEnd: .value("y", 20.0), width: 8)
-                AreaPlot(points, x: .value("x", \.x), yStart: .value("y", \.floor), yEnd: .value("y", \.y))
-                    .foregroundStyle(fill).interpolationMethod(.monotone)
-                AreaPlot(points, x: .value("x", \.x), yStart: .value("low", \.low), yEnd: .value("high", \.y))
-                    .foregroundStyle(.green.opacity(0.3)).interpolationMethod(.monotone)
-                LinePlot(points, x: .value("x", \.x), y: .value("y", \.y))
-                    .foregroundStyle(.black).lineStyle(stroke).interpolationMethod(.monotone)
+                // Each with a series of its own: Swift Charts joins areas and lines that have none.
+                ForEach(points, id: \.x) { point in
+                    AreaMark(
+                        x: .value("x", point.x), yStart: .value("y", -40.0), yEnd: .value("y", point.y), series: .value("part", "area"))
+                }
+                .foregroundStyle(fill).interpolationMethod(.monotone)
+                ForEach(points, id: \.x) { point in
+                    AreaMark(
+                        x: .value("x", point.x), yStart: .value("y", point.low), yEnd: .value("y", point.y), series: .value("part", "band"))
+                }
+                .foregroundStyle(.green.opacity(0.3)).interpolationMethod(.monotone)
+                ForEach(points, id: \.x) { point in
+                    LineMark(x: .value("x", point.x), y: .value("y", point.y), series: .value("part", "line"))
+                }
+                .foregroundStyle(.black).lineStyle(stroke).interpolationMethod(.monotone)
                 RuleMark(y: .value("y", 0.0)).foregroundStyle(.red).lineStyle(StrokeStyle(lineWidth: 1))
             })
         let without = try picture(VisionLineChart(drawings: []) { _ in RuleMark(y: .value("y", 0.0)) })
