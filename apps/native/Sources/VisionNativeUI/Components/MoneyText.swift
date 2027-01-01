@@ -82,6 +82,8 @@ struct MoneyText: View {
     /// The figure's weight when it is not that of the surrounding font. The cents need to know it, and
     /// a view does not see a `.fontWeight` around it.
     var weight: Font.Weight?
+    /// The colour of a zero, where it is not the label colour.
+    var neutral: Color?
     @Environment(\.visionTheme) var theme
     @Environment(\.accessibilityEnabled) private var isAssisted
     @Environment(\.font) private var font
@@ -91,22 +93,21 @@ struct MoneyText: View {
         let small = display == nil ? MoneySmallFonts.fonts(beside: font, weight: weight, in: fontContext) : nil
         let text = Self.text(amount, currency: currency, settings: settings, signed: signed)
         let separator = settings.numberFormat.locale.decimalSeparator?.first
-        let visible = VisionFormat.displayValue(amount, fractionDigits: settings.showDecimalPlaces)
-        let color = colored ? MoneyTone(isExpenseMagnitude ? -abs(visible) : visible).color(theme, neutral: theme.foreground) : theme.foreground
+        let color = color(theme)
         Group {
             if rolling {
                 RollingNumber(value: text, decimalSeparator: separator, display: display)
-            } else if alignedCurrency, let lastDigit = text.lastIndex(where: { $0.isNumber }),
-                text.index(after: lastDigit) != text.endIndex {
-                let suffix = String(text[text.index(after: lastDigit)...]).trimmingCharacters(in: .whitespaces)
+            } else if alignedCurrency {
                 // In a column too narrow for both, the number shrinks or is cut and the currency stays.
-                let figure = HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Self.styled(String(text[...lastDigit]), decimalSeparator: separator, color: color, weight: weight, small: small)
-                        .monospacedDigit().lineLimit(1)
-                    Self.run(suffix, role: .currency, display: nil, small: small)
-                        .fixedSize()
-                        .frame(minWidth: 24, alignment: .trailing)
-                        .layoutPriority(1)
+                let columns = columns(theme: theme, small: small)
+                let figure = HStack(alignment: .firstTextBaseline, spacing: Self.currencyGap) {
+                    columns.figure.lineLimit(1)
+                    if let currency = columns.currency {
+                        currency
+                            .fixedSize()
+                            .frame(minWidth: Self.currencyWidth, alignment: .trailing)
+                            .layoutPriority(1)
+                    }
                 }
                 if isAssisted {
                     figure.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: text))
@@ -120,6 +121,30 @@ struct MoneyText: View {
         }
         .modifier(DisplayFontModifier(display: display))
         .foregroundStyle(color)
+    }
+
+    private func color(_ theme: VisionTheme) -> Color {
+        guard colored else { return theme.foreground }
+        let visible = VisionFormat.displayValue(amount, fractionDigits: settings.showDecimalPlaces)
+        return MoneyTone(isExpenseMagnitude ? -abs(visible) : visible).color(theme, neutral: neutral ?? theme.foreground)
+    }
+
+    /// The least width of a currency in a column of its own, and the gap before it.
+    static let currencyWidth: CGFloat = 24
+    static let currencyGap: CGFloat = 4
+
+    /// The number, and the currency that follows it in a column of its own.
+    func columns(theme: VisionTheme, small: MoneySmallFonts?) -> (figure: Text, currency: Text?) {
+        let text = Self.text(amount, currency: currency, settings: settings, signed: signed)
+        let end = text.lastIndex(where: \.isNumber).map(text.index(after:)) ?? text.endIndex
+        let suffix = text[end...].trimmingCharacters(in: .whitespaces)
+        let color = color(theme)
+        let figure = Self.styled(
+            String(text[..<end]), decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: color,
+            weight: weight, small: small)
+        return (
+            figure.monospacedDigit(),
+            suffix.isEmpty ? nil : Self.run(suffix, role: .currency, display: nil, small: small).foregroundStyle(color))
     }
 
     /// Money.tsx micro-typography in one `Text`, so it still truncates and reads as one
@@ -227,7 +252,7 @@ struct MoneySmallFonts {
     @MainActor private static var made: [(key: Key, fonts: MoneySmallFonts?)] = []
     private static let capacity = 64
 
-    /// Nil where the system's smaller text is not a plain font: another face, a bold one, or a size
+    /// Nil where the system's smaller text is not a plain font: another face, a heavier one, or a size
     /// outside 11 to 14 points, the app's text roles. Those keep `textScale`.
     @MainActor static func fonts(beside font: Font?, weight: Font.Weight?, in context: Font.Context) -> MoneySmallFonts? {
         let key = Key(font: font, weight: weight, context: context)
@@ -264,6 +289,7 @@ struct MoneySmallFonts {
         Recipe(beside: .regular, scale: 0.8, weight: 0.21, tracking: 0.25),
         Recipe(beside: .medium, scale: 0.8, weight: 0.29, tracking: 0.43),
         Recipe(beside: .semibold, scale: 0.84, weight: 0.4, tracking: 0),
+        Recipe(beside: .bold, scale: 0.85, weight: 0.45, tracking: -0.04),
     ]
 
     private static func face(size: CGFloat, weight: CGFloat) -> Face? {

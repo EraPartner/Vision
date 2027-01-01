@@ -558,15 +558,7 @@ struct AccountLedgerCard: View {
                         Text(row.categoryName.map(CategoryPathText.display) ?? "—")
                             .foregroundStyle(theme.secondaryLabel)
                             .lineLimit(1)
-                        // The same micro-typography as the balance beside it (smaller symbol and cents).
-                        MoneyText.styled(
-                            MoneyText.text(row.amount, currency: row.currency, settings: settings, signed: true),
-                            decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
-                            color: MoneyTone(VisionFormat.displayValue(row.amount, fractionDigits: settings.showDecimalPlaces))
-                                .color(theme, neutral: theme.secondaryLabel)
-                        )
-                        .monospacedDigit()
-                        .lineLimit(1)
+                        MoneyText(amount: row.amount, currency: row.currency, settings: settings, neutral: theme.secondaryLabel)
                         if let balance = row.runningBalance {
                             MoneyText(amount: balance, currency: row.currency, settings: settings, signed: false, colored: false)
                                 .foregroundStyle(theme.secondaryLabel)
