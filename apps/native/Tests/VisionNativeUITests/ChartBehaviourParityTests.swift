@@ -100,7 +100,8 @@ struct ChartBehaviourParityTests {
             })
         let without = try picture(VisionLineChart(drawings: []) { _ in RuleMark(y: .value("y", 0.0)) })
         #expect(apart(without, marks) > 5_000)
-        #expect(apart(drawn, marks) < 200)
+        // A shade at the edges may differ. The thin rule alone, missing or a pixel off, is about 1,500 pixels.
+        #expect(apart(drawn, marks) < 500)
     }
 
     /// Finding 17, and the other opening animations: the window server moves the part, which already stands where
