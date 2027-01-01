@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-29
-updated: 2026-12-29
+date: 2027-01-01
+updated: 2027-01-01
 tags:
   [
     architecture,
@@ -3354,8 +3354,10 @@ counterpart:
 - **Aurora.** The Metal shader draws at about 20 fps on a clock that only runs while it loops
   (`AuroraShaderClock`). `AuroraRenderer`, an actor on a queue of its own, draws it into a Metal layer, not
   on the main thread ([[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
-  and the Core Animation blob layers step aside. On the other tiers the layers' drift asks Core
-  Animation for 10 updates a second, or 30 with Full effects (the CSS `steps()` cadence). At rest a
+  and the Core Animation blob layers step aside. On the other tiers the layers drift in
+  four steps a second (`AuroraBlobDrift.places`), held in between: each step changes a pixel by less than one
+  colour level, and only a step makes macOS put the window and its glass together again
+  ([[docs/adr/309-decoration-that-the-window-server-plays|ADR-309]]). At rest a
   blob has no transform, as with CSS `animation: none`.
 - **Modal pause.** `VisionModalPresenter` counts itself in `VisionModalRegistry` while its panel is
   mounted (`fx-modal-open`). The aurora, the portfolio ticker and the background-query shimmer hold
@@ -3375,7 +3377,7 @@ counterpart:
   ticker and the background-query shimmer: window live, no modal, input within 30 s, no Low Power
   Mode and thermal state below `.serious` (`fx-idle-atmosphere`). The monitor arms one check for
   the 30 s mark from the input clock instead of polling; in-app input resumes motion at once and
-  leaves the away state to the minute poll. Thermal `.fair` halves the aurora and drift rates.
+  leaves the away state to the minute poll. Thermal `.fair` halves the shader's rate.
   The shader source is the resource `Resources/Shaders/Aurora.metal`, compiled asynchronously
   unless the build compiled it into the app: `install-native.sh` sets `VISION_PRECOMPILE_METAL=1`
   for Release builds on a Mac with Xcode's Metal Toolchain. The noise values of the grid points a frame reads are worked out once by a
@@ -3422,7 +3424,14 @@ move or per composited frame.
 - **Offscreen passes.** The detail column is clipped sideways with a rectangular `clipShape`
   (`ColumnSidewaysClip`), not a mask view. A card with an opaque fill (reduced tier, Reduce
   Transparency) drops the shadow cut-out mask of `VisionCardLayerView`. `VisionButtonChrome` casts
-  `shadow-sm` from the fill shape and only on the variants that have one.
+  `shadow-sm` from the fill shape and only on the variants that have one. Other elevations are a part of the
+  shape's fill (`VisionTheme.fill`), and the halo of a title and the logo's glow are drawn into one picture with what
+  casts them (`asOnePicture`): a shadow of text or of several parts took five or more passes each time anything in the
+  window moved.
+- **Opening animations.** The page's rise, a chart's sweep and the rolling digits are Core Animation animations added
+  to a layer that already stands in its final place (`LayerMotion`), so the app lays the page out and draws it once.
+  Animated by SwiftUI, the same motions were a third to two thirds of the main thread's work of opening Portfolio, Net
+  worth and Statistics.
 - **Card chrome.** `VisionCardLayerView` draws a large card's shadows, lift and edge highlight from
   nine-slice images shared through `VisionCardChrome` (cached per card style and scale) instead
   of per-card shadow paths; cards smaller than the slices keep the layer shadows.
@@ -3433,7 +3442,7 @@ move or per composited frame.
   as a mark in the `Chart`, so a pointer move does not rebuild the marks.
 
 Chromium-only items have no Swift counterpart: squircle clips, React memoisation, virtualizer
-estimates, chart entrance layers, `material-host` pseudo-elements and `backdrop-filter`
+estimates, `material-host` pseudo-elements and `backdrop-filter`
 declaration order. The same goes for ledger rows ignoring the pointer while scrolling, because the
 Swift rows carry no hover state.
 

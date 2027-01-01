@@ -24,29 +24,30 @@ enum VisionSegmentedControlSize: Sendable {
     }
 }
 
-/// Casts the drop layers of an elevation token (`DesignTokens.Elevation`, `shadow-elevation-N`);
-/// the inset highlight layer is skipped, as a shape fill carries no inset. CSS blur is twice a
-/// SwiftUI radius and the negative spread is not applied.
-struct VisionElevationShadow: ViewModifier {
-    let layers: AppearanceValue<[ShadowLayer]>
-    @Environment(\.visionTheme) private var theme
+extension VisionTheme {
+    /// A fill that casts the drop layers of an elevation token (`DesignTokens.Elevation`, `shadow-elevation-N`);
+    /// the inset highlight layer is skipped. CSS blur is twice a SwiftUI radius and the negative spread is not
+    /// applied. Every token has one or two; `DesignTokensShadowTests` fails when one gets more than this draws.
+    ///
+    /// The shadow is a part of the fill. Two `.shadow`s on the view, or one over more than a shape, were worked out
+    /// again by the window server each time anything in the window moved.
+    func fill(_ color: Color, elevation: AppearanceValue<[ShadowLayer]>) -> some ShapeStyle {
+        let drops = elevation.value(isDark: isDark).filter { !$0.inset }
+        return color.shadow(shadow(drops.first)).shadow(shadow(drops.dropFirst().first))
+    }
 
-    func body(content: Content) -> some View {
-        let drops = layers.value(isDark: theme.isDark).filter { !$0.inset }
-        content.modifier(
-            DropShadows(
-                layers: drops.map {
-                    DropShadows.Layer(
-                        color: Color(token: theme.selection.color($0.color), opacity: $0.alpha),
-                        radius: $0.blur / 2, x: $0.x, y: $0.y)
-                }))
+    private func shadow(_ layer: ShadowLayer?) -> ShadowStyle {
+        guard let layer else { return .drop(color: .clear, radius: 0) }
+        return .drop(
+            color: Color(token: selection.color(layer.color), opacity: layer.alpha), radius: layer.blur / 2, x: layer.x, y: layer.y)
     }
 }
 
 extension View {
-    /// `shadow-elevation-N`.
-    func visionElevation(_ layers: AppearanceValue<[ShadowLayer]>) -> some View {
-        modifier(VisionElevationShadow(layers: layers))
+    /// Draws the view and what falls up to `margin` outside it as one picture, for a shadow of text or of several
+    /// parts: the picture is made once, and the shadow was made each time anything in the window moved.
+    func asOnePicture(margin: CGFloat) -> some View {
+        padding(margin).drawingGroup().padding(-margin)
     }
 }
 
@@ -270,12 +271,11 @@ private struct VisionSegmentButtonStyle: ButtonStyle {
                 .background {
                     if isSelected {
                         shape
-                            .fill(theme.background)
+                            .fill(theme.fill(theme.background, elevation: DesignTokens.Elevation.level1))
                             .overlay(
                                 shape.strokeBorder(
                                     theme.foreground.opacity(0.06), lineWidth: VisionControlMetrics.borderWidth)
                             )
-                            .visionElevation(DesignTokens.Elevation.level1)
                             .matchedGeometryEffect(id: "pill", in: namespace)
                     }
                 }

@@ -17,8 +17,8 @@ private struct VisionFloatingGlass<S: InsettableShape>: ViewModifier {
         content
             .background {
                 if isSolid {
-                    shape.fill(theme.card).overlay(shape.strokeBorder(theme.border, lineWidth: 1))
-                        .visionElevation(DesignTokens.Elevation.level3)
+                    shape.fill(theme.fill(theme.card, elevation: DesignTokens.Elevation.level3))
+                        .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
                 }
             }
             .glassEffect(isSolid ? .identity : .regular, in: shape)
@@ -34,31 +34,6 @@ extension View {
 
     func visionFloatingGlass(cornerRadius: CGFloat = DesignTokens.Radius.card) -> some View {
         visionFloatingGlass(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-}
-
-/// Casts the drop shadows of an elevation, one `.shadow` per layer. Every token
-/// has one or two; `DesignTokensShadowTests` fails when one gets more than this draws.
-struct DropShadows: ViewModifier {
-    struct Layer {
-        let color: Color
-        let radius: Double
-        let x: Double
-        let y: Double
-    }
-
-    let layers: [Layer]
-
-    func body(content: Content) -> some View {
-        switch layers.count {
-        case 0: content
-        case 1: cast(layers[0], by: content)
-        default: cast(layers[1], by: cast(layers[0], by: content))
-        }
-    }
-
-    private func cast(_ layer: Layer, by view: some View) -> some View {
-        view.shadow(color: layer.color, radius: layer.radius, x: layer.x, y: layer.y)
     }
 }
 

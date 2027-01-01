@@ -164,6 +164,17 @@ public struct AuroraBlobDrift: Sendable, Equatable {
         (startScale + (endScale - startScale) * progress, offsetX * progress, offsetY * progress)
     }
 
+    /// How often the blobs move. At four places a second even the fastest part of the drift changes a pixel by less
+    /// than one colour level at a time, so the steps do not show.
+    public static let placesPerSecond: Float = 4
+
+    /// Where the blob stands during one leg, each place in the middle of its time: the way back passes the same
+    /// places in reverse.
+    public func places(curve: BezierCurve) -> [(scale: Double, x: Double, y: Double)] {
+        let count = Int(duration * Double(Self.placesPerSecond))
+        return (0..<count).map { pose(at: AuroraDriftClock.ease((Double($0) + 0.5) / Double(count), curve: curve)) }
+    }
+
     /// `closest-side ... transparent 72%`: where the gradient fades out, as a share of the radius.
     public static let fadeEnd = 0.72
 

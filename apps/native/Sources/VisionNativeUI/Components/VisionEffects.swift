@@ -35,12 +35,15 @@ public struct VisionCanvasTextHalo: ViewModifier, Sendable {
 
     @ViewBuilder
     public func body(content: Content) -> some View {
+        if theme.isDark { halo(around: content).asOnePicture(margin: 24) } else { content }
+    }
+
+    @ViewBuilder
+    private func halo(around content: Content) -> some View {
         let inner = DesignTokens.Halo.fullInner
         let outer = DesignTokens.Halo.fullOuter
         let single = DesignTokens.Halo.single
-        if !theme.isDark {
-            content
-        } else if scope == .pageSubtitle {
+        if scope == .pageSubtitle {
             let body = fullEffects ? DesignTokens.Halo.fullBody : single
             content.shadow(color: color(body), radius: body.blur / 2, x: body.x, y: body.y)
         } else if fullEffects {

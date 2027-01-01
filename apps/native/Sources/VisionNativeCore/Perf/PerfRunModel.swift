@@ -276,7 +276,6 @@ public enum PerfRenderVariant: String, Codable, CaseIterable, Sendable {
     case shipped
     /// The decoration held on its frame, as after 30 s without input.
     case still
-    case drift10, drift60
     case noGrain, noSidebarMaterial
     /// Scrolled, so the bar's material shows.
     case scrolled

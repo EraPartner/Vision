@@ -19,6 +19,7 @@ struct SidebarBrandChip: View {
                             startPoint: .topLeading, endPoint: .bottomTrailing))
             )
             .shadow(color: theme.primary.opacity(0.35), radius: 9, y: 6)
+            .asOnePicture(margin: 36)
             .accessibilityHidden(true)
     }
 }

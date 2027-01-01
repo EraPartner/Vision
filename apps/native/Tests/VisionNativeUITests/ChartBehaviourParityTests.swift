@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import SwiftUI
 import Testing
 import VisionNativeCore
@@ -39,12 +39,31 @@ struct ChartBehaviourParityTests {
         #expect(AnalysisScatterHit.nearest(to: CGPoint(x: 100, y: 80), marks: marks, radius: radius) == nil)
     }
 
-    /// Finding 17: a page that appeared under Reduce Motion stays visible when it is turned off.
-    @Test func pageEntranceSettlesUnderReduceMotion() {
-        #expect(PageEntrance.settleAnimation(reduceMotion: true) == nil)
-        #expect(PageEntrance.settleAnimation(reduceMotion: false) != nil)
-        // onAppear always sets `entered`; with it set, the screen shows whatever the preference.
-        #expect(PageEntrance.shown(entered: true, reduceMotion: false))
-        #expect(!PageEntrance.shown(entered: false, reduceMotion: false))
+    /// Finding 17, and the other opening animations: the window server moves the part, which already stands where
+    /// it belongs, so nothing can leave it hidden. Under Reduce Motion it is simply there.
+    @Test(arguments: [LayerMotion.page, .sweep, .grow, .digit(4)], [true, false])
+    func aPartStandsInPlaceWhileItsLayerMoves(_ motion: LayerMotion, _ isOn: Bool) throws {
+        try NativeAppKitTestApplication.prepare()
+        let part = Color.red.frame(width: 60, height: 100).layerMotion(motion, isOn: isOn)
+        let host = NSHostingView(rootView: VStack { Color.blue; part }.frame(width: 200, height: 300))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        let animations = animations(in: try #require(host.layer))
+        #expect(animations.isEmpty != isOn)
+        for (layer, animation) in animations {
+            #expect(layer.bounds.size == CGSize(width: 60, height: 100) && layer.opacity == 1)
+            #expect(animation.isAdditive && animation.toValue as? CGFloat == 0)
+            if case .digit = motion { #expect(animation.fromValue as? CGFloat == -40) }
+        }
+    }
+
+    private func animations(in layer: CALayer) -> [(CALayer, CABasicAnimation)] {
+        (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CABasicAnimation }.map { (layer, $0) }
+            + (layer.sublayers ?? []).flatMap(animations(in:))
     }
 }

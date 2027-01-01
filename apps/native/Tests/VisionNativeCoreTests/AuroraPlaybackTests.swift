@@ -102,6 +102,26 @@ import Testing
         #expect(close(AuroraBlobDrift.second(width: 600, height: 400).diameter, 480))
     }
 
+    @Test func theDriftMovesInStepsTooSmallToSee() {
+        let atmosphere = DesignTokens.Atmosphere.self
+        for (drift, alpha) in [
+            (AuroraBlobDrift.first(width: 1600, height: 900), atmosphere.primaryAlpha.value(isDark: true)),
+            (AuroraBlobDrift.second(width: 1600, height: 900), atmosphere.accentAlpha.value(isDark: true)),
+        ] {
+            let places = drift.places(curve: DesignTokens.Ease.inOutQuart)
+            let radius = drift.diameter / 2 * AuroraBlobDrift.fadeEnd
+            for (place, next) in zip(places, places.dropFirst()) {
+                // The gradient falls from the blob's alpha to nothing along its radius.
+                let (x, y) = (next.x - place.x, next.y - place.y)
+                let moved = (x * x + y * y).squareRoot() + abs(next.scale - place.scale) * radius
+                #expect(255 * alpha * moved / (radius * min(place.scale, next.scale)) < 1)
+            }
+            // A leg starts where the drift rests and ends where the way back begins.
+            #expect(abs((places.first?.x ?? .infinity) - drift.pose(at: 0).x) < 0.01)
+            #expect(abs((places.last?.x ?? .infinity) - drift.pose(at: 1).x) < 0.01)
+        }
+    }
+
     @Test func theShaderClockOnlyRunsWhileLoopingAndCapsALongGap() {
         var clock = AuroraShaderClock()
         #expect(clock.frame(at: 10) == 0)

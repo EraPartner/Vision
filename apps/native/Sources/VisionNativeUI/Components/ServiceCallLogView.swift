@@ -62,8 +62,10 @@ private struct ServiceCallLogToggleLabel: View {
         .padding(.horizontal, 12)
         .frame(height: VisionControlMetrics.heightSm)
         .background(
-            Capsule().fill(Color(token: theme.palette.background, opacity: hovering ? 1 : 0.8))
-                .visionElevation(DesignTokens.Elevation.level2))
+            Capsule().fill(
+                theme.fill(
+                    Color(token: theme.palette.background, opacity: hovering ? 1 : 0.8),
+                    elevation: DesignTokens.Elevation.level2)))
         .overlay(
             Capsule().strokeBorder(
                 isOpen ? theme.primary.opacity(0.5) : Color(token: theme.palette.input, opacity: 0.7),
@@ -92,7 +94,8 @@ private struct ServiceCallLogPanel: View {
         .background(shape.fill(Color(token: theme.palette.background)))
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
-        .background(shape.fill(Color(token: theme.palette.background)).visionElevation(DesignTokens.Elevation.level4))
+        .background(
+            shape.fill(theme.fill(Color(token: theme.palette.background), elevation: DesignTokens.Elevation.level4)))
     }
 
     private var shape: RoundedRectangle {
