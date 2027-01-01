@@ -150,8 +150,6 @@ final class PerfRun {
             defer { input.cancel() }
             switch variant {
             case .shipped, .shippedAgain, .still: break
-            case .drift10: parts.setDriftRate(10)
-            case .drift60: parts.setDriftRate(60)
             case .noGrain: parts.grain.forEach { $0.isHidden = true }
             case .noSidebarMaterial: parts.materials.forEach { $0.isHidden = true }
             case .scrolled: scroller?.setOffset(300)
@@ -167,7 +165,6 @@ final class PerfRun {
                     cpuSeconds: PerfProbes.snapshot().cpuSeconds - cpu))
             markPhase("between")
             (parts.grain + parts.materials).forEach { $0.isHidden = false }
-            parts.setDriftRate(30)
             scroller?.setOffset(0)
         }
     }

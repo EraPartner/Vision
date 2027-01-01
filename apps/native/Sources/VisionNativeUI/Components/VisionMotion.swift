@@ -38,28 +38,11 @@ enum DonutHoverMotion {
 
 /// PageTransition: each pathname enters with opacity 0 → 1 and y 14 → 0 over 0.52 s on the
 /// out-expo curve; enter-only, and none under Reduce Motion. The web's scale 0.995 → 1 is left
-/// out: an invisible half-percent, it made every layer of the screen re-render each frame.
-/// The screen always settles on appear; Reduce Motion only decides whether it animates there, so
-/// turning the preference off while the screen stays mounted cannot hide it.
+/// out: an invisible half-percent.
 struct PageEntrance: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var entered = false
 
-    static func shown(entered: Bool, reduceMotion: Bool) -> Bool { entered || reduceMotion }
-    /// The animation to settle with, or nil to settle at once.
-    static func settleAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : VisionMotion.outExpo(VisionMotion.page)
-    }
-
-    func body(content: Content) -> some View {
-        let shown = Self.shown(entered: entered, reduceMotion: reduceMotion)
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 14)
-            .onAppear {
-                withAnimation(Self.settleAnimation(reduceMotion: reduceMotion)) { entered = true }
-            }
-    }
+    func body(content: Content) -> some View { content.layerMotion(.page, isOn: !reduceMotion) }
 }
 
 /// RollingNumber: every digit is a reel of 0–9 that rolls to its value (from 0 on first
@@ -74,7 +57,6 @@ struct RollingNumber: View {
     var display: MoneyDisplaySize?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visionTheme) private var theme
-    @State private var settled = false
 
     /// Printed pages and reduced motion show the final figures without reels.
     private var rolls: Bool { animate && !reduceMotion && !theme.isPrintReport }
@@ -97,15 +79,6 @@ struct RollingNumber: View {
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(value)
-        .onAppear {
-            // Always settle, so reels drawn later (Reduce Motion turned off while mounted) show
-            // the value rather than zeros. Only a rolling figure waits a turn to roll from 0.
-            if rolls {
-                DispatchQueue.main.async { settled = true }
-            } else {
-                settled = true
-            }
-        }
     }
 
     @ViewBuilder
@@ -133,7 +106,7 @@ struct RollingNumber: View {
     @ViewBuilder
     private func glyphView(_ character: Character) -> some View {
         if let digit = character.wholeNumberValue, character.isASCII, rolls {
-            DigitReel(digit: settled ? digit : 0)
+            DigitReel(digit: digit)
         } else {
             Text(String(character))
         }
@@ -156,23 +129,21 @@ struct RollingNumber: View {
     }
 }
 
-/// One digit: a clipped vertical strip of 0–9 offset by the digit's height.
+/// One digit: a vertical strip of 0–9, clipped to the digit it stands at.
 private struct DigitReel: View {
     let digit: Int
 
     var body: some View {
-        Text("0")
+        Text(verbatim: "0")
             .hidden()
             .overlay(alignment: .top) {
-                GeometryReader { proxy in
-                    VStack(spacing: 0) {
-                        ForEach(0..<10, id: \.self) { value in
-                            Text(String(value)).frame(height: proxy.size.height)
-                        }
-                    }
-                    .offset(y: -CGFloat(digit) * proxy.size.height)
-                    .animation(VisionMotion.glide(VisionMotion.reveal), value: digit)
+                VStack(spacing: 0) {
+                    ForEach(0..<10, id: \.self) { Text(verbatim: String($0)) }
                 }
+                .fixedSize()
+                .layerMotion(.digit(digit))
+                .alignmentGuide(.top) { $0.height * CGFloat(digit) / 10 }
+                .animation(nil, value: digit)
             }
             .clipped()
             .accessibilityHidden(true)
@@ -181,43 +152,28 @@ private struct DigitReel: View {
 
 /// The web charts' first-presentation entrance (`ChartReveal`, `BarChart`'s grow): lines and areas
 /// sweep in from the left over `durations.page`; bars grow up from the baseline over
-/// `durations.normal`. Only the plot area is masked, so the axes stay still. It plays once per
+/// `durations.normal`. Only the plot area moves, so the axes stay still. It plays once per
 /// appearance: hover and data refreshes never restart it. Printed pages and Reduce Motion show the
-/// final state at once, and the mask always settles, so turning Reduce Motion off mid-way cannot
-/// leave the plot hidden.
+/// final state at once.
 struct ChartEntrance: ViewModifier {
-    enum Style { case sweep, grow }
     /// nil: no entrance (a sparkline).
-    let style: Style?
+    let motion: LayerMotion?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visionTheme) private var theme
     @Environment(\.chartIsStill) private var isStill
-    @State private var progress: CGFloat = 0
 
     func body(content: Content) -> some View {
-        let shown = style == nil || reduceMotion || isStill || theme.isPrintReport ? 1 : progress
-        content
-            .chartPlotStyle { plot in
-                plot.mask {
-                    GeometryReader { geometry in
-                        Rectangle()
-                            .frame(
-                                width: style == .sweep ? geometry.size.width * shown : geometry.size.width,
-                                height: style == .grow ? geometry.size.height * shown : geometry.size.height)
-                            .frame(
-                                maxWidth: .infinity, maxHeight: .infinity,
-                                alignment: style == .sweep ? .leading : .bottom)
-                    }
-                }
+        content.chartPlotStyle { plot in
+            if let motion, !isStill, !theme.isPrintReport {
+                plot.layerMotion(motion, isOn: !reduceMotion).clipShape(Rectangle())
+            } else {
+                plot.clipShape(Rectangle())
             }
-            .onAppear {
-                let duration = style == .sweep ? VisionMotion.page : DesignTokens.Duration.normal
-                withAnimation(reduceMotion ? nil : VisionMotion.outExpo(duration)) { progress = 1 }
-            }
+        }
     }
 }
 
 extension View {
     /// The chart's one-time entrance; see `ChartEntrance`.
-    func chartEntrance(_ style: ChartEntrance.Style?) -> some View { modifier(ChartEntrance(style: style)) }
+    func chartEntrance(_ motion: LayerMotion?) -> some View { modifier(ChartEntrance(motion: motion)) }
 }

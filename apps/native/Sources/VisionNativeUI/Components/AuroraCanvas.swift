@@ -69,8 +69,8 @@ struct AuroraCanvas: View {
             let drift = (!enhanced || fullEffects) && !staticAtmosphere && !reduceMotion
             // One animator (ADR-255): while the shader draws the blobs, the layers step aside.
             let shaderBlobs = enhanced && shaderLive
-            // Thermal `.fair` halves the decorative rate (`.serious` and Low Power Mode hold it).
-            let rateDivisor: Float = UserPresence.shared.throttlesDecoration ? 2 : 1
+            // Thermal `.fair` halves the shader's rate (`.serious` and Low Power Mode hold it).
+            let rateDivisor = UserPresence.shared.throttlesDecoration ? 2 : 1
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
                     // The wash is the blob host's bottom layer; it stays when the shader draws the blobs.
@@ -80,8 +80,7 @@ struct AuroraCanvas: View {
                         second: wealth ? theme.primary : theme.accent,
                         firstAlpha: alphas.primary, secondAlpha: alphas.accent,
                         blobsHidden: shaderBlobs,
-                        animated: drift && !shaderBlobs, running: live && !shaderBlobs,
-                        frameRate: (fullEffects ? 30 : 10) / rateDivisor
+                        animated: drift && !shaderBlobs, running: live && !shaderBlobs
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     if enhanced {
@@ -93,7 +92,7 @@ struct AuroraCanvas: View {
                                 firstAlpha: alphas.primary, secondAlpha: alphas.accent, drift: drift),
                             noiseAlpha: theme.isDark ? 0.5 : 0.6,
                             animated: !staticAtmosphere && !reduceMotion, live: live,
-                            framesPerSecond: AuroraShaderClock.framesPerSecond / Int(rateDivisor),
+                            framesPerSecond: AuroraShaderClock.framesPerSecond / rateDivisor,
                             onLive: { shaderLive = $0 }
                         )
                         .onDisappear { shaderLive = false }
@@ -110,10 +109,9 @@ struct AuroraCanvas: View {
 }
 
 /// `::before` / `::after`: radial blobs drifting with `aurora-drift-a` (64 s) and
-/// `aurora-drift-b` (76 s), infinite alternate on `--ease-in-out-quart`. The CSS steps the drift
-/// (`steps(40)`: 10 changes a second, `steps(120)` with Full effects: 30), so every glass
-/// surface over it re-filters at that rate instead of on every vsync; `frameRate` asks Core
-/// Animation for the same cadence. The caller turns `animated` off for static atmosphere,
+/// `aurora-drift-b` (76 s), infinite alternate on `--ease-in-out-quart`, in steps too small to see
+/// (`AuroraBlobDrift.placesPerSecond`): every step makes the render server put the whole window together
+/// again, with every glass surface over the blobs. The caller turns `animated` off for static atmosphere,
 /// Reduce Motion, Enhanced without Full effects and while the shader draws the blobs. Core
 /// Animation plays the drift in the render server, as the browser compositor plays the CSS keyframes, so the app
 /// does no per-frame work for it.
@@ -130,8 +128,6 @@ private struct AuroraBlobs: NSViewRepresentable {
     let animated: Bool
     /// The window is live; the drift holds its position while it is not.
     let running: Bool
-    /// Drift updates a second (`steps(40)` or, with Full effects, `steps(120)`).
-    let frameRate: Float
 
     func makeNSView(context: Context) -> AuroraBlobLayerView { AuroraBlobLayerView() }
 
@@ -142,7 +138,7 @@ private struct AuroraBlobs: NSViewRepresentable {
             AuroraBlobLayerView.State(
                 size: size, wash: NSColor(wash).cgColor, first: NSColor(first.opacity(firstAlpha)).cgColor,
                 second: NSColor(second.opacity(secondAlpha)).cgColor, blobsHidden: blobsHidden, animated: animated,
-                running: running, frameRate: frameRate))
+                running: running))
     }
 }
 
@@ -158,7 +154,6 @@ private struct AuroraBlobs: NSViewRepresentable {
         let blobsHidden: Bool
         let animated: Bool
         let running: Bool
-        let frameRate: Float
     }
 
     private static let driftKey = "aurora-drift"
@@ -224,9 +219,7 @@ private struct AuroraBlobs: NSViewRepresentable {
         secondBlob.colors = [next.second, next.second.copy(alpha: 0) ?? next.second]
         firstBlob.isHidden = next.blobsHidden
         secondBlob.isHidden = next.blobsHidden
-        if let previous, previous.size == next.size, previous.animated == next.animated,
-            previous.running == next.running, previous.frameRate == next.frameRate
-        {
+        if let previous, previous.size == next.size, previous.animated == next.animated, previous.running == next.running {
             return
         }
         let now = CACurrentMediaTime()
@@ -235,16 +228,15 @@ private struct AuroraBlobs: NSViewRepresentable {
         let elapsed = next.animated ? clock.elapsed(at: now) : 0
         let width = Double(next.size.width)
         let height = Double(next.size.height)
-        let rate = next.frameRate
         let first = AuroraBlobDrift.first(width: width, height: height)
         let second = AuroraBlobDrift.second(width: width, height: height)
-        install(firstBlob, first, height, elapsed, moving, now, rate, next.animated)
-        install(secondBlob, second, height, elapsed, moving, now, rate, next.animated)
+        install(firstBlob, first, height, elapsed, moving, now, next.animated)
+        install(secondBlob, second, height, elapsed, moving, now, next.animated)
     }
 
     private func install(
         _ blob: CAGradientLayer, _ drift: AuroraBlobDrift, _ height: Double, _ elapsed: Double, _ moving: Bool,
-        _ now: CFTimeInterval, _ frameRate: Float, _ animated: Bool
+        _ now: CFTimeInterval, _ animated: Bool
     ) {
         let curve = DesignTokens.Ease.inOutQuart
         blob.removeAnimation(forKey: Self.driftKey)
@@ -259,20 +251,19 @@ private struct AuroraBlobs: NSViewRepresentable {
         let progress = AuroraDriftClock.progress(elapsed: elapsed, duration: drift.duration, curve: curve)
         blob.transform = Self.transform(drift.pose(at: progress))
         guard moving else { return }
-        let animation = CABasicAnimation(keyPath: "transform")
-        animation.fromValue = NSValue(caTransform3D: Self.transform(drift.pose(at: 0)))
-        animation.toValue = NSValue(caTransform3D: Self.transform(drift.pose(at: 1)))
+        // Each place is held until the next. A smooth animation is worked out again for every frame that anything
+        // else on the page asks for, so a scroll would also redraw the blobs and all the glass over them.
+        let animation = CAKeyframeAnimation(keyPath: "transform")
+        animation.calculationMode = .discrete
+        animation.values = drift.places(curve: curve).map { NSValue(caTransform3D: Self.transform($0)) }
         animation.duration = drift.duration
         animation.autoreverses = true
         animation.repeatCount = .infinity
-        animation.timingFunction = CAMediaTimingFunction(
-            controlPoints: Float(curve.x1), Float(curve.y1), Float(curve.x2), Float(curve.y2))
         // Started `elapsed` seconds ago, so the drift continues where the clock stands.
         animation.beginTime = blob.convertTime(now, from: nil) - elapsed
         animation.isRemovedOnCompletion = false
-        // The CSS `steps()` cadence: the glass over the blobs re-filters at this rate, not per vsync.
-        animation.preferredFrameRateRange = CAFrameRateRange(
-            minimum: frameRate, maximum: frameRate, preferred: frameRate)
+        let rate = AuroraBlobDrift.placesPerSecond
+        animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
         blob.add(animation, forKey: Self.driftKey)
     }
 

@@ -64,12 +64,11 @@ enum PerfProbes {
     }
 }
 
-/// The moving background and the material over it, found by view class for the render variants.
+/// The grain of the background and the material over it, found by view class for the render variants.
 @MainActor
 struct PerfAtmosphere {
     private(set) var grain: [NSView] = []
     private(set) var materials: [NSView] = []
-    private var blobs: [NSView] = []
 
     init(_ root: NSView) {
         var pending: [NSView] = [root]
@@ -77,21 +76,9 @@ struct PerfAtmosphere {
             pending.append(contentsOf: view.subviews)
             switch AtmosphereView(view) {
             case .grain: grain.append(view)
-            case .blobs: blobs.append(view)
             // The window's own effect view is hidden, and stays so.
             case .material: if !view.isHidden { materials.append(view) }
             case nil: break
-            }
-        }
-    }
-
-    /// Runs the drift at another rate from where it stands.
-    func setDriftRate(_ rate: Float) {
-        for layer in blobs.flatMap({ $0.layer?.sublayers ?? [] }) {
-            for key in layer.animationKeys() ?? [] {
-                guard let animation = layer.animation(forKey: key)?.copy() as? CAAnimation else { continue }
-                animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
-                layer.add(animation, forKey: key)
             }
         }
     }

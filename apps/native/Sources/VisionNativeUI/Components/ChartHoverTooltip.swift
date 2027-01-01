@@ -132,12 +132,12 @@ struct ChartHoverTooltip: View {
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         // `bg-popover shadow-elevation-3`: `0 4px 8px shadow/0.06` (dark 0.35) and the wide
         // ambient layer, whose negative spread SwiftUI cannot draw, at a third of its alpha.
-        return shape.fill(theme.popover)
-            .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
-            .shadow(
-                color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.35 : 0.06), radius: 4, y: 4)
-            .shadow(
-                color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.25 : 0.1), radius: 14, y: 12)
+        let near = Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.35 : 0.06)
+        let wide = Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.25 : 0.1)
+        return shape.fill(
+            theme.popover.shadow(.drop(color: near, radius: 4, y: 4)).shadow(.drop(color: wide, radius: 14, y: 12))
+        )
+        .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
     }
 }
 

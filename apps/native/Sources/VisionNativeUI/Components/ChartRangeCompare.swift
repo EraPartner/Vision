@@ -203,9 +203,8 @@ struct ChartRangeCompareLayer: View {
 
     private var readoutBackground: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return shape.fill(theme.card)
+        return shape.fill(theme.card.shadow(.drop(color: .black.opacity(0.08), radius: 2, y: 1)))
             .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
-            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
     }
 }
 

@@ -26,15 +26,19 @@ struct LayerCostTests {
         }
         let shadow = CALayer()
         shadow.shadowOpacity = 1
+        shadow.addSublayer(CALayer())
+        // The shadow of one plain shape is known without drawing it.
+        let shape = CALayer()
+        shape.shadowOpacity = 1
         let hidden = CALayer()
         hidden.mask = CALayer()
         hidden.isHidden = true
-        root.sublayers = [masked, faded, shadow, hidden]
+        root.sublayers = [masked, faded, shadow, shape, hidden]
         let census = LayerCensus(of: root)
         #expect(census.count(.mask) == 1)
         #expect(census.count(.groupOpacity) == 1)
         #expect(census.count(.shadowWithoutPath) == 1)
-        #expect(census.layers == 6)
+        #expect(census.layers == 8)
         // One thing is faded as it is drawn, and a path says where the shadow falls.
         faded.sublayers?.last?.removeFromSuperlayer()
         shadow.shadowPath = CGPath(rect: CGRect(x: 0, y: 0, width: 9, height: 9), transform: nil)
@@ -60,28 +64,35 @@ struct LayerCostTests {
         #expect(difference(picture, faded) <= 1)
     }
 
-    /// Only the reader's own bubble has a shadow; an answer's text was drawn through an unseen one.
-    @Test func anAnswerCastsNoShadow() throws {
-        let shell = NativeScreenStructureTests().makeShell(language: .en, appearance: .light)
-        for (role, shadows) in [(OpenAPI.AiMessage.Role.user, 1), (.assistant, 0)] {
-            let host = NSHostingView(
-                rootView: AIChatTextBubble(role: role, content: "Two lines of text", streaming: false, shell: shell))
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 500, height: 120), styleMask: .borderless, backing: .buffered,
-                defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            window.orderFront(nil)
-            defer { window.close() }
-            for _ in 0..<10 {
-                NativeAppKitTestApplication.pumpEvents(until: Date(timeIntervalSinceNow: 0.01))
-                host.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-            }
-            let census = LayerCensus(of: try #require(host.layer))
-            #expect(census.layers > 2)
-            #expect(census.count(.shadowWithoutPath) == shadows, "\(role): \(census.entries)")
+    /// What is on many pages casts its shadow without the window server drawing the part again to find it: a chat
+    /// bubble, the halo of a title, the picked segment, the logo.
+    @Test func noShadowIsWorkedOutFromTheDrawing() throws {
+        let shell = NativeScreenStructureTests().makeShell(language: .en, appearance: .dark)
+        let view = VStack {
+            AIChatTextBubble(role: .user, content: "Two lines of text", streaming: false, shell: shell)
+            AIChatTextBubble(role: .assistant, content: "Two lines of text", streaming: false, shell: shell)
+            VisionPageHeader(title: "Net worth", subtitle: "All accounts", symbol: "chart.pie") { EmptyView() }
+            VisionSegmentedControl(
+                selection: .constant(1), options: [1, 2].map { VisionSegmentOption(value: $0, title: "Part \($0)") })
+            SidebarBrandChip()
         }
+        let host = NSHostingView(
+            rootView: view.environment(\.visionTheme, VisionTheme(selection: shell.theme)).environment(\.visionFullEffects, true))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        for _ in 0..<10 {
+            NativeAppKitTestApplication.pumpEvents(until: Date(timeIntervalSinceNow: 0.01))
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        let census = LayerCensus(of: try #require(host.layer))
+        #expect(census.layers > 10)
+        #expect(census.count(.shadowWithoutPath) == 0, "\(census.entries)")
     }
 
     /// The page and the sidebar keep their blur while no dialog is open: with a radius of zero it

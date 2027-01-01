@@ -18,7 +18,7 @@ public struct LayerCensus: Sendable {
         case backdrop
         /// Several things faded as one (`opacity` over a subtree).
         case groupOpacity
-        /// A shadow without a `shadowPath` is worked out from the drawn pixels.
+        /// A shadow without a `shadowPath` is worked out from the drawn pixels, except that of one plain shape.
         case shadowWithoutPath
         /// Content clipped to rounded corners.
         case roundedClip
@@ -50,7 +50,9 @@ public struct LayerCensus: Sendable {
         if layer.opacity < 1, layer.allowsGroupOpacity, Self.drawn(in: layer) > 1 {
             add(.groupOpacity, layer, "opacity \(layer.opacity)")
         }
-        if layer.shadowOpacity > 0, layer.shadowPath == nil, layer.shadowColor != nil {
+        if layer.shadowOpacity > 0, layer.shadowPath == nil, layer.shadowColor != nil,
+            layer.contents != nil || layer.sublayers?.isEmpty == false
+        {
             add(
                 .shadowWithoutPath, layer,
                 "radius \(layer.shadowRadius), alpha \(Double(layer.shadowOpacity) * Double(layer.shadowColor?.alpha ?? 0))")
@@ -82,12 +84,11 @@ public struct LayerCensus: Sendable {
 
 /// The views of the shell's background that the perf run looks at one by one.
 public enum AtmosphereView: Sendable {
-    case grain, blobs, material
+    case grain, material
 
     public init?(_ view: NSView) {
         switch view {
         case is AuroraGrainLayerView: self = .grain
-        case is AuroraBlobLayerView: self = .blobs
         case is NSVisualEffectView: self = .material
         default: return nil
         }
