@@ -3355,9 +3355,9 @@ counterpart:
   (`AuroraShaderClock`). `AuroraRenderer`, an actor on a queue of its own, draws it into a Metal layer, not
   on the main thread ([[docs/adr/308-floating-liquid-glass-and-the-aurora-off-the-main-thread|ADR-308]]). While it is live it also draws the two blobs (`AuroraBlobDrift.circle`),
   and the Core Animation blob layers step aside. On the other tiers the layers drift in
-  four steps a second (`AuroraBlobDrift.places`), held in between: each step changes a pixel by less than one
-  colour level, and only a step makes macOS put the window and its glass together again
-  ([[docs/adr/309-decoration-that-the-window-server-plays|ADR-309]]). At rest a
+  steps (`AuroraBlobDrift.steps`), held until a pixel would change by a whole colour level: under one step a
+  second on average. Only a step makes macOS put the window and its glass together again
+  ([[docs/adr/310-background-steps-that-follow-the-colours|ADR-310]]). At rest a
   blob has no transform, as with CSS `animation: none`.
 - **Modal pause.** `VisionModalPresenter` counts itself in `VisionModalRegistry` while its panel is
   mounted (`fx-modal-open`). The aurora, the portfolio ticker and the background-query shimmer hold
