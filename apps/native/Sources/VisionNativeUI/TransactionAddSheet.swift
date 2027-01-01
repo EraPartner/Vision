@@ -310,7 +310,7 @@ struct TransactionAddSheet: View {
                         VisionSegmentOption(value: choice, title: strings.t(choice.labelKey))
                     }
                 )
-                .fixedSize()
+                .inOneRow()
                 .accessibilityLabel(strings.t(.formAddTransactionDate))
                 .focused($focused, equals: .date)
                 if form.dateChoice == .other {

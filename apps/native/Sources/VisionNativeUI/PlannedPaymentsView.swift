@@ -10,7 +10,8 @@ public struct PlannedPaymentsView: View, Sendable {
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     @Environment(\.openURL) private var openURL
-    @State private var stripWidth: CGFloat = VisionBreakpoint.lg
+    /// The widest of `stripSteps` that the next seven days reach.
+    @State private var stripStep: CGFloat = VisionBreakpoint.lg
     @ScaledMetric(relativeTo: .caption) private var minimumDayWidth: CGFloat = 142
     @State private var selectedDay: Date?
     @FocusState private var focusedDay: Date?
@@ -272,7 +273,7 @@ public struct PlannedPaymentsView: View, Sendable {
                                 .frame(height: 104)
                         }
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = $0 }
+                    .widthStep($stripStep, of: stripSteps)
                 }
             }
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
@@ -315,11 +316,15 @@ public struct PlannedPaymentsView: View, Sendable {
 
     // MARK: Next 7 days
 
+    /// The width of so many dates in a row.
+    private func width(ofDays count: Int) -> CGFloat { CGFloat(count) * (minimumDayWidth + 8) - 8 }
+    /// Below this the monthly estimate stands under the seven days.
+    private static let sideBySideWidth: CGFloat = 650 - 2 * VisionPageLayout.padding
+    private var stripSteps: [CGFloat] { [8, 4, 2].map(width(ofDays:)) + [Self.sideBySideWidth] }
+
     /// Keep all eight dates in complete rows, based on the space inside the card.
     private var dayColumns: [GridItem] {
-        let count = [8, 4, 2].first { columns in
-            CGFloat(columns) * (minimumDayWidth + 8) - 8 <= stripWidth
-        } ?? 1
+        let count = [8, 4, 2].first { width(ofDays: $0) <= stripStep } ?? 1
         return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
     }
 
@@ -358,7 +363,7 @@ public struct PlannedPaymentsView: View, Sendable {
                             fxWarning(windowTotal.unconvertedCount)
                         }
                     }
-                    let stacked = stripWidth + 2 * VisionPageLayout.padding < 650
+                    let stacked = stripStep < Self.sideBySideWidth
                     VStack(alignment: stacked ? .leading : .trailing, spacing: 4) {
                         HStack(spacing: 4) {
                             Label(strings.t(.plannedPageEstMonthly), systemImage: "repeat")
@@ -400,7 +405,7 @@ public struct PlannedPaymentsView: View, Sendable {
                         }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = $0 }
+                .widthStep($stripStep, of: stripSteps)
                 if strip.dueCount == 0 {
                     HStack(spacing: 10) {
                         Image(systemName: "calendar.badge.checkmark")

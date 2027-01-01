@@ -51,6 +51,9 @@ get a change through, and never disable a test to get CI green. A ratchet rule g
   `VisionRowOrColumn` or `VisionSideBySide`. `ViewThatFits` is for versions with different content, and never
   stands around a segmented control or another `ViewThatFits`: SwiftUI builds what is inside again for every
   width (ADR-311).
+- **Widths.** A view keeps the breakpoint it reached (`widthStep`), not its width, which would run it again for
+  every point. Steps that follow each other are one task, not a `task(id:)` whose id each step changes: SwiftUI
+  leaves out changes within one frame (ADR-312).
 - **Money and dates.** Money is `Decimal` or `PrecisionDecimal`, shown through `VisionFormat`, which also
   hides balances. Calendar days are `CalendarDay` or `PlannedDay`, computed with `PlannedDates.local`.
 - **SQL.** Values are bound with `?`. Only names from a fixed list in the code go into the text.

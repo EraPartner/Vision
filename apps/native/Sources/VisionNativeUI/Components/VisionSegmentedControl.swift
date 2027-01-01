@@ -75,6 +75,8 @@ struct VisionSegmentedControl<Value: Hashable>: View {
     /// `orientation="vertical"` with `grid h-auto w-full grid-cols-1`: the segments stack at the
     /// full width of the control and wrap their labels (`min-h-10 whitespace-normal py-2`).
     var vertical = false
+    /// See `inOneRow()`.
+    private var oneRow = false
 
     @Environment(\.visionTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
@@ -127,9 +129,19 @@ struct VisionSegmentedControl<Value: Hashable>: View {
         return copy
     }
 
+    /// The segments stand in one row at their own width, however narrow the place is. Such a control is built once.
+    /// Without this it has a version for each width.
+    func inOneRow() -> Self {
+        var copy = self
+        copy.oneRow = true
+        return copy
+    }
+
     @ViewBuilder private var track: some View {
         if vertical {
             track(vertical: true)
+        } else if oneRow {
+            track(vertical: false).fixedSize()
         } else {
             // Long translated tab names can need two rows even with compact padding.
             NarrowestWidth {

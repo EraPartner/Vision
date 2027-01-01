@@ -59,7 +59,7 @@ struct VisionTable<Content: View>: View {
             columns: columns, columnSpacing: columnSpacing, fixedColumns: fixedColumns,
             availableWidth: availableWidth, hover: rowHover ? hover : nil)
         if rowHover {
-            layout { content() }
+            layout { KeptContent(content: content) }
                 .background(alignment: .topLeading) { VisionTableHoverBand(hover: hover) }
                 .onContinuousHover { phase in
                     switch phase {
@@ -68,7 +68,7 @@ struct VisionTable<Content: View>: View {
                     }
                 }
         } else {
-            layout { content() }
+            layout { KeptContent(content: content) }
         }
     }
 }

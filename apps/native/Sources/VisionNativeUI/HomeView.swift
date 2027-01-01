@@ -750,7 +750,7 @@ public struct HomeView: View, Sendable {
                 VisionSegmentOption(value: true, title: strings.t(.cashflowCumulative)),
                 VisionSegmentOption(value: false, title: strings.t(.cashflowDailyNet)),
             ], size: .sm
-        ).accessibilityLabel(strings.t(.cashflowCumulative)).fixedSize()
+        ).inOneRow().accessibilityLabel(strings.t(.cashflowCumulative))
         Toggle(
             strings.t(.cashflowWithPlanned),
             isOn: Binding(
@@ -779,14 +779,14 @@ public struct HomeView: View, Sendable {
                     VisionSegmentOption(
                         value: InsightForecastOptions.Mode.rolling, title: strings.t(.cashflowModeRolling)),
                 ], size: .sm
-            ).accessibilityLabel(strings.t(.cashflowForecastTitle)).fixedSize()
+            ).inOneRow().accessibilityLabel(strings.t(.cashflowForecastTitle))
             if model.forecastOptions.mode == .rolling {
                 HStack(spacing: 12) {
                     Text(strings.t(.cashflowRollingWindow)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     VisionSegmentedControl(
                         selection: rollingDays, values: [30, 60, 90, 180],
                         title: { strings.t(.cashflowWindowDays, ["days": String($0)]) }, size: .sm
-                    ).fixedSize()
+                    ).inOneRow()
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(strings.t(.cashflowRollingWindow))

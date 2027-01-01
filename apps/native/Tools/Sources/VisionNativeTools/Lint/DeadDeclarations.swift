@@ -25,7 +25,7 @@ enum DeadDeclarations {
 
     /// Requirements of system protocols, which the system calls by name.
     private static let calledBySystem = Pattern(
-        #"^(?:application|window)[A-Z]|^(?:makeChartDescriptor|unownedExecutor|checkIsolated|allKeys|textDidChange|mtkView|validateMenuItem)$"#)
+        #"^(?:application|window)[A-Z]|^(?:makeChartDescriptor|updateCache|unownedExecutor|checkIsolated|allKeys|textDidChange|mtkView|validateMenuItem)$"#)
 
     private static let declaration = Pattern(
         #"\b(?:func|var|let|class|struct|enum|actor|protocol|typealias)\s+`?([A-Za-z_]\w*)"#)

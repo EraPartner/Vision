@@ -320,6 +320,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
 
+### 2027-01-01 · Cards below the window follow a resize later
+
+[[docs/adr/312-cards-below-the-window-follow-a-resize-later|ADR-312]] lets the cards of a page that nobody sees keep their width while the window is resized, keeps breakpoints and not widths in views, and gives the cards their turn in one task, so that none is left out.
+
 ### 2027-01-01 · Rows that become columns are placed, not rebuilt
 
 [[docs/adr/311-rows-that-become-columns-are-placed-not-rebuilt|ADR-311]] builds content that stands in a row or in a column once, in a layout that only moves it, and keeps `ViewThatFits` for versions with different content.

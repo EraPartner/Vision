@@ -59,7 +59,8 @@ struct InsightTimelineChart: View {
     @State private var plotCache = ChartSeriesPlotCache()
     /// The chart's width, so the date ticks thin out on narrow cards instead of truncating each
     /// other to "Oc…" and "Dec…" (#17).
-    @State private var chartWidth: CGFloat = 0
+    /// How many day numbers fit below the chart. Not its width, which changes for every picture of a resize.
+    @State private var dayLabelRoom: Int?
     /// Month names follow the app language (web `appLanguageToLocale`), never the environment
     /// locale, which several hosts set to the number-format locale for digits.
     private var locale: Locale {
@@ -244,18 +245,16 @@ struct InsightTimelineChart: View {
     private var xTickPositions: [Int] {
         // Thinned only when the labels would collide: about 64 pt per "Mar 25" label and 32 pt
         // per day number, never fewer than three ticks. Wide cards keep the web counts.
-        func fitting(_ labelWidth: CGFloat) -> Int {
-            chartWidth > 0 ? max(3, Int(chartWidth / labelWidth)) : Int.max
-        }
+        let room = dayLabelRoom ?? Int.max
         if xLabels == .dayOfMonth {
             let days = keys.compactMap { $0.split(separator: "-").last.flatMap { Int($0) } }
             if days.count == keys.count,
-                let positions = ChartAxisTicks.dayOfMonthPositions(days, count: min(10, fitting(32)))
+                let positions = ChartAxisTicks.dayOfMonthPositions(days, count: min(10, max(3, room)))
             {
                 return positions
             }
         }
-        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: min(bars ? 12 : 8, fitting(64)))
+        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: min(bars ? 12 : 8, max(3, room / 2)))
     }
 
     private var xTicks: [Tick] {
@@ -272,7 +271,7 @@ struct InsightTimelineChart: View {
             if placement == .top { ChartLegendRow(items: legendItems) }
             SteadyChart(key: plotKey) { marks(ticks: plotKey.ticks) }
             .equatable()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
+            .onGeometryChange(for: Int.self) { Int($0.size.width / 32) } action: { dayLabelRoom = $0 }
             .chartOverlay { proxy in
                 GeometryReader { geometry in
                     let scrubSeries = plot.scrubSeries(primary: primary)
