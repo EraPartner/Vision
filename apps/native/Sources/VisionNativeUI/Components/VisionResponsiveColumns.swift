@@ -13,8 +13,19 @@ nonisolated enum VisionBreakpoint {
     /// The widest of `steps` that `width` reaches, or 0: what a page that only switches on
     /// breakpoints keeps in its state. The width itself changes on every frame of a window resize
     /// or a sidebar slide, and each change would re-run the page's body.
-    static func reached(_ width: CGFloat, _ steps: CGFloat...) -> CGFloat {
+    static func reached(_ width: CGFloat, _ steps: CGFloat...) -> CGFloat { reached(width, of: steps) }
+
+    static func reached(_ width: CGFloat, of steps: [CGFloat]) -> CGFloat {
         steps.filter { width >= $0 }.max() ?? 0
+    }
+}
+
+extension View {
+    /// Keeps in `step` the widest of `steps` that this view reaches.
+    func widthStep(_ step: Binding<CGFloat>, of steps: [CGFloat]) -> some View {
+        onGeometryChange(for: CGFloat.self) { VisionBreakpoint.reached($0.size.width, of: steps) } action: {
+            step.wrappedValue = $0
+        }
     }
 }
 

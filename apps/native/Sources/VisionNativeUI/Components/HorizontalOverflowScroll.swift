@@ -12,7 +12,7 @@ struct HorizontalOverflowScroll<Content: View>: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HorizontalOverflowLayout(availableWidth: availableWidth) { content() }
+            HorizontalOverflowLayout(availableWidth: availableWidth) { KeptContent(content: content) }
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -20,6 +20,14 @@ struct HorizontalOverflowScroll<Content: View>: View {
             if availableWidth != width { availableWidth = width }
         }
     }
+}
+
+/// The content of a view that keeps its own width. Such a view runs again for every width, and would build its content
+/// again each time. This one does not change then, so its content stays.
+struct KeptContent<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 /// Lays its one child out at `max(offered width, the child's ideal width)`.

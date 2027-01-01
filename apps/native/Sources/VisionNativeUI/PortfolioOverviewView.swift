@@ -187,7 +187,7 @@ public struct PortfolioOverviewView: View, Sendable {
                 values: PortfolioPeriod.allCases, title: { strings.t(.portfolioPeriod, of: $0.rawValue) },
                 size: .sm, compact: true
             )
-            .fixedSize()
+            .inOneRow()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(strings.t(.portfolioPeriodLabel))
         }
@@ -330,7 +330,7 @@ public struct PortfolioOverviewView: View, Sendable {
                 VisionSegmentOption(value: PortfolioHoldingsSort.returnRate, title: strings.t(.portfolioSortReturn)),
             ], size: .sm, compact: true
         )
-        .fixedSize()
+        .inOneRow()
         .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.portfolioSortLabel))
         let broker = VisionSelect(
             selection: Binding(get: { model.brokerFilter }, set: { model.brokerFilter = $0 }),

@@ -159,7 +159,7 @@ public struct ResearchChartBuilderView: View, Sendable {
                     }),
                 values: ResearchRangeOption.research.map(\.range),
                 title: { strings.t(.researchRange, of: $0) }, size: .sm, compact: true
-            ).fixedSize().accessibilityLabel(strings.t(.researchBuilderRange))
+            ).inOneRow().accessibilityLabel(strings.t(.researchBuilderRange))
         }
     }
     private var presets: some View {

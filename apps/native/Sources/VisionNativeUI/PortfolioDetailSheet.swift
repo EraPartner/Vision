@@ -32,7 +32,7 @@ struct PortfolioDetailSheet: View {
                 let tabs = detailTabs(holding)
                 ViewThatFits(in: .horizontal) {
                     VisionSegmentedControl(selection: $tab, options: tabs)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .inOneRow()
                     VisionSegmentedControl(selection: $tab, options: tabs, vertical: true)
                 }
                 .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.invDetailBreakdown))

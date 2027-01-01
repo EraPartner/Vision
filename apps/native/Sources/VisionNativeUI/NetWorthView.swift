@@ -366,7 +366,7 @@ public struct NetWorthView: View, Sendable {
             values: NetWorthPeriod.allCases, title: { strings.t(.performancePeriod, of: $0.rawValue) },
             size: .sm, compact: true
         )
-        .fixedSize()
+        .inOneRow()
         .accessibilityLabel(strings.t(.networthOverTime))
     }
     private var chart: some View {

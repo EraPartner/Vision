@@ -34,7 +34,7 @@ struct AnalysisResultTable: View {
                     selection: $mode, values: [AnalysisValueDisplayMode.exact, .formatted, .raw],
                     title: { strings.t(Self.modeKey($0)) }, size: .sm
                 )
-                .visionAccessibilityLabel(strings.t(.analysisDisplayValues)).fixedSize()
+                .inOneRow().visionAccessibilityLabel(strings.t(.analysisDisplayValues))
                 Text(strings.t(.analysisDisplayPrecisionHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             table

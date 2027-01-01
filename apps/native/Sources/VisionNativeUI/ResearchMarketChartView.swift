@@ -17,7 +17,8 @@ struct ResearchMarketChartView: View {
     @FocusState private var volumeFocused: Bool
     @State private var plotCache = ChartLinePlotCache()
     /// The chart's width, for the web's date tick count.
-    @State private var chartWidth: CGFloat = 0
+    /// `numTicks={Math.max(2, Math.floor(innerWidth / 90))}` of the web AreaChart's bottom axis.
+    @State private var dateTickCount = 2
     @Environment(\.visionTheme) private var theme
     /// `isPositive ? hsl(var(--accent)) : hsl(var(--destructive))` in MarketLookupPage.
     private var color: Color { positive ? theme.accent : theme.destructive }
@@ -79,7 +80,7 @@ struct ResearchMarketChartView: View {
                 }
             }
             .frame(height: 320)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
+            .onGeometryChange(for: Int.self) { max(2, Int($0.size.width / 90)) } action: { dateTickCount = $0 }
             .focusable().focused($focused).chartFocusRing(focused)
             .onKeyPress(phases: .down) { press in
                 ChartKeyboard.handle(press, scrub: &scrub, selected: &selected, count: plot.times.count)
@@ -166,8 +167,6 @@ struct ResearchMarketChartView: View {
         }
         .chartImageActions(title: shell.strings.t(.marketPriceChart))
     }
-    /// `numTicks={Math.max(2, Math.floor(innerWidth / 90))}` of the web AreaChart's bottom axis.
-    private var dateTickCount: Int { max(2, Int(chartWidth / 90)) }
 
     /// Everything the marks and axes show, for `SteadyChart`.
     private nonisolated struct PlotKey: Equatable, Sendable {
