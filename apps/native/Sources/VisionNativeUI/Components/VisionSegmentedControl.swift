@@ -132,11 +132,13 @@ struct VisionSegmentedControl<Value: Hashable>: View {
             track(vertical: true)
         } else {
             // Long translated tab names can need two rows even with compact padding.
-            ViewThatFits(in: .horizontal) {
-                track(vertical: false)
-                if !compact { track(vertical: false, dense: true) }
-                if options.count >= 4 { twoRows }
-                track(vertical: true)
+            NarrowestWidth {
+                ViewThatFits(in: .horizontal) {
+                    track(vertical: false)
+                    if !compact { track(vertical: false, dense: true) }
+                    if options.count >= 4 { twoRows }
+                    track(vertical: true)
+                }
             }
         }
     }
@@ -295,5 +297,23 @@ extension View {
     @ViewBuilder
     func visionAccessibilityLabel(_ label: String?) -> some View {
         if let label { accessibilityLabel(label) } else { self }
+    }
+}
+
+/// Tells a stack how narrow the control can get without building it. A stack asks every child for its size at no
+/// width at all, and a `ViewThatFits` answers by building each of its versions: all the buttons, up to four times.
+private struct NarrowestWidth: Layout {
+    /// About one stacked segment.
+    private static let narrowest: CGFloat = 48
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let control = subviews.first else { return .zero }
+        guard proposal.width == 0 else { return control.sizeThatFits(proposal) }
+        let ideal = control.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+        return CGSize(width: min(ideal.width, Self.narrowest), height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
     }
 }
