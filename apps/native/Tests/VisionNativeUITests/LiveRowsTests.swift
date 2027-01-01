@@ -48,6 +48,7 @@ struct LiveRowsTests {
     private struct LedgerRow: View {
         let shell: NativeShellModel
         let row: TransactionRow
+        let columns: [TransactionColumn]
         let isReachable: Bool
         let isAssisted: Bool
         @FocusState private var focused: TransactionID?
@@ -55,7 +56,7 @@ struct LiveRowsTests {
         var body: some View {
             TransactionRowView(
                 model: shell.transactions, shell: shell, row: row,
-                columns: [.date, .recipient, .category, .bank, .isActive, .amount], compact: false, widths: [:],
+                columns: columns, compact: false, widths: [:],
                 labels: shell.transactions.labels, accountNames: [:], isSelected: false, isEditing: false,
                 checked: false, isReachable: isReachable, isAssisted: isAssisted, liveRows: LiveRows(),
                 focusedRow: $focused, moveFocus: { _ in })
@@ -63,7 +64,7 @@ struct LiveRowsTests {
     }
 
     private func picture(_ view: some View, width: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
-        let host = NSHostingView(rootView: view.frame(width: width, height: height).background(.white))
+        let host = NSHostingView(rootView: view.frame(width: width, height: height).background(.black))
         host.frame = NSRect(x: 0, y: 0, width: width, height: height)
         let window = NSWindow(
             contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -93,20 +94,37 @@ struct LiveRowsTests {
         return (largest, lightest - darkest)
     }
 
-    /// A row must not change its look when the pointer brings its controls, beyond its hover.
-    @Test(arguments: StaticTransactionsService.sample.map(TransactionRow.init))
-    func aRowLooksTheSameWithAndWithoutItsControls(_ row: TransactionRow) throws {
-        let shell = NativeScreenStructureTests().makeShell(language: .en, appearance: .light)
+    /// The rows of the sample, and one with texts too long for their columns.
+    private static let rows = (StaticTransactionsService.sample + [
+        OpenAPI.Transaction(
+            id: 4, transactionDate: fixtureDay("2026-10-10"), accountId: 7, bankAccount: String(repeating: "BE00 1234 ", count: 6),
+            recipientId: 4, recipientName: String(repeating: "Nederlandse Spoorwegen ", count: 4),
+            memo: "Two lines\nof " + String(repeating: "travel ", count: 20), amount: Decimal(string: "-34.56")!,
+            currency: fixtureCurrency("USD"), runningBalance: Decimal(string: "640.07")!, categoryId: 7, categoryName: String(repeating: "Transport ", count: 12),
+            isActive: true, tags: [], links: [])
+    ]).map(TransactionRow.init)
+
+    /// A row must not change its look when the pointer brings its controls, beyond its hover, nor differ
+    /// from the row that is read aloud. Without a status button and tags it is one picture until then.
+    @Test(arguments: [[TransactionColumn.isActive], [.currency, .runningBalance]])
+    func aRowLooksTheSameWithAndWithoutItsControls(_ optional: [TransactionColumn]) throws {
+        let shell = NativeScreenStructureTests().makeShell(language: .en, appearance: .dark)
         let theme = VisionTheme(selection: shell.theme)
-        let pictures = try [(false, false), (true, false), (false, true)].map { isReachable, isAssisted in
-            try picture(
-                LedgerRow(shell: shell, row: row, isReachable: isReachable, isAssisted: isAssisted)
+        for row in Self.rows {
+            let pictures = try [(false, false), (true, false), (false, true)].map { isReachable, isAssisted in
+                try picture(
+                    LedgerRow(
+                        shell: shell, row: row, columns: [.date, .recipient, .category, .bank, .amount] + optional,
+                        isReachable: isReachable, isAssisted: isAssisted
+                    )
+                    .foregroundStyle(theme.foreground)
                     .environment(\.visionTheme, theme),
-                width: 1000, height: 60)
+                    width: 1400, height: 57)
+            }
+            let live = try difference(pictures[0], pictures[1])
+            #expect(live.range > 100, "the picture shows row \(row.id)")
+            #expect(live.largest <= 4, "row \(row.id)")
+            #expect(try difference(pictures[0], pictures[2]).largest <= 4, "row \(row.id) for assistive technologies")
         }
-        let live = try difference(pictures[0], pictures[1])
-        #expect(live.range > 100, "the picture shows the row")
-        #expect(live.largest <= 4)
-        #expect(try difference(pictures[0], pictures[2]).largest <= 4, "the row for assistive technologies")
     }
 }

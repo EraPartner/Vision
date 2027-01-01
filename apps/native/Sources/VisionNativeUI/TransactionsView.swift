@@ -733,14 +733,14 @@ struct TransactionCategoryDot: View {
                 Circle()
                     .strokeBorder(theme.tertiaryLabel, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             } else {
-                Circle().fill(color)
+                Circle().fill(Self.color(category, theme: theme))
             }
         }
         .frame(width: 8, height: 8)
         .accessibilityHidden(true)
     }
 
-    private var color: Color {
+    static func color(_ category: String, theme: VisionTheme) -> Color {
         guard let index = CategoryColor.index(category) else { return theme.muted }
         let palette = theme.palette
         let tokens = [

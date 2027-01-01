@@ -825,28 +825,41 @@ struct TransactionRowView: View, Equatable {
     /// on the row; a scroll builds rows without them.
     private func light(dateText: String) -> some View {
         let isHeld = isSelected || isReachable
-        return HStack(spacing: 0) {
-            WhileLive(row: pointer, always: isHeld) {
-                Color.clear
-            } picture: {
-                checkboxPicture
+        return resting(dateText: dateText, isHeld: isHeld)
+            .overlay {
+                WhileLive(row: pointer, always: isHeld) {
+                    controls(dateText: dateText)
+                } picture: {
+                    EmptyView()
+                }
             }
-            .frame(width: TransactionsTableCard.selectWidth, alignment: .leading)
-            cells(dateText: dateText)
-            WhileLive(row: pointer, always: isHeld) {
-                Color.clear
-            } picture: {
-                VisionIconPicture(symbol: "pencil", size: .iconXs).opacity(TransactionEditButton.restingOpacity)
+    }
+
+    @ViewBuilder
+    private func resting(dateText: String, isHeld: Bool) -> some View {
+        if !compact, TransactionRowPicture.canShow(row, columns: columns, widths: widths, settings: settings) {
+            TransactionRowPicture(
+                row: row, columns: columns, widths: widths, labels: labels, accountNames: accountNames, dateText: dateText,
+                settings: settings, strings: strings, checked: checked, isHeld: isHeld, pointer: pointer
+            )
+            .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
+        } else {
+            HStack(spacing: 0) {
+                WhileLive(row: pointer, always: isHeld) {
+                    Color.clear
+                } picture: {
+                    checkboxPicture
+                }
+                .frame(width: TransactionsTableCard.selectWidth, alignment: .leading)
+                cells(dateText: dateText)
+                WhileLive(row: pointer, always: isHeld) {
+                    Color.clear
+                } picture: {
+                    VisionIconPicture(symbol: "pencil", size: .iconXs).opacity(TransactionEditButton.restingOpacity)
+                }
+                .frame(width: TransactionsTableCard.editWidth, alignment: .center)
             }
-            .frame(width: TransactionsTableCard.editWidth, alignment: .center)
-        }
-        .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
-        .overlay {
-            WhileLive(row: pointer, always: isHeld) {
-                controls(dateText: dateText)
-            } picture: {
-                EmptyView()
-            }
+            .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
         }
     }
 
@@ -1290,7 +1303,7 @@ struct TransactionRowView: View, Equatable {
 
 /// A row's pencil, which strengthens under the pointer and with the focus. Both are read here, so a
 /// pointer moving over the rows, or the arrow keys, redraw this button and not the cells of the row.
-private struct TransactionEditButton: View {
+struct TransactionEditButton: View {
     static let restingOpacity = 0.48
 
     let rowId: TransactionID
@@ -1325,7 +1338,7 @@ private struct TransactionRowFrame: ViewModifier {
         content
             .padding(.horizontal, 16)
             // Let wrapped notes and inline editors increase the row height when needed.
-            .frame(minHeight: compact ? 84 : 57)
+            .frame(minHeight: compact ? 84 : TransactionRowPicture.height)
             .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
     }
 }
