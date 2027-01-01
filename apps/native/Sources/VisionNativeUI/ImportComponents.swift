@@ -434,6 +434,8 @@ struct FlowLayout: Layout {
     var lastTrailing = false
     /// Aligns every row to the trailing edge (`justify-end`), as header actions do.
     var trailingRows = false
+    /// The same widths added up in another order can differ in the last digit, which must not start a new row.
+    private static let rounding: CGFloat = 0.01
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -443,7 +445,7 @@ struct FlowLayout: Layout {
         var widest: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
+            if x > 0, x + size.width > width + Self.rounding {
                 y += rowHeight + spacing
                 x = 0
                 rowHeight = 0
@@ -465,7 +467,7 @@ struct FlowLayout: Layout {
         var rowHeight: CGFloat = 0
         for (index, subview) in subviews.enumerated() {
             let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
+            if x > bounds.minX, x + size.width > bounds.maxX + Self.rounding {
                 y += rowHeight + spacing
                 x = bounds.minX
                 rowHeight = 0
@@ -484,7 +486,7 @@ struct FlowLayout: Layout {
         var rowWidth: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if !rows[rows.count - 1].isEmpty, rowWidth + spacing + size.width > bounds.width {
+            if !rows[rows.count - 1].isEmpty, rowWidth + spacing + size.width > bounds.width + Self.rounding {
                 rows.append([])
                 rowWidth = 0
             }

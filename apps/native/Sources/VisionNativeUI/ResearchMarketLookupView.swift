@@ -66,16 +66,10 @@ public struct ResearchMarketLookupView: View, Sendable {
                         }
                     }
                     ResearchCard {
-                        ViewThatFits(in: .horizontal) {
-                            HStack {
-                                Text(strings.t(.marketPriceChart)).font(.researchCardTitle).fixedSize()
-                                Spacer()
-                                rangePicker.fixedSize(horizontal: true, vertical: false)
-                            }
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(strings.t(.marketPriceChart)).font(.researchCardTitle)
-                                rangePicker
-                            }
+                        VisionRowOrColumn(columnAlignment: .leading, columnSpacing: 10) {
+                            Text(strings.t(.marketPriceChart)).font(.researchCardTitle)
+                            Spacer().onlyInRow()
+                            rangePicker
                         }
                         if model.errors["chart"] != nil && !model.isChartFetching && !model.isProviderAsset && model.isOnline {
                             Label(strings.t(.marketChartRefreshFailed), systemImage: "exclamationmark.triangle")
@@ -195,7 +189,7 @@ public struct ResearchMarketLookupView: View, Sendable {
                 set: { shell.replace(with: .researchMarketLookup(model.selectRange($0))) }),
             values: ResearchRangeOption.lookup.map(\.range),
             title: { rangeLabel($0) }
-        ).accessibilityLabel(strings.t(.marketPriceChart)).frame(maxWidth: 510)
+        ).accessibilityLabel(strings.t(.marketPriceChart))
     }
 
     private var retryButton: some View {

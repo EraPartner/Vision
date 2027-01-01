@@ -25,15 +25,9 @@ public struct AnalysisMonitorsView: View, Sendable {
                     Text(noticeMessage(notice)).foregroundStyle(theme.primary).accessibilityAddTraits(
                         .updatesFrequently)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
-                        left.frame(width: 350)
-                        right.frame(minWidth: 460, maxWidth: .infinity)
-                    }
-                    VStack(alignment: .leading, spacing: 24) {
-                        left
-                        right
-                    }
+                VisionSideBySide(leading: 350...350, trailing: 460, spacing: 24, stackedSpacing: 24) {
+                    left
+                    right
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }

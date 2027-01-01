@@ -135,15 +135,9 @@ public struct HomeView: View, Sendable {
         // MonthToDateHero is a headerless card: the eyebrow is its only heading.
         card(nil) {
             if let pace = model.pace {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
-                        heroReadout(pace).frame(minWidth: 240, maxWidth: 360)
-                        heroPlot(pace).frame(minWidth: 320)
-                    }
-                    VStack(alignment: .leading, spacing: 18) {
-                        heroReadout(pace)
-                        heroPlot(pace)
-                    }
+                VisionSideBySide(leading: 240...360, trailing: 320, spacing: 24, stackedSpacing: 18) {
+                    heroReadout(pace)
+                    heroPlot(pace)
                 }
             } else {
                 widgetFailure("hero")
@@ -799,20 +793,10 @@ public struct HomeView: View, Sendable {
             }
             // One row when it fits; in a narrow card Diagnostics moves below, then the two
             // controls stack, instead of clipping at the card edge (#17).
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    forecastViewControls
-                    Spacer()
-                    forecastDiagnosticsButton
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 16) { forecastViewControls }
-                    forecastDiagnosticsButton
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    forecastViewControls
-                    forecastDiagnosticsButton
-                }
+            VisionRowOrColumn(rowSpacing: 16, columnAlignment: .leading, columnSpacing: 8) {
+                VisionRowOrColumn(rowSpacing: 16, columnAlignment: .leading, columnSpacing: 8) { forecastViewControls }
+                Spacer().onlyInRow()
+                forecastDiagnosticsButton
             }
             if model.isForecastLoading {
                 ProgressView().frame(height: 240)

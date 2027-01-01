@@ -138,18 +138,9 @@ public struct PortfolioOverviewView: View, Sendable {
         AdminCard(padding: 24) {
             // Side by side needs 260 + 24 + 320 pt; a narrower card stacks the chart under the
             // summary instead of squeezing it past its edge (#17).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 24) {
-                    heroSummary(summary)
-                        .frame(minWidth: 260, maxWidth: 380, alignment: .leading)
-                    heroChart
-                        .frame(minWidth: 320, maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minWidth: 604)
-                VStack(alignment: .leading, spacing: 20) {
-                    heroSummary(summary)
-                    heroChart
-                }
+            VisionSideBySide(leading: 260...380, trailing: 320, spacing: 24, stackedSpacing: 20) {
+                heroSummary(summary)
+                heroChart
             }
         }
     }

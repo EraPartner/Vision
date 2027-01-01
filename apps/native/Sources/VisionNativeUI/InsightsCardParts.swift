@@ -84,24 +84,15 @@ struct InsightsCardHeader<Actions: View>: View {
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                titleBlock
-                Spacer(minLength: 12)
-                controls
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                titleBlock
-                controls
-            }
+        VisionRowOrColumn(rowAlignment: .top, rowSpacing: 12, columnAlignment: .leading, columnSpacing: 12) {
+            titleBlock
+            Spacer(minLength: 12).onlyInRow()
+            controls
         }
     }
 
     private var controls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { actions() }.fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) { actions() }
-        }
+        VisionRowOrColumn(rowSpacing: 8, columnAlignment: .leading, columnSpacing: 8) { actions() }
     }
 
     private var titleBlock: some View {

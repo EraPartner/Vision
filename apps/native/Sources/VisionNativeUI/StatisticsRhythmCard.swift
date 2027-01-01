@@ -63,15 +63,9 @@ struct StatisticsRhythmCard: View {
                 .accessibilityAddTraits(.isHeader)
             // The change pill sits beside the value when both fit and moves below it otherwise,
             // instead of running into the month strip at narrow widths.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .lastTextBaseline, spacing: 12) {
-                    heroValue(value)
-                    deltaPill(value: value, previous: previous)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    heroValue(value)
-                    deltaPill(value: value, previous: previous)
-                }
+            VisionRowOrColumn(rowAlignment: .lastTextBaseline, rowSpacing: 12, columnAlignment: .leading, columnSpacing: 6) {
+                heroValue(value)
+                deltaPill(value: value, previous: previous)
             }
             .padding(.top, 12)
             Text(

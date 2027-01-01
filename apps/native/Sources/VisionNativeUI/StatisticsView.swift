@@ -425,10 +425,7 @@ public struct StatisticsView: View, Sendable {
         ) {
         } content: {
             if !isPrinting {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { pivotControls }.fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 8) { pivotControls }
-                }
+                VisionRowOrColumn(rowSpacing: 8, columnAlignment: .leading, columnSpacing: 8) { pivotControls }
             }
             pivotBody
         }

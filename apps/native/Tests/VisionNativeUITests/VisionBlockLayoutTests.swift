@@ -81,4 +81,64 @@ struct VisionBlockLayoutTests {
             .frame(width: 300))
         #expect(size == CGSize(width: 300, height: 100))
     }
+
+    /// A native view, which keeps what the user typed for as long as it is not built again.
+    private struct Part: NSViewRepresentable {
+        final class Native: NSView {}
+
+        func makeNSView(context: Context) -> Native { Native() }
+        func updateNSView(_ view: Native, context: Context) {}
+    }
+
+    /// The native parts in a window of each width, one after the other, as when the user resizes it.
+    private func parts(
+        of view: some View, widths: [CGFloat]
+    ) -> [(views: [ObjectIdentifier], frames: [CGRect])] {
+        let host = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        func natives(in view: NSView) -> [Part.Native] {
+            view.subviews.flatMap { ($0 as? Part.Native).map { [$0] } ?? natives(in: $0) }
+        }
+        return widths.map { width in
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 400)
+            host.layoutSubtreeIfNeeded()
+            let found = natives(in: host).map { (ObjectIdentifier($0), $0.convert($0.bounds, to: host)) }
+                .sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }
+            return (found.map(\.0), found.map(\.1))
+        }
+    }
+
+    @Test func aRowBecomesAColumnWithoutBuildingItsPartsAgain() throws {
+        @ViewBuilder func content() -> some View {
+            Part().frame(width: 100, height: 20)
+            Part().frame(width: 60, height: 40)
+        }
+        let widths: [CGFloat] = [300, 170, 169, 90]
+        let ours = parts(
+            of: VisionRowOrColumn(rowSpacing: 10, columnAlignment: .leading, columnSpacing: 6) {
+                content()
+            }, widths: widths)
+        let apples = parts(
+            of: ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { content() }
+                VStack(alignment: .leading, spacing: 6) { content() }
+            }, widths: widths)
+        #expect(ours.map(\.frames) == apples.map(\.frames))
+        let first = try #require(ours.first)
+        #expect(first.views.count == 2)
+        #expect(ours.allSatisfy { Set($0.views) == Set(first.views) })
+    }
+
+    @Test func twoPartsBesideEachOtherNeverTakeMoreThanTheWidth() {
+        let laidOut = parts(
+            of: VisionSideBySide(leading: 240...360, trailing: 320, spacing: 20, stackedSpacing: 10) {
+                Part().frame(height: 50)
+                Part().frame(height: 30)
+            }, widths: [1000, 600, 579])
+        #expect(
+            laidOut.map(\.frames) == [
+                [CGRect(x: 0, y: 0, width: 360, height: 50), CGRect(x: 380, y: 0, width: 620, height: 30)],
+                [CGRect(x: 0, y: 0, width: 260, height: 50), CGRect(x: 280, y: 0, width: 320, height: 30)],
+                [CGRect(x: 0, y: 0, width: 579, height: 50), CGRect(x: 0, y: 60, width: 579, height: 30)],
+            ])
+    }
 }
