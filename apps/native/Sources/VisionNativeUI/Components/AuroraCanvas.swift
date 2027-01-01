@@ -73,12 +73,13 @@ struct AuroraCanvas: View {
             let rateDivisor = UserPresence.shared.throttlesDecoration ? 2 : 1
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
-                    // The wash is the blob host's bottom layer; it stays when the shader draws the blobs.
+                    // The wash is the blob host's bottom layer; it stays when the shader draws the blobs. The grain is
+                    // the top one, except over the shader.
                     AuroraBlobs(
-                        size: proxy.size, wash: theme.primary.opacity(alphas.wash),
+                        size: proxy.size, page: Color(token: theme.glass.detailTint), wash: theme.primary.opacity(alphas.wash),
                         first: wealth ? theme.accent : theme.primary,
                         second: wealth ? theme.primary : theme.accent,
-                        firstAlpha: alphas.primary, secondAlpha: alphas.accent,
+                        firstAlpha: alphas.primary, secondAlpha: alphas.accent, grain: enhanced ? nil : alphas.grain,
                         blobsHidden: shaderBlobs,
                         animated: drift && !shaderBlobs, running: live && !shaderBlobs
                     )
@@ -96,9 +97,9 @@ struct AuroraCanvas: View {
                             onLive: { shaderLive = $0 }
                         )
                         .onDisappear { shaderLive = false }
+                        AuroraGrain(size: proxy.size, opacity: alphas.grain)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
                     }
-                    AuroraGrain(size: proxy.size, opacity: alphas.grain)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             }
             .background { WindowLivenessProbe { windowLive = $0 } }
@@ -117,12 +118,16 @@ struct AuroraCanvas: View {
 /// does no per-frame work for it.
 private struct AuroraBlobs: NSViewRepresentable {
     let size: CGSize
+    /// The colour of the page under the blobs.
+    let page: Color
     /// The wash colour at its token alpha.
     let wash: Color
     let first: Color
     let second: Color
     let firstAlpha: Double
     let secondAlpha: Double
+    /// The opacity of the grain over the blobs, or `nil` where something else lies between.
+    let grain: Double?
     /// The shader draws the blobs; the wash stays.
     let blobsHidden: Bool
     let animated: Bool
@@ -136,8 +141,8 @@ private struct AuroraBlobs: NSViewRepresentable {
     func updateNSView(_ view: AuroraBlobLayerView, context: Context) {
         view.apply(
             AuroraBlobLayerView.State(
-                size: size, wash: NSColor(wash).cgColor, first: NSColor(first.opacity(firstAlpha)).cgColor,
-                second: NSColor(second.opacity(secondAlpha)).cgColor, blobsHidden: blobsHidden, animated: animated,
+                size: size, page: NSColor(page).cgColor, wash: NSColor(wash).cgColor, first: NSColor(first.opacity(firstAlpha)).cgColor,
+                second: NSColor(second.opacity(secondAlpha)).cgColor, grain: grain, blobsHidden: blobsHidden, animated: animated,
                 running: running))
     }
 }
@@ -148,9 +153,11 @@ private struct AuroraBlobs: NSViewRepresentable {
 @MainActor final class AuroraBlobLayerView: NSView {
     struct State: Equatable {
         let size: CGSize
+        let page: CGColor
         let wash: CGColor
         let first: CGColor
         let second: CGColor
+        let grain: Double?
         let blobsHidden: Bool
         let animated: Bool
         let running: Bool
@@ -161,11 +168,18 @@ private struct AuroraBlobs: NSViewRepresentable {
     private let washLayer = CAGradientLayer()
     private let firstBlob = CAGradientLayer()
     private let secondBlob = CAGradientLayer()
+    private let grain = AuroraGrainTiles()
     private var clock = AuroraDriftClock()
     private var state: State?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        host.masksToBounds = true
+        // The render server keeps the page colour, the wash, the blobs and the grain as one picture until a blob takes its
+        // next step. Everything that moves on a page is drawn over them, and each frame put them together anew. The
+        // gradients are soft and the grain has one pixel for each point, so the picture needs no more.
+        host.shouldRasterize = true
+        host.rasterizationScale = 1
         // `radial-gradient(120rem 60rem at 70% -20%, primary / wash, transparent 60%)`: an ellipse
         // of 1920 by 960 pt radii, clear from 60 % of them. A radial `CAGradientLayer` reaches its
         // bounds' edges at `endPoint` (1, 1), so the layer is the ellipse's 3840 by 1920 pt box.
@@ -187,6 +201,7 @@ private struct AuroraBlobs: NSViewRepresentable {
             blob.contentsScale = 1
             host.addSublayer(blob)
         }
+        host.addSublayer(grain.layer)
         // Layer-hosting: the host layer's sublayers use bottom-left coordinates.
         layer = host
         wantsLayer = true
@@ -212,11 +227,14 @@ private struct AuroraBlobs: NSViewRepresentable {
         defer { CATransaction.commit() }
         // A gradient that ends in the same colour at alpha 0 matches the premultiplied CSS
         // interpolation towards `transparent`.
+        host.backgroundColor = next.page
         washLayer.colors = [next.wash, next.wash.copy(alpha: 0) ?? next.wash]
         // Centred at 70 % across and 20 % above the top edge; the host layer runs bottom-up.
         washLayer.position = CGPoint(x: next.size.width * 0.7, y: next.size.height * 1.2)
         firstBlob.colors = [next.first, next.first.copy(alpha: 0) ?? next.first]
         secondBlob.colors = [next.second, next.second.copy(alpha: 0) ?? next.second]
+        grain.layer.isHidden = next.grain == nil
+        if let opacity = next.grain { grain.apply(size: next.size, opacity: Float(opacity)) }
         firstBlob.isHidden = next.blobsHidden
         secondBlob.isHidden = next.blobsHidden
         if let previous, previous.size == next.size, previous.animated == next.animated, previous.running == next.running {
@@ -294,8 +312,33 @@ private struct AuroraGrain: NSViewRepresentable {
 }
 
 @MainActor final class AuroraGrainLayerView: NSView {
-    static let side: CGFloat = 160
-    static let tile: CGImage? = {
+    private let tiles = AuroraGrainTiles()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Layer-hosting: the host layer's sublayers use bottom-left coordinates.
+        let host = CALayer()
+        host.addSublayer(tiles.layer)
+        layer = host
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func apply(size: CGSize, opacity: Float) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        tiles.apply(size: size, opacity: opacity)
+    }
+}
+
+/// The grain's layers, for a host layer that runs bottom-up.
+@MainActor final class AuroraGrainTiles {
+    private static let side: CGFloat = 160
+    private static let tile: CGImage? = {
         let side = 160
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
         func next() -> Double {
@@ -321,14 +364,13 @@ private struct AuroraGrain: NSViewRepresentable {
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }()
 
-    private let host = CALayer()
-    private let rows = CAReplicatorLayer()
+    /// The rows of tiles.
+    let layer = CAReplicatorLayer()
     private let columns = CAReplicatorLayer()
     private let tileLayer = CALayer()
     private var size: CGSize?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init() {
         let side = Self.side
         tileLayer.contents = Self.tile
         tileLayer.contentsGravity = .resize
@@ -337,23 +379,12 @@ private struct AuroraGrain: NSViewRepresentable {
         tileLayer.anchorPoint = .zero
         columns.addSublayer(tileLayer)
         columns.instanceTransform = CATransform3DMakeTranslation(side, 0, 0)
-        rows.addSublayer(columns)
+        layer.addSublayer(columns)
         // Rows run down from the top edge, as the paint tiles from the top-left corner.
-        rows.instanceTransform = CATransform3DMakeTranslation(0, -side, 0)
-        host.addSublayer(rows)
-        // Layer-hosting: the host layer's sublayers use bottom-left coordinates.
-        layer = host
-        wantsLayer = true
+        layer.instanceTransform = CATransform3DMakeTranslation(0, -side, 0)
     }
 
-    required init?(coder: NSCoder) { nil }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
     func apply(size next: CGSize, opacity: Float) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
         // On the tile, not on the canvas-wide host: the tiles do not overlap, so the picture is the same,
         // and the render server does not have to draw all of them apart first to fade them as one.
         if tileLayer.opacity != opacity { tileLayer.opacity = opacity }
@@ -361,7 +392,7 @@ private struct AuroraGrain: NSViewRepresentable {
         size = next
         let side = Self.side
         columns.instanceCount = max(1, Int((next.width / side).rounded(.up)))
-        rows.instanceCount = max(1, Int((next.height / side).rounded(.up)))
+        layer.instanceCount = max(1, Int((next.height / side).rounded(.up)))
         tileLayer.position = CGPoint(x: 0, y: next.height - side)
     }
 }

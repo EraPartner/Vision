@@ -108,7 +108,7 @@ struct PerfRunModelTests {
                 variant: "demo", version: "1.0.0", pid: 42),
             machine: nil, options: PerfOptionsInfo(idleSeconds: 30, sustainedSeconds: 60),
             processStartEpochMs: 500, readyEpochMs: 900, afterLaunch: nil, phases: [phase],
-            renders: [PerfRenderResult(variant: .noGrain, startEpochMs: 1, endEpochMs: 2, cpuSeconds: 0.1)],
+            renders: [PerfRenderResult(variant: .noBackground, startEpochMs: 1, endEpochMs: 2, cpuSeconds: 0.1)],
             censuses: [
                 PerfPageCensus(
                     path: "/", layers: 9, costs: [.init(cost: "mask", layer: "CALayer", detail: "", count: 1, points: 4)])

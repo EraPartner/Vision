@@ -64,10 +64,10 @@ enum PerfProbes {
     }
 }
 
-/// The grain of the background and the material over it, found by view class for the render variants.
+/// The background and the material over it, found by view class for the render variants.
 @MainActor
 struct PerfAtmosphere {
-    private(set) var grain: [NSView] = []
+    private(set) var background: [NSView] = []
     private(set) var materials: [NSView] = []
 
     init(_ root: NSView) {
@@ -75,7 +75,7 @@ struct PerfAtmosphere {
         while let view = pending.popLast() {
             pending.append(contentsOf: view.subviews)
             switch AtmosphereView(view) {
-            case .grain: grain.append(view)
+            case .background: background.append(view)
             // The window's own effect view is hidden, and stays so.
             case .material: if !view.isHidden { materials.append(view) }
             case nil: break
