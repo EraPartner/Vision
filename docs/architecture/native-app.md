@@ -3422,8 +3422,7 @@ move or per composited frame.
 - **Signposts.** `NativePerformance` wraps `OSSignposter` intervals (Home load, aurora
   preparation, Statistics and Analysis presentation, Sankey) for Instruments.
 - **Offscreen passes.** The detail column is clipped sideways with a rectangular `clipShape`
-  (`ColumnSidewaysClip`), not a mask view. A card with an opaque fill (reduced tier, Reduce
-  Transparency) drops the shadow cut-out mask of `VisionCardLayerView`. `VisionButtonChrome` casts
+  (`ColumnSidewaysClip`), not a mask view. `VisionButtonChrome` casts
   `shadow-sm` from the fill shape and only on the variants that have one. Other elevations are a part of the
   shape's fill (`VisionTheme.fill`), and the halo of a title and the logo's glow are drawn into one picture with what
   casts them (`asOnePicture`): a shadow of text or of several parts took five or more passes each time anything in the
@@ -3432,12 +3431,14 @@ move or per composited frame.
   to a layer that already stands in its final place (`LayerMotion`), so the app lays the page out and draws it once.
   Animated by SwiftUI, the same motions were a third to two thirds of the main thread's work of opening Portfolio, Net
   worth and Statistics.
-- **Card chrome.** `VisionCardLayerView` draws a large card's shadows, lift and edge highlight from
-  nine-slice images shared through `VisionCardChrome` (cached per card style and scale) instead
-  of per-card shadow paths; cards smaller than the slices keep the layer shadows.
+- **Card chrome.** `VisionCardLayerView` draws a card's shadows, lift and edge highlight from
+  nine-slice images shared through `VisionCardChrome`, cached per card style and scale, and per size for a side that
+  is too short to stretch. As layers with a mask they cost two passes of the window server per card in every frame.
 - **Aurora wash and grain.** The wash is a radial `CAGradientLayer` at the bottom of the blob layer
   host and the grain one 160 px tile repeated by replicator layers, not SwiftUI fills sized to or
-  beyond the window.
+  beyond the window. The window server keeps the page colour, the wash, the blobs and the grain as one picture until a
+  blob takes its next step (`AuroraBlobLayerView`), so what moves over the page does not fill them anew in every frame.
+  On the Enhanced tier the shader lies between the blobs and the grain, and the grain is a view of its own.
 - **Chart hover.** The Portfolio and Insight charts draw the hover rule in the chart overlay, not
   as a mark in the `Chart`, so a pointer move does not rebuild the marks.
 

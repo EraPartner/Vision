@@ -84,11 +84,11 @@ public struct LayerCensus: Sendable {
 
 /// The views of the shell's background that the perf run looks at one by one.
 public enum AtmosphereView: Sendable {
-    case grain, material
+    case background, material
 
     public init?(_ view: NSView) {
         switch view {
-        case is AuroraGrainLayerView: self = .grain
+        case is AuroraBlobLayerView, is AuroraGrainLayerView: self = .background
         case is NSVisualEffectView: self = .material
         default: return nil
         }

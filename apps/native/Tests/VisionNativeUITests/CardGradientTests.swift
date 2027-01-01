@@ -1,5 +1,6 @@
-import CoreGraphics
+import AppKit
 import Testing
+import VisionNativeCore
 
 @testable import VisionNativeUI
 
@@ -33,5 +34,26 @@ struct CardGradientTests {
         let card = try #require(CGColor(colorSpace: space, components: [0.1, 0.12, 0.13, 1]))
         let stops = VisionCardLayerView.premultipliedStops(colors: [card, card], locations: [0, 1])
         #expect(stops.colors.count == 2)
+    }
+
+    /// A mask or a shadow on a layer is a pass of the window server for that card in every frame. Low cards had two.
+    @MainActor @Test(arguments: [CGSize(width: 600, height: 400), CGSize(width: 600, height: 49), CGSize(width: 40, height: 30)])
+    func aCardOfAnySizeNeedsNoPassOfItsOwn(size: CGSize) throws {
+        let ink = CGColor(gray: 0, alpha: 0.2)
+        let style = VisionCardLayerStyle(
+            cornerRadius: 12, fillColors: [ink, ink], fillLocations: [0, 1], fillAngle: 135, edgeTop: ink, edgeBottom: ink, frame: ink,
+            shadows: [VisionCardShadow(color: ink, radius: 8, x: 0, y: 5)], lift: VisionCardShadow(color: ink, radius: 20, x: 0, y: 18),
+            transitionDuration: nil, transitionCurve: DesignTokens.Ease.glide)
+        let card = VisionCardLayerView()
+        card.frame = CGRect(origin: .zero, size: size)
+        card.apply(style)
+        card.layoutSubtreeIfNeeded()
+        let layers = try #require(card.layer?.sublayers)
+        #expect(layers.allSatisfy { $0.mask == nil && $0.shadowOpacity == 0 })
+        #expect(layers.count { $0.contents != nil } == 3)
+        // The picture of a low card is as high as the card, so its corners are not squeezed.
+        let shadow = VisionCardChrome.slices(for: style, size: size, scale: 2).shadows
+        #expect(shadow.size.height <= size.height && shadow.size.width <= size.width)
+        #expect(shadow.image.map(\.height) == Int((shadow.size.height + 2 * shadow.margin) * 2))
     }
 }

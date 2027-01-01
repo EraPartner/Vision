@@ -47,26 +47,15 @@ struct VisionCardLayerStyle: Equatable {
 /// Hosts the card layers. The view takes no clicks, so the card's content stays interactive.
 @MainActor final class VisionCardLayerView: NSView {
     private let host = CALayer()
-    /// Holds the shadows and cuts the card's own shape out of them: a CSS `box-shadow` is not
-    /// painted under its box, so the translucent surface stays as clear as the web card's
-    /// instead of darkening over its own shadow.
-    private let shadowHost = CALayer()
-    private let shadowMask = CAShapeLayer()
-    private var shadowLayers: [CALayer] = []
-    private let liftLayer = CALayer()
     private let fillLayer = CAGradientLayer()
-    private let edgeLayer = CAGradientLayer()
-    private let edgeMask = CAShapeLayer()
     private let frameLayer = CALayer()
-    /// The pre-rendered chrome (`VisionCardChrome`): the outer shadows with the card cut out,
-    /// the hover lift, and the inset edge, each one stretchable image shared by every card of
-    /// the same style. They replace `shadowHost` (with its cut-out mask) and `edgeLayer` (with
-    /// its stroke mask) on any card big enough for the slices: no masked offscreen pass per card
-    /// per frame, and two image layers instead of one layer per shadow.
-    private let shadowImageLayer = CALayer()
-    private let liftImageLayer = CALayer()
-    private let edgeImageLayer = CALayer()
-    private var usesChrome = false
+    /// The pre-rendered chrome (`VisionCardChrome`): the outer shadows with the card cut out (a CSS `box-shadow` is not
+    /// painted under its box, so the translucent surface does not darken over its own shadow), the hover lift and the inset
+    /// edge. Each is one stretchable image shared by every card of the same style. As layers with a mask, they cost two
+    /// passes of the window server per card in every frame.
+    private let shadowLayer = CALayer()
+    private let liftLayer = CALayer()
+    private let edgeLayer = CALayer()
     /// The images last set on the three chrome layers, so an unchanged style sets nothing.
     private var chromeImages: [CGImage?] = [nil, nil, nil]
     private var style: VisionCardLayerStyle?
@@ -74,7 +63,6 @@ struct VisionCardLayerStyle: Equatable {
         let bounds: CGRect
         let radius: CGFloat
         let angle: Double
-        let spreads: [CGFloat]
     }
     private var geometryKey: GeometryKey?
 
@@ -84,37 +72,11 @@ struct VisionCardLayerStyle: Equatable {
         layer = host
         wantsLayer = true
         host.masksToBounds = false
-        shadowMask.fillRule = .evenOdd
-        shadowMask.fillColor = CGColor(gray: 0, alpha: 1)
-        shadowHost.mask = shadowMask
-        host.addSublayer(shadowHost)
-        // A layer without a colour still casts Core Animation's default opaque black shadow, so
-        // the lift is switched off by its opacity until a card has one.
-        liftLayer.shadowOpacity = 0
-        shadowHost.addSublayer(liftLayer)
-        edgeLayer.startPoint = CGPoint(x: 0.5, y: 1)
-        edgeLayer.endPoint = CGPoint(x: 0.5, y: 0)
         fillLayer.cornerCurve = .continuous
         fillLayer.masksToBounds = true
-        edgeMask.fillColor = nil
-        edgeMask.strokeColor = CGColor(gray: 0, alpha: 1)
-        edgeMask.lineWidth = 1
-        edgeLayer.mask = edgeMask
-        // The highlight at 0, clear within a corner radius of each edge (set in `layout`), the
-        // hairline at 1.
-        edgeLayer.locations = [0, 0.12, 0.88, 1]
         frameLayer.cornerCurve = .continuous
         frameLayer.borderWidth = 1
-        for layer in [shadowImageLayer, liftImageLayer, edgeImageLayer] {
-            layer.isHidden = true
-            layer.contentsGravity = .resize
-        }
-        host.addSublayer(shadowImageLayer)
-        host.addSublayer(liftImageLayer)
-        host.addSublayer(fillLayer)
-        host.addSublayer(edgeLayer)
-        host.addSublayer(edgeImageLayer)
-        host.addSublayer(frameLayer)
+        for layer in [shadowLayer, liftLayer, fillLayer, edgeLayer, frameLayer] { host.addSublayer(layer) }
     }
 
     @available(*, unavailable)
@@ -126,11 +88,7 @@ struct VisionCardLayerStyle: Equatable {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         let scale = window?.backingScaleFactor ?? 2
-        for layer in [host, shadowHost, shadowMask, liftLayer, fillLayer, edgeLayer, edgeMask, frameLayer]
-            + shadowLayers
-        {
-            layer.contentsScale = scale
-        }
+        for layer in [host, fillLayer, frameLayer] { layer.contentsScale = scale }
         updateChrome()
     }
 
@@ -149,38 +107,10 @@ struct VisionCardLayerStyle: Equatable {
         } else {
             CATransaction.setDisableActions(true)
         }
-        if shadowLayers.count != style.shadows.count {
-            for layer in shadowLayers { layer.removeFromSuperlayer() }
-            shadowLayers = style.shadows.map { _ in
-                let layer = CALayer()
-                layer.shadowOpacity = 1
-                layer.contentsScale = window?.backingScaleFactor ?? 2
-                return layer
-            }
-            for layer in shadowLayers { shadowHost.insertSublayer(layer, below: liftLayer) }
-        }
-        for (layer, shadow) in zip(shadowLayers, style.shadows) { Self.setShadow(layer, shadow) }
-        // An opaque fill (the reduced tier, Reduce Transparency) hides the shadow under the card
-        // by itself. The cut-out mask is an offscreen pass the size of the card on every
-        // composited frame, so only a translucent card keeps it.
-        let cutsOut = style.fillColors.contains { $0.alpha < 1 }
-        if cutsOut != (shadowHost.mask != nil) { shadowHost.mask = cutsOut ? shadowMask : nil }
         let fill = Self.premultipliedStops(colors: style.fillColors, locations: style.fillLocations)
         fillLayer.colors = fill.colors
         fillLayer.locations = fill.locations.map { NSNumber(value: $0) }
-        // Fade each edge to its own colour at alpha 0, not to `clear` (black): the layer mixes raw
-        // components, so a fade to black would darken the rim on its way out.
-        edgeLayer.colors = [
-            style.edgeTop, style.edgeTop.copy(alpha: 0) ?? CGColor.clear,
-            style.edgeBottom.copy(alpha: 0) ?? CGColor.clear, style.edgeBottom,
-        ]
         frameLayer.borderColor = style.frame
-        if let lift = style.lift {
-            Self.setShadow(liftLayer, lift)
-            liftLayer.shadowOpacity = 1
-        } else {
-            liftLayer.shadowOpacity = 0
-        }
         updateChrome()
         CATransaction.commit()
         needsLayout = true
@@ -189,71 +119,32 @@ struct VisionCardLayerStyle: Equatable {
     override func layout() {
         super.layout()
         guard let style else { return }
-        // Hover changes colours and shadow opacity, not geometry. Keep the explicit paths and
-        // gradient coordinates until the size or geometric recipe actually changes.
-        let key = GeometryKey(bounds: bounds, radius: style.cornerRadius, angle: style.fillAngle,
-                              spreads: style.shadows.map(\.spread))
+        // Hover changes colours, not geometry. Keep the gradient's coordinates until the size or the recipe changes.
+        let key = GeometryKey(bounds: bounds, radius: style.cornerRadius, angle: style.fillAngle)
         guard key != geometryKey else { return }
         geometryKey = key
         let interval = NativePerformance.begin("Cards.geometry")
         defer { NativePerformance.end("Cards.geometry", interval) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let bounds = self.bounds
-        let radius = style.cornerRadius
-        let outline = Self.path(bounds, radius: radius)
-        for layer in [shadowHost, shadowMask, liftLayer, fillLayer, edgeLayer, frameLayer] + shadowLayers {
-            layer.frame = bounds
-        }
-        for (layer, shadow) in zip(shadowLayers, style.shadows) {
-            layer.shadowPath = Self.path(
-                bounds.insetBy(dx: -shadow.spread, dy: -shadow.spread), radius: max(0, radius + shadow.spread))
-        }
-        liftLayer.shadowPath = outline
-        // Everything around the card, far enough out for the widest shadow, minus the card.
-        let around = CGMutablePath()
-        around.addRect(bounds.insetBy(dx: -Self.shadowReach, dy: -Self.shadowReach))
-        around.addPath(outline)
-        shadowMask.path = around
+        fillLayer.frame = bounds
+        frameLayer.frame = bounds
         let (start, end) = Self.gradientPoints(angle: style.fillAngle, size: bounds.size)
         fillLayer.startPoint = start
         fillLayer.endPoint = end
-        fillLayer.cornerRadius = radius
-        frameLayer.cornerRadius = radius
-        // `shape.inset(by: 1).strokeBorder(…, lineWidth: 1)`: a 1 pt line just inside 1 pt of inset.
-        edgeMask.frame = bounds
-        edgeMask.path = Self.path(bounds.insetBy(dx: 1.5, dy: 1.5), radius: max(0, radius - 1.5))
-        // `0 1px 0 … inset` lights the top edge and the curve of its corners, not the sides: the
-        // highlight fades out within one corner radius. A fixed 12 % of the height lit 40 pt of
-        // a tall card's sides, which read as a glow around the card.
-        let reach = bounds.height > 0 ? min(0.5, Double(radius / bounds.height)) : 0.12
-        edgeLayer.locations = [0, NSNumber(value: reach), NSNumber(value: 1 - reach), 1]
+        fillLayer.cornerRadius = style.cornerRadius
+        frameLayer.cornerRadius = style.cornerRadius
         updateChrome()
         CATransaction.commit()
     }
 
-    /// Puts the pre-rendered chrome in place of the masked layers when the card is big enough
-    /// for its slices, and back otherwise. Runs inside the caller's transaction, so a hover
-    /// change cross-fades the images over the card's transition.
+    /// Runs inside the caller's transaction, so a hover change cross-fades the images over the card's transition.
     private func updateChrome() {
-        guard let style else { return }
+        guard let style, !bounds.isEmpty else { return }
         let scale = window?.backingScaleFactor ?? 2
-        let slices = VisionCardChrome.slices(for: style, scale: scale)
-        let fits = bounds.width >= slices.minimumSide && bounds.height >= slices.minimumSide
-        if fits != usesChrome {
-            usesChrome = fits
-            let actions = CATransaction.disableActions()
-            CATransaction.setDisableActions(true)
-            shadowHost.isHidden = fits
-            edgeLayer.isHidden = fits
-            shadowImageLayer.isHidden = !fits
-            liftImageLayer.isHidden = !fits
-            edgeImageLayer.isHidden = !fits
-            CATransaction.setDisableActions(actions)
-        }
-        guard fits else { return }
+        let slices = VisionCardChrome.slices(for: style, size: bounds.size, scale: scale)
         for (index, (layer, slice)) in [
-            (shadowImageLayer, slices.shadows), (liftImageLayer, slices.lift), (edgeImageLayer, slices.edge),
+            (shadowLayer, slices.shadows), (liftLayer, slices.lift), (edgeLayer, slices.edge),
         ].enumerated() {
             let actions = CATransaction.disableActions()
             CATransaction.setDisableActions(true)
@@ -311,9 +202,6 @@ struct VisionCardLayerStyle: Equatable {
         return (outColors, outLocations)
     }
 
-    /// How far outside the card a shadow may paint (offset plus blur of the largest lift).
-    private static let shadowReach: CGFloat = 96
-
     /// The CSS gradient line of `angle` for a box of `size`, as unit points of a bottom-up layer:
     /// through the centre, long enough that the perpendiculars through the corners mark 0 % and
     /// 100 % (`|w sin a| + |h cos a|`). A unit-square diagonal would tilt the stripes on a wide card.
@@ -329,33 +217,22 @@ struct VisionCardLayerStyle: Equatable {
         let oy = dy * half / height
         return (CGPoint(x: 0.5 - ox, y: 0.5 - oy), CGPoint(x: 0.5 + ox, y: 0.5 + oy))
     }
-
-    /// SwiftUI's `.shadow(color:radius:x:y:)`: y grows downward there and upward here.
-    private static func setShadow(_ layer: CALayer, _ shadow: VisionCardShadow) {
-        layer.shadowColor = shadow.color
-        layer.shadowRadius = shadow.radius
-        layer.shadowOffset = CGSize(width: shadow.x, height: -shadow.y)
-    }
-
-    /// The continuous rounded rectangle SwiftUI's `RoundedRectangle(style: .continuous)` draws.
-    private static func path(_ rect: CGRect, radius: CGFloat) -> CGPath {
-        RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect).cgPath
-    }
 }
 
-/// One stretchable image: a card of side `2 * core + 1` points centred in a square with `margin`
-/// points of room on every side. Stretching its centre point to any card at least
-/// `2 * core + 1` points wide and tall draws the same pixels Core Animation drew for that card:
-/// within `core` of a corner nothing is stretched, and beyond it every row and column is the same.
+/// One stretchable image: a card of `size` in a picture with `margin` points of room on every side. Stretching its centre
+/// point to a card draws the same pixels as an image of the whole card: within `VisionCardChrome`'s core of a corner nothing
+/// is stretched, and beyond it every row and column is the same. A side that is shorter than two cores has its own length.
 struct VisionCardChromeSlice {
     let image: CGImage?
     let margin: CGFloat
-    let core: CGFloat
+    let size: CGSize
 
     /// The one-point centre, in unit coordinates of the image.
     var center: CGRect {
-        let total = 2 * (margin + core) + 1
-        return CGRect(x: (margin + core) / total, y: (margin + core) / total, width: 1 / total, height: 1 / total)
+        let (width, height) = (size.width + 2 * margin, size.height + 2 * margin)
+        return CGRect(
+            x: (width / 2).rounded(.down) / width, y: (height / 2).rounded(.down) / height, width: 1 / width,
+            height: 1 / height)
     }
 }
 
@@ -363,28 +240,26 @@ struct VisionCardChromeSlices {
     let shadows: VisionCardChromeSlice
     let lift: VisionCardChromeSlice
     let edge: VisionCardChromeSlice
-    /// The smallest card side the slices fit; smaller cards keep the masked layers.
-    let minimumSide: CGFloat
 }
 
-/// Renders and caches card chrome slices per style and scale (a handful of styles in the app).
+/// Renders and caches card chrome slices per style, scale and, for a low or narrow card, size.
 @MainActor enum VisionCardChrome {
     private static var cache: [VisionCardChromeKey: VisionCardChromeSlices] = [:]
-    /// More distinct styles than the app has; past it the cache starts over.
+    /// More than the app shows at once; past it the cache starts over.
     private static let capacity = 64
-    /// `VisionCardLayerView.shadowReach`: shadows are not painted further out than this.
+    /// Shadows are not painted further out than this.
     private static let reach: CGFloat = 96
 
-    static func slices(for style: VisionCardLayerStyle, scale: CGFloat) -> VisionCardChromeSlices {
-        let key = VisionCardChromeKey(style, scale: scale)
-        if let cached = cache[key] { return cached }
+    static func slices(for style: VisionCardLayerStyle, size: CGSize, scale: CGFloat) -> VisionCardChromeSlices {
         let radius = style.cornerRadius
-        let shadows = slice(shadows: style.shadows, radius: radius, scale: scale)
-        let lift = slice(shadows: style.lift.map { [$0] } ?? [], radius: radius, scale: scale)
-        let edge = edgeSlice(style, scale: scale)
+        let farthest = (style.shadows + [style.lift].compactMap(\.self)).map(extent).max() ?? 0
+        let size = drawn(size, core: cornerSpan(radius) + max(farthest, edgeInset))
+        let key = VisionCardChromeKey(style, size: size, scale: scale)
+        if let cached = cache[key] { return cached }
         let made = VisionCardChromeSlices(
-            shadows: shadows, lift: lift, edge: edge,
-            minimumSide: 2 * max(shadows.core, lift.core, edge.core) + 1)
+            shadows: slice(shadows: style.shadows, radius: radius, size: size, scale: scale),
+            lift: slice(shadows: [style.lift].compactMap(\.self), radius: radius, size: size, scale: scale),
+            edge: edgeSlice(style, size: size, scale: scale))
         if cache.count >= capacity { cache.removeAll() }
         cache[key] = made
         return made
@@ -394,26 +269,35 @@ struct VisionCardChromeSlices {
     /// radius itself, so the unstretched caps must cover that much.
     private static func cornerSpan(_ radius: CGFloat) -> CGFloat { (1.6 * radius).rounded(.up) }
 
-    /// How far a shadow reaches past the card: its offset, spread and three blur radii.
-    private static func extent(_ shadow: VisionCardShadow) -> CGFloat {
-        (abs(shadow.x) + abs(shadow.y) + max(0, shadow.spread) + 3 * shadow.radius).rounded(.up)
+    /// The inset edge ends this far inside the card.
+    private static let edgeInset: CGFloat = 2
+
+    /// The size to draw for a card of `size`: no side longer than two cores and the point between them.
+    private static func drawn(_ size: CGSize, core: CGFloat) -> CGSize {
+        CGSize(width: min(size.width, 2 * core + 1), height: min(size.height, 2 * core + 1))
     }
 
-    private static func slice(shadows: [VisionCardShadow], radius: CGFloat, scale: CGFloat) -> VisionCardChromeSlice {
-        let visible = shadows.filter { $0.color.alpha > 0 }
-        let extent = visible.map(extent).max() ?? 0
+    /// How far a shadow reaches past the card: its offset, spread and three blur radii.
+    private static func extent(_ shadow: VisionCardShadow) -> CGFloat {
+        guard shadow.color.alpha > 0 else { return 0 }
+        return (abs(shadow.x) + abs(shadow.y) + max(0, shadow.spread) + 3 * shadow.radius).rounded(.up)
+    }
+
+    private static func slice(
+        shadows: [VisionCardShadow], radius: CGFloat, size: CGSize, scale: CGFloat
+    ) -> VisionCardChromeSlice {
+        let extent = shadows.map(extent).max() ?? 0
         let margin = min(reach, extent)
-        let core = cornerSpan(radius) + extent
-        guard !visible.isEmpty else { return VisionCardChromeSlice(image: nil, margin: margin, core: core) }
-        let side = 2 * (margin + core) + 1
-        guard let context = bitmap(side: side, scale: scale) else {
-            return VisionCardChromeSlice(image: nil, margin: margin, core: core)
+        let size = drawn(size, core: cornerSpan(radius) + extent)
+        let full = CGSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
+        guard extent > 0, let context = bitmap(size: full, scale: scale) else {
+            return VisionCardChromeSlice(image: nil, margin: margin, size: size)
         }
-        let card = CGRect(x: margin, y: margin, width: 2 * core + 1, height: 2 * core + 1)
+        let card = CGRect(origin: CGPoint(x: margin, y: margin), size: size)
         // Each shape is filled far off the image and casts its shadow back onto it, so only the
         // shadow lands (a spread shape would otherwise paint a ring around the card).
-        let away = side + 64
-        for shadow in visible {
+        let away = full.width + 64
+        for shadow in shadows where shadow.color.alpha > 0 {
             let shape = card.insetBy(dx: -shadow.spread, dy: -shadow.spread).offsetBy(dx: away, dy: 0)
             context.saveGState()
             // Shadow offset and blur are in device pixels, outside the scale transform. A layer's
@@ -430,26 +314,25 @@ struct VisionCardChromeSlices {
         context.setBlendMode(.clear)
         context.addPath(path(card, radius: radius))
         context.fillPath()
-        return VisionCardChromeSlice(image: context.makeImage(), margin: margin, core: core)
+        return VisionCardChromeSlice(image: context.makeImage(), margin: margin, size: size)
     }
 
     /// The inset edge: a 1 pt line 1 pt inside the card, the top highlight fading out within one
-    /// corner radius of the top and the bottom hairline within one of the bottom.
-    private static func edgeSlice(_ style: VisionCardLayerStyle, scale: CGFloat) -> VisionCardChromeSlice {
+    /// corner radius of the top and the bottom hairline within one of the bottom (`0 1px 0 … inset` lights the curve of the
+    /// corners, not the sides).
+    private static func edgeSlice(_ style: VisionCardLayerStyle, size: CGSize, scale: CGFloat) -> VisionCardChromeSlice {
         let radius = style.cornerRadius
-        let core = cornerSpan(radius) + 2
-        guard style.edgeTop.alpha > 0 || style.edgeBottom.alpha > 0 else {
-            return VisionCardChromeSlice(image: nil, margin: 0, core: core)
-        }
-        let side = 2 * core + 1
-        guard let context = bitmap(side: side, scale: scale), let space = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return VisionCardChromeSlice(image: nil, margin: 0, core: core) }
-        let card = CGRect(x: 0, y: 0, width: side, height: side)
+        let size = drawn(size, core: cornerSpan(radius) + edgeInset)
+        guard style.edgeTop.alpha > 0 || style.edgeBottom.alpha > 0, min(size.width, size.height) > 2 * edgeInset,
+            let context = bitmap(size: size, scale: scale), let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return VisionCardChromeSlice(image: nil, margin: 0, size: size) }
+        let card = CGRect(origin: .zero, size: size)
         let line = path(card.insetBy(dx: 1.5, dy: 1.5), radius: max(0, radius - 1.5))
             .copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
         context.addPath(line)
         context.clip()
-        let reach = min(0.5, radius / side)
+        let reach = min(0.5, radius / size.height)
+        // Fade each edge to its own colour at alpha 0, not to `clear` (black): a fade to black would darken the rim.
         let colors = [
             style.edgeTop, style.edgeTop.copy(alpha: 0) ?? CGColor.clear,
             style.edgeBottom.copy(alpha: 0) ?? CGColor.clear, style.edgeBottom,
@@ -457,23 +340,24 @@ struct VisionCardChromeSlices {
         guard
             let gradient = CGGradient(
                 colorsSpace: space, colors: colors as CFArray, locations: [0, reach, 1 - reach, 1])
-        else { return VisionCardChromeSlice(image: nil, margin: 0, core: core) }
+        else { return VisionCardChromeSlice(image: nil, margin: 0, size: size) }
         context.drawLinearGradient(
-            gradient, start: CGPoint(x: 0, y: side), end: CGPoint(x: 0, y: 0), options: [])
-        return VisionCardChromeSlice(image: context.makeImage(), margin: 0, core: core)
+            gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: 0, y: 0), options: [])
+        return VisionCardChromeSlice(image: context.makeImage(), margin: 0, size: size)
     }
 
-    private static func bitmap(side: CGFloat, scale: CGFloat) -> CGContext? {
-        let pixels = Int((side * scale).rounded(.up))
-        guard pixels > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+    private static func bitmap(size: CGSize, scale: CGFloat) -> CGContext? {
+        let (width, height) = (Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up)))
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
             let context = CGContext(
-                data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
         context.scaleBy(x: scale, y: scale)
         return context
     }
 
+    /// The continuous rounded rectangle SwiftUI's `RoundedRectangle(style: .continuous)` draws.
     private static func path(_ rect: CGRect, radius: CGFloat) -> CGPath {
         RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect).cgPath
     }
@@ -503,16 +387,15 @@ struct VisionCardChromeKey: Hashable {
         }
     }
 
-    private let scale: CGFloat
-    private let cornerRadius: CGFloat
+    /// The scale, the corner radius and the size.
+    private let measures: [CGFloat]
     private let shadows: [Shadow]
     private let lift: Shadow?
     private let edgeTop: Tone
     private let edgeBottom: Tone
 
-    init(_ style: VisionCardLayerStyle, scale: CGFloat) {
-        self.scale = scale
-        cornerRadius = style.cornerRadius
+    init(_ style: VisionCardLayerStyle, size: CGSize, scale: CGFloat) {
+        measures = [scale, style.cornerRadius, size.width, size.height]
         shadows = style.shadows.map(Shadow.init)
         lift = style.lift.map(Shadow.init)
         edgeTop = Tone(style.edgeTop)
