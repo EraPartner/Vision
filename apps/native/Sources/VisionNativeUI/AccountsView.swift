@@ -382,13 +382,9 @@ struct AccountHubRow: View {
                     let visibleGain = VisionFormat.displayValue(metrics.gainLoss, fractionDigits: settings.showDecimalPlaces)
                     HStack(spacing: 4) {
                         Text(strings.t(.accountsPortfolioPnl))
-                        MoneyText.styled(
-                            MoneyText.text(
-                                metrics.gainLoss, currency: model.displayCurrency, settings: settings, signed: true),
-                            decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
-                            color: Self.gainColor(visibleGain, theme: theme)
-                        )
-                        .monospacedDigit()
+                        MoneyText(
+                            amount: metrics.gainLoss, currency: model.displayCurrency, settings: settings,
+                            neutral: theme.secondaryLabel)
                     }
                     .font(.visionFootnote)
                     .foregroundStyle(Self.gainColor(visibleGain, theme: theme))

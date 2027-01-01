@@ -33,7 +33,7 @@ import VisionNativeCore
 
     /// The cents are drawn in a font of the app's own, because the system's `textScale` slows a table
     /// down. They must look as the system draws them, also after a macOS update.
-    @Test(arguments: [Font.Weight.regular, .medium, .semibold], [Font.visionBody, .visionCallout, .visionFootnote, .visionCaption])
+    @Test(arguments: [Font.Weight.regular, .medium, .semibold, .bold], [Font.visionBody, .visionCallout, .visionFootnote, .visionCaption])
     func centsLookAsTheSystemDrawsThem(_ weight: Font.Weight, _ role: Font) throws {
         func ink(_ small: Text) throws -> [UInt8] {
             let line = Text("\(Text(verbatim: "1.234"))\(small)").font(role.weight(weight)).monospacedDigit()
