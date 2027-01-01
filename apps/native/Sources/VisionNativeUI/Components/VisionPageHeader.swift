@@ -17,10 +17,7 @@ struct VisionPageHeader<Actions: View>: View {
             // row is too narrow (long Dutch labels, a small window, View Zoom) the actions wrap
             // into trailing-aligned rows instead of running past the screen; one per line took
             // five rows on Portfolio taxes at about 560 pt (#17).
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions() }
-                FlowLayout(spacing: 8, trailingRows: true) { actions() }
-            }
+            FlowLayout(spacing: 8, trailingRows: true) { actions() }
         }
         // `usePageTitle`: the topbar shows this title once the header has scrolled away.
         .preference(key: VisionPageTitleKey.self, value: title)

@@ -60,15 +60,9 @@ public struct ResearchDossiersView: View, Sendable {
                         text: notice.detail ?? strings.t(notice.key, notice.variables), kind: notice.kind
                     ) {}
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
-                        if showsList { list.frame(width: 260) }
-                        editor.frame(minWidth: 470, maxWidth: .infinity)
-                    }
-                    VStack(alignment: .leading, spacing: 24) {
-                        if showsList { list }
-                        editor
-                    }
+                VisionSideBySide(leading: 260...260, trailing: 470, spacing: 24, stackedSpacing: 24) {
+                    if showsList { list }
+                    editor
                 }
             }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }

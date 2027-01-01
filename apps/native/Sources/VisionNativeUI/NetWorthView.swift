@@ -371,18 +371,12 @@ public struct NetWorthView: View, Sendable {
     }
     private var chart: some View {
         AdminCard(padding: VisionPageLayout.padding) {
-            // Side by side while the title keeps 240 pt; narrower, the range control moves under
-            // it instead of squeezing the title to a word per line (#17).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top) {
-                    chartHeading.frame(minWidth: 240, alignment: .leading)
-                    Spacer()
-                    periodControl
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    chartHeading
-                    periodControl
-                }
+            // Side by side while the description fits on its line; narrower, the range control moves
+            // under it instead of squeezing the title to a word per line (#17).
+            VisionRowOrColumn(rowAlignment: .top, columnAlignment: .leading, columnSpacing: 12) {
+                chartHeading
+                Spacer().onlyInRow()
+                periodControl
             }
             let series = series
             // The hovered point is read in a scope of its own: a hover keeps the page and its table.

@@ -73,15 +73,9 @@ public struct ResearchMarketsView: View, Sendable {
             count: width >= 1120 ? 6 : width >= 800 ? 4 : width >= 620 ? 3 : width >= 400 ? 2 : 1)
     }
     private var filters: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                region
-                sector
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                region
-                sector
-            }
+        VisionRowOrColumn(rowSpacing: 16, columnAlignment: .leading, columnSpacing: 12) {
+            region
+            sector
         }
     }
     private var region: some View {

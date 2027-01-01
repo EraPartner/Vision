@@ -263,15 +263,9 @@ struct PortfolioBreakdownView: View {
                 }.font(.visionCaption).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
             }
         }
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 20) {
-                performers(top: true)
-                performers(top: false)
-            }
-            VStack(spacing: 20) {
-                performers(top: true)
-                performers(top: false)
-            }
+        VisionRowOrColumn(rowAlignment: .top, rowSpacing: 20, columnSpacing: 20) {
+            performers(top: true)
+            performers(top: false)
         }
     }
     private func performers(top: Bool) -> some View {

@@ -47,6 +47,10 @@ get a change through, and never disable a test to get CI green. A ratchet rule g
 - **Layers.** `VisionNativeUI` draws and `VisionNativeCore/Screens` holds the screen models, which
   reach data through a service protocol. `VisionBackend` holds the rules and the SQL. A view does no
   calculation with money and starts no request of its own.
+- **Rows that become columns.** The same content in a row or, when that is too wide, in a column is a
+  `VisionRowOrColumn` or `VisionSideBySide`. `ViewThatFits` is for versions with different content, and never
+  stands around a segmented control or another `ViewThatFits`: SwiftUI builds what is inside again for every
+  width (ADR-311).
 - **Money and dates.** Money is `Decimal` or `PrecisionDecimal`, shown through `VisionFormat`, which also
   hides balances. Calendar days are `CalendarDay` or `PlannedDay`, computed with `PlannedDates.local`.
 - **SQL.** Values are bound with `?`. Only names from a fixed list in the code go into the text.
