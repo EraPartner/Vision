@@ -102,23 +102,29 @@ import Testing
         #expect(close(AuroraBlobDrift.second(width: 600, height: 400).diameter, 480))
     }
 
-    @Test func theDriftMovesInStepsTooSmallToSee() {
+    @Test func theDriftMovesOnlyWhenAPixelWouldChange() {
         let atmosphere = DesignTokens.Atmosphere.self
         for (drift, alpha) in [
             (AuroraBlobDrift.first(width: 1600, height: 900), atmosphere.primaryAlpha.value(isDark: true)),
             (AuroraBlobDrift.second(width: 1600, height: 900), atmosphere.accentAlpha.value(isDark: true)),
         ] {
-            let places = drift.places(curve: DesignTokens.Ease.inOutQuart)
+            let (places, times) = drift.steps(curve: DesignTokens.Ease.inOutQuart)
             let radius = drift.diameter / 2 * AuroraBlobDrift.fadeEnd
             for (place, next) in zip(places, places.dropFirst()) {
                 // The gradient falls from the blob's alpha to nothing along its radius.
                 let (x, y) = (next.x - place.x, next.y - place.y)
                 let moved = (x * x + y * y).squareRoot() + abs(next.scale - place.scale) * radius
-                #expect(255 * alpha * moved / (radius * min(place.scale, next.scale)) < 1)
+                let levels = 255 * alpha * moved / (radius * min(place.scale, next.scale))
+                #expect(levels < 1 && levels > 0.7)
             }
-            // A leg starts where the drift rests and ends where the way back begins.
-            #expect(abs((places.first?.x ?? .infinity) - drift.pose(at: 0).x) < 0.01)
-            #expect(abs((places.last?.x ?? .infinity) - drift.pose(at: 1).x) < 0.01)
+            // A leg starts where the drift rests, ends where the way back begins, and follows the curve between.
+            #expect(places.first?.x == 0 && places.last?.x == drift.offsetX)
+            #expect(times.count == places.count + 1 && times == times.sorted() && times.first == 0 && times.last == 1)
+            for (place, until) in zip(places, times.dropFirst().dropLast()) {
+                let progress = AuroraDriftClock.progress(
+                    elapsed: until * drift.duration, duration: drift.duration, curve: DesignTokens.Ease.inOutQuart)
+                #expect(abs(drift.offsetX * progress - place.x) < abs(drift.offsetX) * 0.6 / Double(places.count - 1))
+            }
         }
     }
 

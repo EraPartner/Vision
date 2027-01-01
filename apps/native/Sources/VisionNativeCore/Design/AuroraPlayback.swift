@@ -142,13 +142,16 @@ public struct AuroraBlobDrift: Sendable, Equatable {
     public let offsetY: Double
     /// Seconds per leg; the way back plays the same leg in reverse (CSS `alternate`).
     public let duration: Double
+    /// The alpha at the blob's centre, in the appearance where it is strongest.
+    public let alpha: Double
 
     /// The primary blob: 55 % of the width (at least 544 pt) from the top-left corner.
     public static func first(width: Double, height: Double) -> AuroraBlobDrift {
         let diameter = max(width * 0.55, 544)
         return AuroraBlobDrift(
             diameter: diameter, centerX: -width * 0.12 + diameter / 2, centerY: -height * 0.18 + diameter / 2,
-            startScale: 1, endScale: 1.18, offsetX: width * 0.14, offsetY: height * 0.09, duration: 64)
+            startScale: 1, endScale: 1.18, offsetX: width * 0.14, offsetY: height * 0.09, duration: 64,
+            alpha: strongest(DesignTokens.Atmosphere.primaryAlpha))
     }
 
     /// The accent blob: 48 % of the width (at least 480 pt) from the bottom-right corner.
@@ -156,23 +159,31 @@ public struct AuroraBlobDrift: Sendable, Equatable {
         let diameter = max(width * 0.48, 480)
         return AuroraBlobDrift(
             diameter: diameter, centerX: width * 1.1 - diameter / 2, centerY: height * 1.22 - diameter / 2,
-            startScale: 1.12, endScale: 0.96, offsetX: -width * 0.11, offsetY: -height * 0.07, duration: 76)
+            startScale: 1.12, endScale: 0.96, offsetX: -width * 0.11, offsetY: -height * 0.07, duration: 76,
+            alpha: strongest(DesignTokens.Atmosphere.accentAlpha))
     }
+
+    private static func strongest(_ alpha: AppearanceValue<Double>) -> Double { max(alpha.light, alpha.dark) }
 
     /// Scale and offset at eased progress `progress` (0 at rest, 1 at the end of a leg).
     public func pose(at progress: Double) -> (scale: Double, x: Double, y: Double) {
         (startScale + (endScale - startScale) * progress, offsetX * progress, offsetY * progress)
     }
 
-    /// How often the blobs move. At four places a second even the fastest part of the drift changes a pixel by less
-    /// than one colour level at a time, so the steps do not show.
-    public static let placesPerSecond: Float = 4
-
-    /// Where the blob stands during one leg, each place in the middle of its time: the way back passes the same
-    /// places in reverse.
-    public func places(curve: BezierCurve) -> [(scale: Double, x: Double, y: Double)] {
-        let count = Int(duration * Double(Self.placesPerSecond))
-        return (0..<count).map { pose(at: AuroraDriftClock.ease((Double($0) + 0.5) / Double(count), curve: curve)) }
+    /// Where the blob stands during one leg, and the share of the leg at which each place begins, with a last 1 for its
+    /// end. No pixel changes by a whole colour level from one place to the next, so the steps do not show. There are
+    /// no more of them than that takes, because every step makes macOS put the window together again.
+    public func steps(curve: BezierCurve) -> (places: [(scale: Double, x: Double, y: Double)], times: [Double]) {
+        let radius = diameter / 2 * Self.fadeEnd
+        let moved = (offsetX * offsetX + offsetY * offsetY).squareRoot() + abs(endScale - startScale) * radius
+        // The gradient falls from the blob's alpha to nothing along its radius.
+        let levels = 255 * alpha * moved / (radius * min(startScale, endScale))
+        let last = levels.rounded(.down) + 1
+        // The curve with its axes swapped gives the time of a progress.
+        let inverse = BezierCurve(x1: curve.y1, y1: curve.x1, x2: curve.y2, y2: curve.x2)
+        let places = stride(from: 0, through: last, by: 1).map { pose(at: $0 / last) }
+        let changes = stride(from: 0.5, to: last, by: 1).map { AuroraDriftClock.ease($0 / last, curve: inverse) }
+        return (places, [0] + changes + [1])
     }
 
     /// `closest-side ... transparent 72%`: where the gradient fades out, as a share of the radius.

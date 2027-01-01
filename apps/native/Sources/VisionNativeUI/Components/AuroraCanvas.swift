@@ -110,7 +110,7 @@ struct AuroraCanvas: View {
 
 /// `::before` / `::after`: radial blobs drifting with `aurora-drift-a` (64 s) and
 /// `aurora-drift-b` (76 s), infinite alternate on `--ease-in-out-quart`, in steps too small to see
-/// (`AuroraBlobDrift.placesPerSecond`): every step makes the render server put the whole window together
+/// (`AuroraBlobDrift.steps`): every step makes the render server put the whole window together
 /// again, with every glass surface over the blobs. The caller turns `animated` off for static atmosphere,
 /// Reduce Motion, Enhanced without Full effects and while the shader draws the blobs. Core
 /// Animation plays the drift in the render server, as the browser compositor plays the CSS keyframes, so the app
@@ -255,15 +255,15 @@ private struct AuroraBlobs: NSViewRepresentable {
         // else on the page asks for, so a scroll would also redraw the blobs and all the glass over them.
         let animation = CAKeyframeAnimation(keyPath: "transform")
         animation.calculationMode = .discrete
-        animation.values = drift.places(curve: curve).map { NSValue(caTransform3D: Self.transform($0)) }
+        let steps = drift.steps(curve: curve)
+        animation.values = steps.places.map { NSValue(caTransform3D: Self.transform($0)) }
+        animation.keyTimes = steps.times.map { NSNumber(value: $0) }
         animation.duration = drift.duration
         animation.autoreverses = true
         animation.repeatCount = .infinity
         // Started `elapsed` seconds ago, so the drift continues where the clock stands.
         animation.beginTime = blob.convertTime(now, from: nil) - elapsed
         animation.isRemovedOnCompletion = false
-        let rate = AuroraBlobDrift.placesPerSecond
-        animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
         blob.add(animation, forKey: Self.driftKey)
     }
 

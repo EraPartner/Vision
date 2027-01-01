@@ -320,6 +320,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/304-the-lock-and-the-switches-cover-the-edges|ADR-304]] makes requests from outside wait for the unlock, puts logos and news pictures behind the prices switch without cookies, and keeps redirects on their side of this Mac. It extends ADR-271 and ADR-285.
 
+### 2027-01-01 · Background steps that follow the colours
+
+[[docs/adr/310-background-steps-that-follow-the-colours|ADR-310]] moves the background of the Swift app only when a pixel would change by a whole colour level, under one step a second on average. It replaces the four steps a second of ADR-309.
+
 ### 2027-01-01 · Decoration that the window server plays
 
 [[docs/adr/309-decoration-that-the-window-server-plays|ADR-309]] moves the background of the Swift app in four steps a second that are too small to see, lets Core Animation play the opening animations, and draws shadows once. It replaces the drift rate of ADR-255.
