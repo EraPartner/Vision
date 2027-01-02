@@ -9,8 +9,6 @@ import VisionNativeCore
 /// technologies and for what `canShow` leaves out.
 struct TransactionRowPicture: View {
     static let height: CGFloat = 57
-    static let inactiveOpacity = 0.74
-    static let dividerOpacity = 0.65
 
     let row: TransactionRow
     let columns: [TransactionColumn]
@@ -23,8 +21,6 @@ struct TransactionRowPicture: View {
     let checked: Bool
     /// The row has its real box and pencil also without the pointer, and they lie over the picture.
     let isHeld: Bool
-    /// The row is nothing but this picture, which then has the line under the row too.
-    let isAlone: Bool
     let pointer: LiveRow
     @Environment(\.visionTheme) private var theme
     @Environment(\.displayScale) private var displayScale
@@ -63,56 +59,37 @@ struct TransactionRowPicture: View {
             MoneyText(amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false)
                 .columns(theme: theme, small: MoneySmallFonts.fonts(beside: font, weight: nil, in: fontContext))
         }
-        let drawRow = { (context: GraphicsContext, width: CGFloat) in
-            let pen = TransactionRowPen(context: context, scale: displayScale)
-            if showsControls { drawControls(with: pen, width: width) }
-            drawCells(with: pen, width: width, amount: amount, balance: balance)
-        }
         Canvas { context, size in
-            if isAlone {
-                context.fill(
-                    Path(CGRect(x: 16, y: Self.height, width: size.width - 32, height: 1)),
-                    with: .color(Color(nsColor: .separatorColor).opacity(Self.dividerOpacity)))
-            }
-            if isAlone, !row.isActive {
-                context.opacity = Self.inactiveOpacity
-                context.drawLayer { drawRow($0, size.width) }
-            } else {
-                drawRow(context, size.width)
+            let pen = TransactionRowPen(context: context, scale: displayScale)
+            if showsControls { drawControls(with: pen, width: size.width) }
+            let taken = columns.reduce(32 + TransactionsTableCard.selectWidth + TransactionsTableCard.editWidth) { $0 + width($1) }
+            var left = 16 + TransactionsTableCard.selectWidth
+            for column in columns {
+                // The category takes what the others leave.
+                let width = width(column) + (column == .category ? max(0, size.width - taken) : 0)
+                let place = left...(left + width - TransactionRowPen.gap)
+                switch column {
+                case .amount:
+                    pen.draw(
+                        amount.figure.strikethrough(!row.isActive), currency: amount.currency?.strikethrough(!row.isActive), in: place)
+                case .runningBalance:
+                    if let balance {
+                        pen.draw(balance.figure, currency: balance.currency, in: place)
+                    } else {
+                        pen.draw(Text(verbatim: "—").foregroundStyle(theme.tertiaryLabel), currency: nil, in: place)
+                    }
+                case .date, .recipient, .category, .bank, .tags, .currency, .isActive: draw(column, in: place, with: pen)
+                }
+                left += width
             }
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity)
-        .frame(height: isAlone ? Self.height + 1 : Self.height)
+        .frame(height: Self.height)
     }
 
     private func width(_ column: TransactionColumn) -> CGFloat {
         widths[column.rawValue] ?? CGFloat(column.width)
-    }
-
-    private func drawCells(
-        with pen: TransactionRowPen, width fullWidth: CGFloat, amount: (figure: Text, currency: Text?), balance: (figure: Text, currency: Text?)?
-    ) {
-        let taken = columns.reduce(32 + TransactionsTableCard.selectWidth + TransactionsTableCard.editWidth) { $0 + width($1) }
-        var left = 16 + TransactionsTableCard.selectWidth
-        for column in columns {
-            // The category takes what the others leave.
-            let width = width(column) + (column == .category ? max(0, fullWidth - taken) : 0)
-            let place = left...(left + width - TransactionRowPen.gap)
-            switch column {
-            case .amount:
-                pen.draw(
-                    amount.figure.strikethrough(!row.isActive), currency: amount.currency?.strikethrough(!row.isActive), in: place)
-            case .runningBalance:
-                if let balance {
-                    pen.draw(balance.figure, currency: balance.currency, in: place)
-                } else {
-                    pen.draw(Text(verbatim: "—").foregroundStyle(theme.tertiaryLabel), currency: nil, in: place)
-                }
-            case .date, .recipient, .category, .bank, .tags, .currency, .isActive: draw(column, in: place, with: pen)
-            }
-            left += width
-        }
     }
 
     private func drawControls(with pen: TransactionRowPen, width: CGFloat) {

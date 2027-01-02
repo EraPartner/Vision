@@ -807,11 +807,12 @@ struct TransactionRowView: View, Equatable {
     var body: some View {
         // The date is formatted once here and shared by the cells and the label.
         let dateText = VisionFormat.appDate(row.date, format: settings.dateFormat)
-        if isEven, !isSelected, !isReachable, !pointer.isLive, canBePicture {
-            // Nearly every row that a scroll brings: each further view or modifier here costs as much as the picture.
-            picture(dateText: dateText, isAlone: true)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            if isEven, !isSelected, !isReachable, !pointer.isLive, canBePicture {
+                // Nearly every row that a scroll brings: its picture and nothing for the pointer.
+                picture(dateText: dateText)
+                    .opacity(row.isActive ? 1 : Self.inactiveOpacity)
+            } else {
                 Group {
                     if isEditing || isAssisted {
                         complete(dateText: dateText)
@@ -820,23 +821,25 @@ struct TransactionRowView: View, Equatable {
                     }
                 }
                 .liveRow(pointer, id: row.id, in: liveRows, isOn: !isEven)
-                .opacity(row.isActive ? 1 : TransactionRowPicture.inactiveOpacity)
+                .opacity(row.isActive ? 1 : Self.inactiveOpacity)
                 .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
-                Divider()
-                    .padding(.horizontal, 16)
-                    .opacity(TransactionRowPicture.dividerOpacity)
             }
+            Divider()
+                .padding(.horizontal, 16)
+                .opacity(0.65)
         }
     }
+
+    static let inactiveOpacity = 0.74
 
     private var canBePicture: Bool {
         !compact && TransactionRowPicture.canShow(row, columns: columns, widths: widths, settings: settings)
     }
 
-    private func picture(dateText: String, isHeld: Bool = false, isAlone: Bool = false) -> some View {
+    private func picture(dateText: String, isHeld: Bool = false) -> some View {
         TransactionRowPicture(
             row: row, columns: columns, widths: widths, labels: labels, accountNames: accountNames, dateText: dateText,
-            settings: settings, strings: strings, checked: checked, isHeld: isHeld, isAlone: isAlone, pointer: pointer)
+            settings: settings, strings: strings, checked: checked, isHeld: isHeld, pointer: pointer)
     }
 
     /// The row with everything in it: while it is edited, and for assistive technologies.
@@ -1444,7 +1447,7 @@ private struct EvenTransactionRows: ViewModifier {
         content
             .background(alignment: .top) {
                 EvenRowMark(rows: isOn ? rows : [], places: places, place: \.hovered) { row in
-                    RowHoverFill(row: liveRows.part(row.id)).opacity(row.isActive ? 1 : TransactionRowPicture.inactiveOpacity)
+                    RowHoverFill(row: liveRows.part(row.id)).opacity(row.isActive ? 1 : TransactionRowView.inactiveOpacity)
                 }
             }
             // Comes again when the list scrolls under a resting pointer.
