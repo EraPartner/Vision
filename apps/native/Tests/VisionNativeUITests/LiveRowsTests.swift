@@ -23,6 +23,18 @@ struct LiveRowsTests {
         #expect(rows.hoveredId == 2)
     }
 
+    /// A list of equally high rows tells only which row the pointer is on.
+    @Test func theListHandsThePointerFromRowToRow() {
+        let rows = LiveRows<Int>()
+        rows.pointer(on: 1, isScrolling: false)
+        rows.pointer(on: 2, isScrolling: false)
+        #expect(!rows.part(1).isLive && !rows.part(1).inside)
+        #expect(rows.part(2).isLive && rows.part(2).inside)
+        rows.pointer(on: nil, isScrolling: false)
+        #expect(rows.part(2).isLive && !rows.part(2).inside)
+        #expect(rows.hoveredId == nil)
+    }
+
     /// Building the controls of every row that passes under the pointer is what a scroll must not do.
     @Test func rowsThatPassUnderThePointerStayAsTheyAre() async {
         let rows = LiveRows<Int>()
@@ -58,7 +70,7 @@ struct LiveRowsTests {
                 model: shell.transactions, shell: shell, row: row,
                 columns: columns, compact: false, widths: [:],
                 labels: shell.transactions.labels, accountNames: [:], isSelected: false, isEditing: false,
-                checked: false, isReachable: isReachable, isAssisted: isAssisted, liveRows: LiveRows(),
+                checked: false, isReachable: isReachable, isAssisted: isAssisted, isEven: !isAssisted, liveRows: LiveRows(), pointer: LiveRow(),
                 focusedRow: $focused, moveFocus: { _ in })
         }
     }
@@ -119,7 +131,7 @@ struct LiveRowsTests {
                     )
                     .foregroundStyle(theme.foreground)
                     .environment(\.visionTheme, theme),
-                    width: 1400, height: 57)
+                    width: 1400, height: 58)
             }
             let live = try difference(pictures[0], pictures[1])
             #expect(live.range > 100, "the picture shows row \(row.id)")

@@ -16,6 +16,22 @@ import SwiftUI
     /// The row under the pointer, with its controls or without.
     private(set) var hoveredId: ID?
     private var waiting: Task<Void, Never>?
+    private var parts: [ID: LiveRow] = [:]
+
+    /// A row's part of it, in a list that finds the row under the pointer itself.
+    func part(_ id: ID) -> LiveRow {
+        if let part = parts[id] { return part }
+        let part = LiveRow()
+        parts[id] = part
+        return part
+    }
+
+    /// The pointer came to the row `id` of such a list, or left its rows.
+    func pointer(on id: ID?, isScrolling: Bool = NSApp.currentEvent?.type == .scrollWheel) {
+        guard id != hoveredId else { return }
+        if let hoveredId { pointer(isInside: false, on: part(hoveredId), id: hoveredId, isScrolling: isScrolling) }
+        if let id { pointer(isInside: true, on: part(id), id: id, isScrolling: isScrolling) }
+    }
 
     func pointer(
         isInside: Bool, on row: LiveRow, id: ID, isScrolling: Bool = NSApp.currentEvent?.type == .scrollWheel
@@ -89,11 +105,12 @@ struct WhileRowIsLive<Control: View, Picture: View>: View {
 }
 
 extension View {
-    /// `hover:bg-foreground/[0.03]` behind a row, and the pointer that makes the row live. The fill
-    /// alone reads the hover, so the pointer entering or leaving a row redraws one rectangle.
-    func liveRow<ID>(_ row: LiveRow, id: ID, in rows: LiveRows<ID>) -> some View {
-        background(RowHoverFill(row: row))
-            .onHover { rows.pointer(isInside: $0, on: row, id: id) }
+    /// The hover fill behind a row, and the pointer that makes the row live. The fill alone reads the
+    /// hover, so the pointer entering or leaving a row redraws one rectangle. Not for rows whose list
+    /// does both for all of them.
+    func liveRow<ID>(_ row: LiveRow, id: ID, in rows: LiveRows<ID>, isOn: Bool = true) -> some View {
+        background(RowHoverFill(row: isOn ? row : nil))
+            .onHover { if isOn { rows.pointer(isInside: $0, on: row, id: id) } }
     }
 
     /// Takes the clicks on rows that have no controls yet: those clicked while the list still moves.
@@ -103,11 +120,12 @@ extension View {
     }
 }
 
-private struct RowHoverFill: View {
-    let row: LiveRow
+struct RowHoverFill: View {
+    let row: LiveRow?
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
-        theme.foreground.opacity(row.inside ? 0.03 : 0)
+        // `hover:bg-foreground/[0.03]`.
+        theme.foreground.opacity(row?.inside == true ? 0.03 : 0)
     }
 }
