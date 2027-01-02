@@ -2559,7 +2559,8 @@ OpenAPI operations through typed services. A failed
 refetch for the same currency and exclusion set retains successful data; changed exclusions clear old filtered totals; entering Home invalidates its snapshot so edits on other screens
 are reflected. A replaced currency request cannot publish an older answer.
 
-`InsightTimelineChart` uses Swift Charts for line, grouped-bar, and stacked-area layouts. Negative
+`InsightTimelineChart` uses Swift Charts for grouped-bar and stacked-area layouts, and draws its lines as paths over
+the plot (`VisionLineChart`, [[docs/adr/313-a-chart-draws-its-own-lines|ADR-313]]). Negative
 bank balances use lines instead of a misleading positive stack, as on the web. Hover, arrow keys,
 Home/End and Escape display the original decimal values. Range compare (`scrub.ts`) runs on the
 charts the web makes scrubbable: bank history, the cash-flow forecast, net worth, the portfolio
@@ -3439,6 +3440,9 @@ move or per composited frame.
   beyond the window. The window server keeps the page colour, the wash, the blobs and the grain as one picture until a
   blob takes its next step (`AuroraBlobLayerView`), so what moves over the page does not fill them anew in every frame.
   On the Enhanced tier the shader lies between the blobs and the grain, and the grain is a view of its own.
+- **Chart lines.** `VisionLineChart` draws lines and the areas under them as one picture of paths over the plot. Swift
+  Charts laid out every point again for each new width. While VoiceOver runs, the lines are marks
+  ([[docs/adr/313-a-chart-draws-its-own-lines|ADR-313]]).
 - **Chart hover.** The Portfolio and Insight charts draw the hover rule in the chart overlay, not
   as a mark in the `Chart`, so a pointer move does not rebuild the marks.
 

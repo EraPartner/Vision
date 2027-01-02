@@ -156,18 +156,26 @@ private struct DigitReel: View {
 /// appearance: hover and data refreshes never restart it. Printed pages and Reduce Motion show the
 /// final state at once.
 struct ChartEntrance: ViewModifier {
-    /// nil: no entrance (a sparkline).
+    /// nil: no entrance, and nothing clips the plot.
     let motion: LayerMotion?
+    /// What enters with the marks: see `VisionLineChart`.
+    let drawings: [ChartDrawing]
+    let marksOnTop: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visionTheme) private var theme
     @Environment(\.chartIsStill) private var isStill
 
     func body(content: Content) -> some View {
-        content.chartPlotStyle { plot in
-            if let motion, !isStill, !theme.isPrintReport {
+        content.chartPlotStyle { marks in
+            let plot =
+                marks
+                .background { if marksOnTop { ChartPicture(drawings: drawings) } }
+                .overlay { if !marksOnTop, !drawings.isEmpty { ChartPicture(drawings: drawings) } }
+            switch motion {
+            case let motion? where !isStill && !theme.isPrintReport:
                 plot.layerMotion(motion, isOn: !reduceMotion).clipShape(Rectangle())
-            } else {
-                plot.clipShape(Rectangle())
+            case _?: plot.clipShape(Rectangle())
+            case nil: plot
             }
         }
     }
@@ -175,5 +183,7 @@ struct ChartEntrance: ViewModifier {
 
 extension View {
     /// The chart's one-time entrance; see `ChartEntrance`.
-    func chartEntrance(_ motion: LayerMotion?) -> some View { modifier(ChartEntrance(motion: motion)) }
+    func chartEntrance(_ motion: LayerMotion?, drawings: [ChartDrawing] = [], marksOnTop: Bool = false) -> some View {
+        modifier(ChartEntrance(motion: motion, drawings: drawings, marksOnTop: marksOnTop))
+    }
 }

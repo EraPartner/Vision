@@ -293,6 +293,16 @@ nonisolated enum ChartCurve {
         path.closeSubpath()
         return path
     }
+
+    /// The area between two smoothed lines.
+    static func band(from lower: [CGPoint], to upper: [CGPoint]) -> Path {
+        var path = line(upper)
+        guard !upper.isEmpty, let end = lower.last else { return path }
+        path.addLine(to: end)
+        addSegments(lower.reversed(), to: &path)
+        path.closeSubpath()
+        return path
+    }
 }
 
 // MARK: Selection scope

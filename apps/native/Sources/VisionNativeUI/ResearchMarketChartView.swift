@@ -196,18 +196,27 @@ struct ResearchMarketChartView: View {
     /// built again.
     private func marks(_ plot: ChartLinePlot, domain: ClosedRange<Double>) -> some View {
         let points = plot.marks.map { DrawnClose(time: $0.time, floor: domain.lowerBound, close: $0.close) }
-        // One plot instead of a mark per point: see `ChartDrawnPoint`.
-        return Chart {
-            AreaPlot(
-                points, x: .value("Time", \.time), yStart: .value("Price", \.floor), yEnd: .value("Price", \.close)
-            )
-            .foregroundStyle(ChartFill.areaGradient(color))
-            .interpolationMethod(.monotone)
-            LinePlot(points, x: .value("Time", \.time), y: .value("Price", \.close))
-                .foregroundStyle(color)
-                .lineStyle(StrokeStyle(lineWidth: 2))
+        let fill = ChartFill.areaGradient(color)
+        let stroke = StrokeStyle(lineWidth: 2)
+        let span = ChartPlane.span(points.map(\.time))
+        let plane = ChartPlane(dates: span, y: domain)
+        let line = points.map { CGPoint(x: $0.time.timeIntervalSince1970, y: $0.close) }
+        let drawings = [plane.area(line, fill: fill), plane.line(line, color: color, stroke: stroke)]
+        return VisionLineChart(drawings: drawings) { withLines in
+            if withLines {
+                // One plot instead of a mark per point: see `ChartDrawnPoint`.
+                AreaPlot(
+                    points, x: .value("Time", \.time), yStart: .value("Price", \.floor), yEnd: .value("Price", \.close)
+                )
+                .foregroundStyle(fill)
                 .interpolationMethod(.monotone)
+                LinePlot(points, x: .value("Time", \.time), y: .value("Price", \.close))
+                    .foregroundStyle(color)
+                    .lineStyle(stroke)
+                    .interpolationMethod(.monotone)
+            }
         }
+        .chartXScale(domain: span)
         .chartXAxis {
             // d3 `scaleTime().ticks(n)` dates: `.automatic(desiredCount:)` picked coarser steps.
             AxisMarks(

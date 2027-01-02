@@ -114,16 +114,16 @@ struct PortfolioSeriesChart: View {
         // zero-based, so a slowly growing portfolio fills the plot instead of a flat line at
         // the top. It spans the full series, not only the drawn points.
         let domain = ChartAxisTicks.fittedDomain(plot.values)
-        return Chart {
-            lineMarks(plot, index: plot.layout.index, domain: domain, context: labelContext)
+        let span = 0...Double(max(keys.count - 1, 1))
+        return VisionLineChart(drawings: lines(plot, on: ChartPlane(x: span, y: domain)), entrance: .sweep) { withLines in
+            if withLines { lineMarks(plot, index: plot.layout.index, domain: domain, context: labelContext) }
         }
-        .chartXScale(domain: 0...max(keys.count - 1, 1))
-        .chartEntrance(.sweep)
+        .chartXScale(domain: span)
         .chartLegend(.hidden)
         .chartXAxis {
-            AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7)) { value in
+            AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7).map(Double.init)) { value in
                 AxisValueLabel {
-                    if let position = value.as(Int.self), keys.indices.contains(position) {
+                    if let position = value.as(Double.self).map({ Int($0.rounded()) }), keys.indices.contains(position) {
                         Text(dateLabel(keys[position], pattern: dayTicks ? "d MMM" : "MMM yy"))
                             .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
                     }
@@ -133,14 +133,31 @@ struct PortfolioSeriesChart: View {
         .visionChartYAxis(domain: domain) { format(Decimal($0), axis: true) }
     }
 
-    /// The lines and areas, built outside `body` so the type checker handles them on their own.
+    private func lines(_ plot: ChartSeriesPlot, on plane: ChartPlane) -> [ChartDrawing] {
+        let index = plot.layout.index
+        return plot.drawn.flatMap { line -> [ChartDrawing] in
+            let color = lineColor(line)
+            let points = line.points.compactMap { point in
+                index[point.key].map { CGPoint(x: Double($0), y: coordinate(point.value)) }
+            }
+            return (fills(line) ? [plane.area(points, fill: ChartFill.areaGradient(color))] : [])
+                + [plane.line(points, color: color, stroke: stroke(line))]
+        }
+    }
+    private func fills(_ line: InsightChartSeries) -> Bool { area && !line.dashed }
+    private func stroke(_ line: InsightChartSeries) -> StrokeStyle {
+        StrokeStyle(
+            lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round,
+            dash: line.dashed ? [4, 4] : pattern(line)?.dash ?? [])
+    }
+
+    /// The lines and areas as marks, built outside `body` so the type checker handles them on their own.
     @ChartContentBuilder
     private func lineMarks(
         _ plot: ChartSeriesPlot, index: [String: Int], domain: ClosedRange<Double>, context: String
     ) -> some ChartContent {
         ForEach(plot.drawn) { line in
             let color = lineColor(line)
-            let dash: [CGFloat] = line.dashed ? [4, 4] : pattern(line)?.dash ?? []
             let marks = markLabels.marks(for: line, context: context) { point -> ChartMarkLabelCache.Mark in
                 let label = "\(line.label). \(pointDate(point.key))"
                 return ChartMarkLabelCache.Mark(label: label, value: format(point.value))
@@ -152,23 +169,20 @@ struct PortfolioSeriesChart: View {
                         value: mark.value)
                 }
             }
-            if area && !line.dashed {
+            if fills(line) {
                 AreaPlot(
-                    points, x: .value(title, \.x), yStart: .value(line.label, \.floor), yEnd: .value(line.label, \.y),
+                    points, x: .value(title, \.position), yStart: .value(line.label, \.floor), yEnd: .value(line.label, \.y),
                     series: .value(title, \.line)
                 )
                 .foregroundStyle(ChartFill.areaGradient(color))
                 .interpolationMethod(.monotone)
                 .accessibilityHidden(true)
             }
-            LinePlot(points, x: .value(title, \.x), y: .value(line.label, \.y), series: .value(title, \.line))
+            LinePlot(points, x: .value(title, \.position), y: .value(line.label, \.y), series: .value(title, \.line))
                 .accessibilityLabel(\.label)
                 .accessibilityValue(\.value)
                 .foregroundStyle(color)
-                .lineStyle(
-                    StrokeStyle(
-                        lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round, dash: dash)
-                )
+                .lineStyle(stroke(line))
                 .interpolationMethod(.monotone)
         }
     }
