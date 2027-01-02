@@ -554,26 +554,26 @@ struct TransactionsTableCard: View {
             let reachable = Self.keyboardRows(around: keyboardRow, in: rows)
             // `VirtualDataTable maxHeight={720}`: the header and search row stay put and the rows
             // scroll inside the card, drawn lazily; drawn rows near the end load the next page.
-            TransactionScroll(request: scrollRequest, topRowChanged: { model.scrollAnchor = $0 }) {
+            // Every row has the same height, and the list does for all of them what needs only their places.
+            let areEven = !isCompact && editingId == nil && !isAssisted
+            TransactionScroll(
+                request: scrollRequest, topRowChanged: { model.scrollAnchor = $0 }, lastRowChanged: loadMore, shown: rows
+            ) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        // The row and its divider are one lazy child, not two.
-                        VStack(alignment: .leading, spacing: 0) {
-                            TransactionRowView(
-                                model: model, shell: shell, row: row, columns: columns, compact: isCompact,
-                                widths: fitted, labels: labels, accountNames: accountNames,
-                                isSelected: selectedId == row.id, isEditing: editingId == row.id,
-                                checked: selection.contains(row.id), isReachable: reachable.contains(row.id),
-                                isAssisted: isAssisted, liveRows: liveRows, focusedRow: $focusedRow, moveFocus: moveFocus
-                            )
-                            .equatable()
-                            Divider()
-                                .padding(.horizontal, 16)
-                                .opacity(0.65)
-                        }
+                        TransactionRowView(
+                            model: model, shell: shell, row: row, columns: columns, compact: isCompact,
+                            widths: fitted, labels: labels, accountNames: accountNames,
+                            isSelected: selectedId == row.id, isEditing: editingId == row.id,
+                            checked: selection.contains(row.id), isReachable: reachable.contains(row.id),
+                            isAssisted: isAssisted, isEven: areEven, liveRows: liveRows, pointer: liveRows.part(row.id),
+                            focusedRow: $focusedRow, moveFocus: moveFocus
+                        )
+                        .equatable()
                     }
                 }
                 .scrollTargetLayout()
+                .modifier(EvenTransactionRows(rows: rows, isOn: areEven, liveRows: liveRows, model: model, shell: shell))
                 .clicksWaitingRows(liveRows) { id in
                     TransactionRowView.click(id, in: model)
                     moveFocus(to: id)
@@ -591,6 +591,11 @@ struct TransactionsTableCard: View {
             .frame(maxHeight: Self.bodyMaxHeight)
             .modifier(TransactionListCommands(model: model))
         }
+    }
+
+    /// The next page loads as the end comes near.
+    private func loadMore(at last: TransactionID) {
+        EventTask.start { await model.rowAppeared(last) }
     }
 
     /// `maxHeight` the Transactions screen gives its `VirtualDataTable`.
@@ -635,16 +640,20 @@ struct TransactionScrollRequest: Equatable {
 private struct TransactionScroll<Rows: View>: View {
     let request: TransactionScrollRequest?
     let topRowChanged: (TransactionID?) -> Void
+    let lastRowChanged: (TransactionID) -> Void
+    let shown: [TransactionRow]
     /// Made once by the card, so a new top row leaves the rows as they are.
     let rows: Rows
     @State private var top: TransactionID?
 
     init(
         request: TransactionScrollRequest?, topRowChanged: @escaping (TransactionID?) -> Void,
-        @ViewBuilder rows: () -> Rows
+        lastRowChanged: @escaping (TransactionID) -> Void, shown: [TransactionRow], @ViewBuilder rows: () -> Rows
     ) {
         self.request = request
         self.topRowChanged = topRowChanged
+        self.lastRowChanged = lastRowChanged
+        self.shown = shown
         self.rows = rows()
     }
 
@@ -655,6 +664,13 @@ private struct TransactionScroll<Rows: View>: View {
                 if let request { top = request.id }
             }
             .onChange(of: top) { _, id in topRowChanged(id) }
+            .onScrollGeometryChange(for: TransactionID?.self) { [shown] scroll in
+                // Near enough also where the rows are not equally high.
+                let share = scroll.visibleRect.maxY / max(1, scroll.contentSize.height)
+                return shown.isEmpty ? nil : shown[Int(min(1, max(0, share)) * CGFloat(shown.count - 1))].id
+            } action: { _, id in
+                if let id { lastRowChanged(id) }
+            }
     }
 }
 
@@ -765,9 +781,11 @@ struct TransactionRowView: View, Equatable {
     let isReachable: Bool
     /// An assistive technology is on: every row has its controls and its description.
     let isAssisted: Bool
+    /// The list does what it can for the row (`EvenTransactionRows`).
+    let isEven: Bool
     let liveRows: LiveRows<TransactionID>
+    let pointer: LiveRow
     var focusedRow: FocusState<TransactionID?>.Binding
-    @State private var pointer = LiveRow()
     /// Scrolls to a row and focuses it.
     let moveFocus: (TransactionID) -> Void
     @Environment(\.visionTheme) private var theme
@@ -780,7 +798,7 @@ struct TransactionRowView: View, Equatable {
         lhs.row == rhs.row && lhs.columns == rhs.columns && lhs.compact == rhs.compact
             && lhs.widths == rhs.widths && lhs.labels == rhs.labels && lhs.accountNames == rhs.accountNames
             && lhs.isSelected == rhs.isSelected && lhs.isEditing == rhs.isEditing && lhs.checked == rhs.checked
-            && lhs.isReachable == rhs.isReachable && lhs.isAssisted == rhs.isAssisted
+            && lhs.isReachable == rhs.isReachable && lhs.isAssisted == rhs.isAssisted && lhs.isEven == rhs.isEven
     }
 
     private var strings: any Localizing { shell.strings }
@@ -789,17 +807,39 @@ struct TransactionRowView: View, Equatable {
     var body: some View {
         // The date is formatted once here and shared by the cells and the label.
         let dateText = VisionFormat.appDate(row.date, format: settings.dateFormat)
-        Group {
-            if isEditing || isAssisted {
-                complete(dateText: dateText)
+        VStack(alignment: .leading, spacing: 0) {
+            if isEven, !isSelected, !isReachable, !pointer.isLive, canBePicture {
+                // Nearly every row that a scroll brings: its picture and nothing for the pointer.
+                picture(dateText: dateText)
+                    .opacity(row.isActive ? 1 : Self.inactiveOpacity)
             } else {
-                light(dateText: dateText)
+                Group {
+                    if isEditing || isAssisted {
+                        complete(dateText: dateText)
+                    } else {
+                        light(dateText: dateText)
+                    }
+                }
+                .liveRow(pointer, id: row.id, in: liveRows, isOn: !isEven)
+                .opacity(row.isActive ? 1 : Self.inactiveOpacity)
+                .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
             }
+            Divider()
+                .padding(.horizontal, 16)
+                .opacity(0.65)
         }
-        .liveRow(pointer, id: row.id, in: liveRows)
-        .opacity(row.isActive ? 1 : 0.74)
-        .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
-        .task { await model.rowAppeared(row.id) }
+    }
+
+    static let inactiveOpacity = 0.74
+
+    private var canBePicture: Bool {
+        !compact && TransactionRowPicture.canShow(row, columns: columns, widths: widths, settings: settings)
+    }
+
+    private func picture(dateText: String, isHeld: Bool = false) -> some View {
+        TransactionRowPicture(
+            row: row, columns: columns, widths: widths, labels: labels, accountNames: accountNames, dateText: dateText,
+            settings: settings, strings: strings, checked: checked, isHeld: isHeld, pointer: pointer)
     }
 
     /// The row with everything in it: while it is edited, and for assistive technologies.
@@ -813,7 +853,7 @@ struct TransactionRowView: View, Equatable {
             editCell(label: label)
                 .frame(width: TransactionsTableCard.editWidth, alignment: .center)
         }
-        .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
+        .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact, isEven: isEven))
         .modifier(gestures)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -837,12 +877,9 @@ struct TransactionRowView: View, Equatable {
 
     @ViewBuilder
     private func resting(dateText: String, isHeld: Bool) -> some View {
-        if !compact, TransactionRowPicture.canShow(row, columns: columns, widths: widths, settings: settings) {
-            TransactionRowPicture(
-                row: row, columns: columns, widths: widths, labels: labels, accountNames: accountNames, dateText: dateText,
-                settings: settings, strings: strings, checked: checked, isHeld: isHeld, pointer: pointer
-            )
-            .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
+        if canBePicture {
+            picture(dateText: dateText, isHeld: isHeld)
+                .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
         } else {
             HStack(spacing: 0) {
                 WhileLive(row: pointer, always: isHeld) {
@@ -859,7 +896,7 @@ struct TransactionRowView: View, Equatable {
                 }
                 .frame(width: TransactionsTableCard.editWidth, alignment: .center)
             }
-            .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact))
+            .modifier(TransactionRowFrame(isSelected: isSelected, compact: compact, isEven: isEven))
         }
     }
 
@@ -1332,13 +1369,15 @@ struct TransactionEditButton: View {
 private struct TransactionRowFrame: ViewModifier {
     let isSelected: Bool
     let compact: Bool
+    /// The list finds the row by its place, so none may be higher than the others.
+    let isEven: Bool
     @Environment(\.visionTheme) private var theme
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 16)
             // Let wrapped notes and inline editors increase the row height when needed.
-            .frame(minHeight: compact ? 84 : TransactionRowPicture.height)
+            .frame(minHeight: compact ? 84 : TransactionRowPicture.height, maxHeight: isEven ? TransactionRowPicture.height : nil)
             .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
     }
 }
@@ -1391,6 +1430,80 @@ private struct TransactionRowDrag: ViewModifier {
     }
 }
 
+/// What a list of equally high rows does for the row that the pointer or a drag is on, found by its place: the
+/// hover fill, the controls and the place for a file. A scroll builds rows, and a row without all that costs a
+/// third less.
+private struct EvenTransactionRows: ViewModifier {
+    static let height = TransactionRowPicture.height + 1
+    let rows: [TransactionRow]
+    /// Otherwise each row does it for itself.
+    let isOn: Bool
+    let liveRows: LiveRows<TransactionID>
+    let model: TransactionsModel
+    let shell: NativeShellModel
+    @State private var places = EvenRowPlaces()
+
+    func body(content: Content) -> some View {
+        content
+            .background(alignment: .top) {
+                EvenRowMark(rows: isOn ? rows : [], places: places, place: \.hovered) { row in
+                    RowHoverFill(row: liveRows.part(row.id)).opacity(row.isActive ? 1 : TransactionRowView.inactiveOpacity)
+                }
+            }
+            // Comes again when the list scrolls under a resting pointer.
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point): hover(row(at: point))
+                case .ended: hover(nil)
+                }
+            }
+            .dropDestination(for: AttachmentDrop.self) { drops, point in
+                guard let index = row(at: point) else { return false }
+                return TransactionRowFileDrop.take(drops, for: rows[index], in: model, shell: shell)
+            }
+            .onDropSessionUpdated { session in
+                let target = session.phase == .entering || session.phase == .active ? row(at: session.location) : nil
+                if places.target != target { places.target = target }
+            }
+            .overlay(alignment: .top) {
+                EvenRowMark(rows: rows, places: places, place: \.target) { _ in TransactionDropFrame() }
+            }
+    }
+
+    private func row(at point: CGPoint) -> Int? {
+        let index = Int(point.y / Self.height)
+        return isOn && point.y >= 0 && index < rows.count ? index : nil
+    }
+
+    private func hover(_ index: Int?) {
+        guard isOn else { return }
+        if places.hovered != index { places.hovered = index }
+        liveRows.pointer(on: index.map { rows[$0].id })
+    }
+}
+
+@Observable @MainActor private final class EvenRowPlaces {
+    var hovered: Int?
+    /// The row that takes what is dragged.
+    var target: Int?
+}
+
+/// Something over or under one of the equally high rows. It alone follows the pointer from row to row.
+private struct EvenRowMark<Mark: View>: View {
+    let rows: [TransactionRow]
+    let places: EvenRowPlaces
+    let place: KeyPath<EvenRowPlaces, Int?>
+    @ViewBuilder let mark: (TransactionRow) -> Mark
+
+    var body: some View {
+        if let index = places[keyPath: place], rows.indices.contains(index) {
+            mark(rows[index])
+                .frame(height: TransactionRowPicture.height)
+                .offset(y: CGFloat(index) * EvenTransactionRows.height)
+        }
+    }
+}
+
 /// A picture or PDF dropped on a row goes on its transaction. Any other file opens, as it does
 /// anywhere else on the page.
 private struct TransactionRowFileDrop: ViewModifier {
@@ -1398,27 +1511,18 @@ private struct TransactionRowFileDrop: ViewModifier {
     let model: TransactionsModel
     let shell: NativeShellModel
     @State private var isTarget = false
-    @Environment(\.visionTheme) private var theme
 
     func body(content: Content) -> some View {
         content
-            .overlay {
-                if isTarget {
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                        .strokeBorder(theme.primary, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                        .padding(2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
+            .overlay { if isTarget { TransactionDropFrame() } }
             .dropDestination(for: AttachmentDrop.self) { drops, _ in
-                take(drops)
+                Self.take(drops, for: row, in: model, shell: shell)
             } isTargeted: {
                 isTarget = $0
             }
     }
 
-    private func take(_ drops: [AttachmentDrop]) -> Bool {
+    static func take(_ drops: [AttachmentDrop], for row: TransactionRow, in model: TransactionsModel, shell: NativeShellModel) -> Bool {
         let files = drops.compactMap(\.file)
         if !files.isEmpty {
             // lint:allow fire-and-forget-task an upload that started runs to its end
@@ -1432,6 +1536,19 @@ private struct TransactionRowFileDrop: ViewModifier {
         }
         shell.openFiles(others)
         return true
+    }
+}
+
+/// Around the row that takes what is dragged.
+private struct TransactionDropFrame: View {
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+            .strokeBorder(theme.primary, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            .padding(2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

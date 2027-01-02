@@ -67,7 +67,8 @@ struct ChartBehaviourParityTests {
             zip(first, second).count { abs(Int($0) - Int($1)) > 16 }
         }
         let heights: [Double] = [3, 30, 12, 12, -25, -20, 44, 41, 18, 52, 7]
-        let points = heights.enumerated().map { Point(x: Double($0), low: $1 / 2 - 10, y: $1) }
+        // Always below the line: where a band turns over, Swift Charts draws it a little differently.
+        let points = heights.enumerated().map { Point(x: Double($0), low: $1 / 2 - 21, y: $1) }
         let line = points.map { CGPoint(x: $0.x, y: $0.y) }
         let fill = ChartFill.areaGradient(.blue)
         let stroke = StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round, dash: [12, 6])
@@ -100,8 +101,7 @@ struct ChartBehaviourParityTests {
             })
         let without = try picture(VisionLineChart(drawings: []) { _ in RuleMark(y: .value("y", 0.0)) })
         #expect(apart(without, marks) > 5_000)
-        // A shade at the edges may differ. The thin rule alone, missing or a pixel off, is about 1,500 pixels.
-        #expect(apart(drawn, marks) < 500)
+        #expect(apart(drawn, marks) < 50)
     }
 
     /// Finding 17, and the other opening animations: the window server moves the part, which already stands where

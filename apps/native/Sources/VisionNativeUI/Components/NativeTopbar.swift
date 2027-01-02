@@ -79,7 +79,7 @@ struct NativeTopbar: View {
 /// widest scrolling `NSClipView` of the window that covers most of this view's width, so
 /// inner tables and carousels do not count. SwiftUI scroll views are clip-view backed on
 /// macOS; every screen is covered without per-screen hooks.
-struct PageScrollObserver: NSViewRepresentable {
+struct PageScrollObserver: VisionBackdropView {
     let onChange: (CGFloat) -> Void
 
     func makeNSView(context: Context) -> ObserverView {
@@ -143,7 +143,7 @@ struct PageScrollObserver: NSViewRepresentable {
 
 /// A titlebar-like region: dragging moves the window and a double-click zooms or minimises
 /// it per the system's "double-click a window's title bar" setting.
-struct WindowDragArea: NSViewRepresentable {
+struct WindowDragArea: VisionBackdropView {
     func makeNSView(context: Context) -> DragView { DragView() }
     func updateNSView(_ view: DragView, context: Context) {}
 
