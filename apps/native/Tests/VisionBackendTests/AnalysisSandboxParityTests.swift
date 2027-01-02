@@ -12,6 +12,8 @@ import Testing
 @Suite struct AnalysisSandboxParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("analysis-sandbox.jsonl")
+    /// The process zone the corpus's sandbox child ran in when it was recorded.
+    static let recorderTimeZone = TimeZone(identifier: "UTC") ?? .gmt
 
     /// One wire value as the copy or the parameter binding holds it.
     static func sqlValue(_ value: WireValue) -> SQLValue {
@@ -60,7 +62,8 @@ import Testing
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             let expected = PlanFixture.canonical(.array(recorded["messages"]?.arrayValue ?? []))
-            let messages = AnalysisSandbox.run(Self.request(recorded["input"]?.objectValue ?? WireObject()))
+            let messages = AnalysisSandbox.run(
+                Self.request(recorded["input"]?.objectValue ?? WireObject()), timeZone: Self.recorderTimeZone)
             let actual = PlanFixture.canonical(.array(messages.map(\.jsonValue)))
             if expected != actual {
                 failures.append(

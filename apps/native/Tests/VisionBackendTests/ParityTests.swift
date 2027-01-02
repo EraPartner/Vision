@@ -139,6 +139,9 @@ import VisionNativeCore
 
     /// The recorder's `APP_TIMEZONE`; `{{today}}` in a response is that zone's today.
     static let recorderTime = SQLTimestamps(timeZone: TimeZone(identifier: "Europe/Brussels") ?? .current)
+    /// The process zone the frozen corpora recorded host-local values in (zone-less sandbox
+    /// date-times and the research adapter's local-midnight chart ranges).
+    static let recorderLocalTimeZone = TimeZone(identifier: "UTC") ?? .gmt
     static let todayToken = "{{today}}"
 
     static let corpusDirectory = URL(fileURLWithPath: #filePath)
@@ -336,7 +339,9 @@ import VisionNativeCore
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
         let fetcher = StubFetcher(stubs: corpus.fetch ?? [:])
-        let services = InProcessBackend.AppDependencies(database: database, fetcher: fetcher)
+        let services = InProcessBackend.AppDependencies(
+            database: database, fetcher: fetcher, caches: BackendResponseCaches(),
+            localTimeZone: Self.recorderLocalTimeZone)
         let backend = InProcessBackend.live(services)
         let transport = RoutingAPITransport(backend: backend)
         let seedTimes = seedTimestamps(corpus.seed)

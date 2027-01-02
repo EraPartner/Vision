@@ -88,29 +88,31 @@ private extension CTFont {
 }
 
 extension Font {
+    // Pure font values, nonisolated so test argument lists and other non-main-actor code can
+    // build them with the UI's default main-actor isolation.
     /// `type-large-title`: page titles.
-    static var visionLargeTitle: Font { VisionFonts.display(32, relativeTo: .largeTitle) }
+    nonisolated static var visionLargeTitle: Font { VisionFonts.display(32, relativeTo: .largeTitle) }
     /// `font-display type-headline`: the topbar's scrolled page title.
-    static var visionDisplayHeadline: Font { VisionFonts.display(14, relativeTo: .headline) }
+    nonisolated static var visionDisplayHeadline: Font { VisionFonts.display(14, relativeTo: .headline) }
     /// `type-title-1`: stat-card values and the onboarding welcome.
-    static var visionTitle1: Font { VisionFonts.display(24, relativeTo: .title) }
+    nonisolated static var visionTitle1: Font { VisionFonts.display(24, relativeTo: .title) }
     /// `type-title-3`: `CardTitle variant="sm"` and `ChartCard` titles.
-    static var visionTitle3: Font { VisionFonts.display(17, relativeTo: .title3) }
+    nonisolated static var visionTitle3: Font { VisionFonts.display(17, relativeTo: .title3) }
     /// `type-title-2`: `CardTitle`'s default.
-    static var visionCardTitle: Font { VisionFonts.display(20, relativeTo: .title2) }
+    nonisolated static var visionCardTitle: Font { VisionFonts.display(20, relativeTo: .title2) }
 
     // The text roles at the token sizes (`DesignTokens.Typography`) in the system face. The macOS
     // text styles are 1 to 2 pt smaller (`.body` 13, `.callout` 12, `.footnote` and `.caption`
     // 10), which made labels above figures the smallest text on a page and inverted label and
     // detail sizes. Weight stays with the call site (`.weight(_:)`), as with the text styles.
     /// `type-body`: 14 pt; also the shell's default text size.
-    static var visionBody: Font { .system(size: CGFloat(DesignTokens.Typography.body.size)) }
+    nonisolated static var visionBody: Font { .system(size: CGFloat(DesignTokens.Typography.body.size)) }
     /// `type-callout`: 13 pt.
-    static var visionCallout: Font { .system(size: CGFloat(DesignTokens.Typography.callout.size)) }
+    nonisolated static var visionCallout: Font { .system(size: CGFloat(DesignTokens.Typography.callout.size)) }
     /// `type-footnote`: 12 pt.
-    static var visionFootnote: Font { .system(size: CGFloat(DesignTokens.Typography.footnote.size)) }
+    nonisolated static var visionFootnote: Font { .system(size: CGFloat(DesignTokens.Typography.footnote.size)) }
     /// `type-caption`: 11 pt.
-    static var visionCaption: Font { .system(size: CGFloat(DesignTokens.Typography.caption.size)) }
+    nonisolated static var visionCaption: Font { .system(size: CGFloat(DesignTokens.Typography.caption.size)) }
 }
 
 /// The parts of a `type-*` role that a `Font` cannot carry: tracking (`letter-spacing`, in em) and
