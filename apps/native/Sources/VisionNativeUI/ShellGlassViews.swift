@@ -48,7 +48,7 @@ struct DetailGlassBackground: View {
 /// Gives the hosting window the theme's appearance (the web follows its own theme, not macOS),
 /// so system materials, scrollers and menus in the window match the app theme. Without it a
 /// dialog's `Material` follows the macOS appearance: light glass over a dark theme.
-struct WindowAppearanceSync: NSViewRepresentable {
+struct WindowAppearanceSync: VisionBackdropView {
     let isDark: Bool
 
     func makeNSView(context: Context) -> NSView {

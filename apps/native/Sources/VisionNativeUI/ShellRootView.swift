@@ -219,6 +219,9 @@ public struct ShellRootView: View, Sendable {
                 .shellZoom(Double(sidebarZoom))
                 // ⌘K and the other shell shortcuts also answer while focus is in the sidebar.
                 .modifier(NativeShellKeyHandler(model: model))
+                // Blurred as one picture: SwiftUI otherwise blurs each layer apart, 13 here, in every frame in which
+                // a side sheet slides in.
+                .compositingGroup()
                 // A page's dialog or sheet dims and blurs the sidebar too, as the web overlay
                 // covers the whole window; shell overlays already cover it themselves.
                 .modifier(PageModalSidebarScrim(active: pageModalOpen))
@@ -862,27 +865,28 @@ struct NativeScreenContainer: View {
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
-        content
-            .environment(\.visionContainerOwnsFocus, focused)
-            // PageTransition keys on the screen.
-            .modifier(PageEntrance())
-            .id(screen.path)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The canvas behind the screen is `pageColumn`'s, so it outlives the screen.
-            .focusable()
-            .focusEffectDisabled()
-            .focused($focused)
-            .modifier(NativeShellKeyHandler(model: model))
-            .onAppear { focused = true }
-            // A file dropped anywhere on a native screen (outside the dropzones, which take their
-            // own drops) opens as from Finder: a CSV on the import page, a workbook on the
-            // portfolio import, a backup in Settings › Backup. Other files are refused.
-            .dropDestination(for: URL.self) { urls, _ in
-                let files = urls.filter { $0.isFileURL && OpenedFileKind(path: $0.path) != nil }
-                guard !files.isEmpty else { return false }
-                model.openFiles(files)
-                return true
-            }
+        PageRoom {
+            content
+                .environment(\.visionContainerOwnsFocus, focused)
+                // PageTransition keys on the screen.
+                .modifier(PageEntrance())
+                .id(screen.path)
+        }
+        // The canvas behind the screen is `pageColumn`'s, so it outlives the screen.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .modifier(NativeShellKeyHandler(model: model))
+        .onAppear { focused = true }
+        // A file dropped anywhere on a native screen (outside the dropzones, which take their
+        // own drops) opens as from Finder: a CSV on the import page, a workbook on the
+        // portfolio import, a backup in Settings › Backup. Other files are refused.
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { $0.isFileURL && OpenedFileKind(path: $0.path) != nil }
+            guard !files.isEmpty else { return false }
+            model.openFiles(files)
+            return true
+        }
     }
 
     @ViewBuilder
@@ -1003,6 +1007,26 @@ struct FrozenWidthLayout: Layout {
         subview.place(
             at: CGPoint(x: bounds.maxX - laidOut, y: bounds.minY), anchor: .topLeading,
             proposal: ProposedViewSize(width: laidOut, height: bounds.height))
+    }
+}
+
+/// Gives a page the room it is offered, in the middle where the page is smaller. The insets that
+/// SwiftUI puts around a page also ask for its smallest size. In a plain frame that lays the whole
+/// page out a second time for each new width, and nothing uses the answer.
+nonisolated struct PageRoom: VisionBlockLayout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: .zero)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let room = ProposedViewSize(bounds.size)
+        for page in subviews {
+            let size = page.sizeThatFits(room)
+            page.place(
+                at: CGPoint(
+                    x: bounds.minX + max(0, bounds.width - size.width) / 2, y: bounds.minY + max(0, bounds.height - size.height) / 2),
+                proposal: room)
+        }
     }
 }
 

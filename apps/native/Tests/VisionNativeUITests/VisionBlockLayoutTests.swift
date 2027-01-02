@@ -11,6 +11,7 @@ struct VisionBlockLayoutTests {
     private nonisolated final class Asked: Sendable {
         let guides = Mutex(0)
         let sizes = Mutex(0)
+        let widths = Mutex<Set<CGFloat?>>([])
     }
 
     /// Stands for a card's content and counts what the layouts around it ask.
@@ -19,6 +20,7 @@ struct VisionBlockLayoutTests {
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             asked.sizes.withLock { $0 += 1 }
+            asked.widths.withLock { _ = $0.insert(proposal.width) }
             return CGSize(width: proposal.width ?? 100, height: 40)
         }
 
@@ -60,6 +62,16 @@ struct VisionBlockLayoutTests {
             .frame(width: 1200, alignment: .leading))
         #expect(asked.sizes.withLock { $0 } > 0)
         #expect(asked.guides.withLock { $0 } == 0)
+    }
+
+    /// The insets around a page ask for its smallest size too, and each answer laid out the whole page once more.
+    @Test func aPageIsAskedOnlyForTheRoomItGets() {
+        let asked = Asked()
+        _ = layOut(
+            PageRoom { Leaf(asked: asked) { Color.clear } }
+                .safeAreaPadding(.leading, 200)
+                .safeAreaPadding(.top, 50))
+        #expect(asked.widths.withLock { $0 } == [1000])
     }
 
     /// A card whose turn has not come.

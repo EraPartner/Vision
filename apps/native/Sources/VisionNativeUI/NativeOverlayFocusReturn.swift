@@ -23,7 +23,7 @@ struct NativeOverlayFocusContext: Equatable {
 }
 
 /// Lives in the route window, before the shared overlay dialog takes focus.
-struct NativeOverlayFocusReturnBridge: NSViewRepresentable {
+struct NativeOverlayFocusReturnBridge: VisionBackdropView {
     let owner: NativeOverlayFocusReturnCoordinator
     let context: NativeOverlayFocusContext
     let isPresented: Bool

@@ -96,11 +96,13 @@ struct LayerCostTests {
     }
 
     /// The page and the sidebar keep their blur while no dialog is open: with a radius of zero it
-    /// adds no filter, also after a dialog has closed.
-    @Test func aBlurOfNothingIsNotDrawnApart() throws {
+    /// adds no filter, also after a dialog has closed. Under a dialog it is one blur for all of them.
+    @Test func aBlurIsOneForAllAndNothingWithoutADialog() throws {
         struct Page: View {
             var radius: CGFloat
-            var body: some View { VStack { ForEach(0..<4) { Text("Row \($0)").background(.red) } }.blur(radius: radius) }
+            var body: some View {
+                VStack { ForEach(0..<4) { Text("Row \($0)").background(.red) } }.compositingGroup().blur(radius: radius)
+            }
         }
         let host = NSHostingView(rootView: Page(radius: 0))
         let window = NSWindow(
@@ -118,7 +120,7 @@ struct LayerCostTests {
                 window.displayIfNeeded()
             }
             let census = LayerCensus(of: try #require(host.layer))
-            #expect(census.entries.isEmpty == (radius == 0), "radius \(radius), \(census.layers) layers: \(census.entries)")
+            #expect(census.entries.count == (radius == 0 ? 0 : 1), "radius \(radius), \(census.layers) layers: \(census.entries)")
         }
     }
 

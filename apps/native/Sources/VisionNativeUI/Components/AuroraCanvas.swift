@@ -116,7 +116,7 @@ struct AuroraCanvas: View {
 /// Reduce Motion, Enhanced without Full effects and while the shader draws the blobs. Core
 /// Animation plays the drift in the render server, as the browser compositor plays the CSS keyframes, so the app
 /// does no per-frame work for it.
-private struct AuroraBlobs: NSViewRepresentable {
+private struct AuroraBlobs: VisionBackdropView {
     let size: CGSize
     /// The colour of the page under the blobs.
     let page: Color
@@ -300,7 +300,7 @@ private struct AuroraBlobs: NSViewRepresentable {
 ///
 /// The tile is one 160 px image drawn over 160 pt; two replicator layers repeat it across the
 /// canvas, so the render server draws one shared texture instead of a window-sized paint.
-private struct AuroraGrain: NSViewRepresentable {
+private struct AuroraGrain: VisionBackdropView {
     let size: CGSize
     let opacity: Double
 
@@ -411,7 +411,7 @@ nonisolated struct AuroraShaderBlobs: Equatable, Sendable {
 /// drawn at a quarter resolution (at most 640 px wide) and about 20 fps (`FRAME_MIN_MS`); held on its
 /// first frame for reduced motion or a large display, and paused while the window is
 /// not key, occluded, minimised or its app hidden (`document.hidden || !hasFocus`).
-struct AuroraShaderView: NSViewRepresentable {
+struct AuroraShaderView: VisionBackdropView {
     let primary: HSLColor
     let accent: HSLColor
     let blobs: AuroraShaderBlobs

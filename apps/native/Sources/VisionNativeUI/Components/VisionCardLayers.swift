@@ -7,7 +7,7 @@ import VisionNativeCore
 /// gradient edge stroke into CPU bitmaps, re-rendered tile by tile while a tall card (the ledger)
 /// scrolled; the render server draws these layers on the GPU, as the browser compositor draws the
 /// CSS card. The look is `VisionCardBackground`'s; see there for the web sources.
-struct VisionCardLayers: NSViewRepresentable {
+struct VisionCardLayers: VisionBackdropView {
     let style: VisionCardLayerStyle
 
     func makeNSView(context: Context) -> VisionCardLayerView { VisionCardLayerView() }

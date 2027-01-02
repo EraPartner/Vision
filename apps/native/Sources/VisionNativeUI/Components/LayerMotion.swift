@@ -63,7 +63,7 @@ extension View {
     }
 }
 
-private struct LayerMotionView: NSViewRepresentable {
+private struct LayerMotionView: VisionBackdropView {
     let motion: LayerMotion
     let isOn: Bool
 

@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2027-01-01
-updated: 2027-01-01
+date: 2027-01-02
+updated: 2027-01-02
 tags:
   [
     architecture,
@@ -3443,13 +3443,22 @@ move or per composited frame.
 - **Chart lines.** `VisionLineChart` draws lines and the areas under them as one picture of paths over the plot. Swift
   Charts laid out every point again for each new width. While VoiceOver runs, the lines are marks
   ([[docs/adr/313-a-chart-draws-its-own-lines|ADR-313]]).
+- **Page layout.** A page is asked for its size only at the size it gets (`PageRoom`): the insets around it also asked
+  for its smallest size, which laid out the whole page once more. The AppKit views behind cards and the page have no
+  size that Auto Layout has to work out (`VisionBackdropView`).
+- **Blur of the sidebar.** Under a page's dialog the sidebar is blurred as one picture (`compositingGroup`). SwiftUI's
+  `blur` alone blurs each layer of a view apart, 13 here. Not for a view that holds the whole split view: a group takes
+  the titlebar's safe area away from it, and the sidebar slides under the window's buttons.
+- **Ledger rows.** A resting row of Transactions is one drawing (`TransactionRowPicture`), with its divider. The list
+  finds the row under the pointer or a drag by its place, because all rows are equally high (`EvenTransactionRows`), and
+  that row alone gets its hover fill, controls and drop frame. The last row in view, not every row that appears, loads
+  the next page. While a row is edited, in a narrow window and for assistive technologies each row does this for itself.
 - **Chart hover.** The Portfolio and Insight charts draw the hover rule in the chart overlay, not
   as a mark in the `Chart`, so a pointer move does not rebuild the marks.
 
 Chromium-only items have no Swift counterpart: squircle clips, React memoisation, virtualizer
 estimates, `material-host` pseudo-elements and `backdrop-filter`
-declaration order. The same goes for ledger rows ignoring the pointer while scrolling, because the
-Swift rows carry no hover state.
+declaration order.
 
 ## Install
 
