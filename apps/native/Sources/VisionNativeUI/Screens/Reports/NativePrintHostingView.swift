@@ -5,8 +5,8 @@ import AppKit
 /// tree, which NSPrintOperation does not capture, so printed and PDF output stayed
 /// blank. Outside the screen this draws the same root view as vector content via
 /// ImageRenderer; layout, measurement and on-screen display are NSHostingView's own.
-@MainActor
-public final class NativePrintHostingView<Content: View>: NSHostingView<Content>, Sendable {
+// lint:allow public-sendable a view, main-actor bound and Sendable by that
+public final class NativePrintHostingView<Content: View>: NSHostingView<Content> {
     public override func draw(_ dirtyRect: NSRect) {
         guard !NSGraphicsContext.currentContextDrawingToScreen(),
             let context = NSGraphicsContext.current?.cgContext,

@@ -1,3 +1,4 @@
+import Foundation
 import VisionNativeCore
 
 public extension InProcessBackend {
@@ -26,7 +27,7 @@ public extension InProcessBackend {
 
         init(
             database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher(),
-            caches: BackendResponseCaches
+            caches: BackendResponseCaches, localTimeZone: TimeZone = .current
         ) {
             self.database = database
             self.caches = caches
@@ -38,7 +39,9 @@ public extension InProcessBackend {
                 fetcher: network.fetcher(for: .marketData), rates: network.fetcher(for: .exchangeRates))
             quotes = QuoteRefresher(database: database, service: prices)
             market = MarketLookupService(fetcher: network.fetcher(for: .marketData), database: database)
-            research = ResearchStack(database: database, fetcher: network.fetcher(for: .marketData), keys: keys)
+            research = ResearchStack(
+                database: database, fetcher: network.fetcher(for: .marketData), keys: keys,
+                localTimeZone: localTimeZone)
             ai = AiChatStack(fetcher: network.ollama)
             chat = AiChatService(database: database, stack: ai, research: research, market: market)
             investigations = AiInvestigationService(database: database, stack: ai, research: research, market: market)

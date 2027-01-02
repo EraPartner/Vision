@@ -224,7 +224,8 @@ final class ResearchStack: Sendable {
     private let inFlight = Mutex<[String: Task<FetchResult, Never>]>([:])
 
     init(
-        database: BackendDatabase, fetcher: NetworkPolicyFetcher, keys: ResearchProviderKeyService
+        database: BackendDatabase, fetcher: NetworkPolicyFetcher, keys: ResearchProviderKeyService,
+        localTimeZone: TimeZone = .current
     ) {
         self.database = database
         self.network = fetcher
@@ -239,7 +240,8 @@ final class ResearchStack: Sendable {
         self.governor = Governor(database: database, now: clock)
         self.adapters = ResearchStack.adapters(
             fetcher: fetcher, keys: keys, clock: clock,
-            rates: { try await database.run { session in try AccountsArea.latestRatesToEur(session) } })
+            rates: { try await database.run { session in try AccountsArea.latestRatesToEur(session) } },
+            localTimeZone: localTimeZone)
     }
 
     /// Loads the keys saved in Settings, which `isKeyed` needs to know them.
@@ -540,7 +542,8 @@ final class ResearchStack: Sendable {
     static func adapters(
         fetcher: any ProviderFetching, keys: ResearchProviderKeyService,
         clock: @escaping @Sendable () async -> Double,
-        rates: @escaping YahooResearchAdapter.StoredRates
+        rates: @escaping YahooResearchAdapter.StoredRates,
+        localTimeZone: TimeZone = .current
     ) -> [String: Adapter] {
         let yahoo = YahooClient(fetcher: fetcher)
         // The keyed providers over their own HTTP calls (Astra audit-102 #70).
@@ -552,7 +555,8 @@ final class ResearchStack: Sendable {
                     try await YahooResearchAdapter.quote(yahoo, symbol, now: await clock())
                 },
                 chart: { symbol, range in
-                    try await YahooResearchAdapter.chart(yahoo, symbol, range: range, now: await clock())
+                    try await YahooResearchAdapter.chart(
+                        yahoo, symbol, range: range, now: await clock(), timeZone: localTimeZone)
                 },
                 fundamentals: { symbol in
                     try await YahooResearchAdapter.fundamentals(yahoo, symbol, rates: rates)
@@ -687,9 +691,10 @@ enum YahooResearchAdapter {
     }
 
     static func chart(
-        _ yahoo: YahooClient, _ symbol: String, range: String?, now: Double
+        _ yahoo: YahooClient, _ symbol: String, range: String?, now: Double,
+        timeZone: TimeZone = .current
     ) async throws -> WireObject {
-        let period1 = Self.rangeToDate(range, nowMs: now)
+        let period1 = Self.rangeToDate(range, nowMs: now, timeZone: timeZone)
         let payload = try await yahoo.chart(
             symbol: symbol, period1Ms: period1, period2Ms: nil, nowMs: now, interval: "1d")
         let result = payload.objectValue
@@ -792,12 +797,13 @@ enum YahooResearchAdapter {
 
     /// The adapter's own `rangeToDate` (`RANGE_TO_PERIOD1`, 1mo for an unknown range): the
     /// day ranges count back from now, the month and year ranges from local midnight in the
-    /// process's zone, and `max` is the epoch. A month too short for the day starts on its last
-    /// day: one month before 31 March is 28 February, where the TypeScript's `Date` gives 3 March.
-    static func rangeToDate(_ range: String?, nowMs: Double) -> Double {
+    /// process's zone (or `timeZone`, for a replay of a corpus recorded in another zone), and
+    /// `max` is the epoch. A month too short for the day starts on its last day: one month
+    /// before 31 March is 28 February, where the TypeScript's `Date` gives 3 March.
+    static func rangeToDate(_ range: String?, nowMs: Double, timeZone: TimeZone = .current) -> Double {
         func local(monthsBack: Int, yearsBack: Int) -> Double {
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = .current
+            calendar.timeZone = timeZone
             let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
             guard let date = calendar.date(byAdding: DateComponents(year: -yearsBack, month: -monthsBack), to: today)
             else { return 0 }

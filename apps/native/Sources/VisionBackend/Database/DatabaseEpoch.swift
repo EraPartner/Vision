@@ -15,10 +15,15 @@ public struct DatabaseEpoch: Equatable, Sendable {
     @TaskLocal static var pinned: DatabaseEpoch?
 
     /// Runs `work`, and every task it starts, in this epoch.
+    ///
+    /// A trailing closure selects the non-deprecated `withValue` overload. Passing `work` as
+    /// `operation:` instead resolves to the deprecated `withValue(_:operation:isolation:)` form.
+    /// The selected overload runs the operation in the caller's context; `isolation` additionally
+    /// keeps `work` on the caller's actor and matches the other isolation-forwarding wrappers.
     func pin<T>(
         isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> T
     ) async rethrows -> T {
-        try await Self.$pinned.withValue(self, operation: work, isolation: isolation)
+        try await Self.$pinned.withValue(self) { try await work() }
     }
 
     /// Whether this epoch's work may use the connection while it is in `current`.

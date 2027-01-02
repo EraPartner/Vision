@@ -185,7 +185,11 @@ enum AnalysisSandbox {
     }
 
     /// `main(request, post)`: every message the request's statement answers.
-    static func run(_ request: AnalysisSandboxRequest) -> [AnalysisSandboxMessage] {
+    /// `timeZone` is the process zone the sandbox child would inherit; replays of a corpus
+    /// recorded in another zone pass the recording zone.
+    static func run(
+        _ request: AnalysisSandboxRequest, timeZone: TimeZone = .current
+    ) -> [AnalysisSandboxMessage] {
         let connection: SQLiteConnection
         do {
             connection = try SQLiteConnection(path: ":memory:")
@@ -206,7 +210,7 @@ enum AnalysisSandbox {
         do {
             messages.append(
                 try stop.bounding(connection, timeoutMs: request.statementTimeoutMs) {
-                    try statement(request, connection: connection)
+                    try statement(request, connection: connection, timeZone: timeZone)
                 })
         } catch {
             messages.append(failure(error))
@@ -247,7 +251,7 @@ enum AnalysisSandbox {
 
     /// `runStatement`: the result message of the request's one statement.
     private static func statement(
-        _ request: AnalysisSandboxRequest, connection: SQLiteConnection
+        _ request: AnalysisSandboxRequest, connection: SQLiteConnection, timeZone: TimeZone
     ) throws -> AnalysisSandboxMessage {
         let scanned = SQLStatementScan(request.sql)
         guard SQLStatementScan.sandboxStarts.contains(scanned.firstKeyword) else {
@@ -313,7 +317,7 @@ enum AnalysisSandbox {
             var row = WireObject()
             // A repeated column name keeps its last value, as node-postgres did.
             for (index, column) in planned.enumerated() {
-                if let output = outputValue(values[index], kinds[index]) {
+                if let output = outputValue(values[index], kinds[index], timeZone: timeZone) {
                     row[column.id] = output.value
                     if let text = output.special { special.append((rowIndex, column.id, text)) }
                 }
@@ -497,7 +501,7 @@ enum AnalysisSandbox {
 
     /// `outputValue`: one value as the API returns it for a column of `kind`.
     /// Blobs are not returned, as before.
-    private static func outputValue(_ value: SQLValue, _ kind: String?) -> Output? {
+    private static func outputValue(_ value: SQLValue, _ kind: String?, timeZone: TimeZone) -> Output? {
         if value.isNull { return Output(value: .null, special: nil) }
         switch kind {
         case "boolean":  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
@@ -516,7 +520,7 @@ enum AnalysisSandbox {
                 if let parsed = Instant(text) {
                     return Output(value: .string(Instant(date: parsed.date).text), special: nil)
                 }
-                if let local = localDateTime(text) {
+                if let local = localDateTime(text, timeZone: timeZone) {
                     return Output(value: .string(Instant(date: local).text), special: nil)
                 }
             }
@@ -553,13 +557,13 @@ enum AnalysisSandbox {
     }
 
     /// `Date.parse` of a date-time without a zone (`YYYY-MM-DD HH:mm[:ss[.fff]]`, or with
-    /// `T`): the process's local time, as the sandbox child (spawned with the parent's
+    /// `T`): the time zone's local time, as the sandbox child (spawned with the parent's
     /// `TZ`) reads it.
-    private static func localDateTime(_ text: String) -> Date? {
+    private static func localDateTime(_ text: String, timeZone: TimeZone) -> Date? {
         let pattern = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?/
         guard let match = text.wholeMatch(of: pattern) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        calendar.timeZone = timeZone
         var components = DateComponents()
         components.year = Int(match.1)
         components.month = Int(match.2)
